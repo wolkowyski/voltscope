@@ -29,6 +29,7 @@ const APP_JS: &str = concat!(
     include_str!("../web/curve.js"),
     include_str!("../web/facts.js"),
     include_str!("../web/now.js"),
+    include_str!("../web/parts.js"),
     include_str!("../web/history.js"),
     include_str!("../web/closeup.js"),
     include_str!("../web/phone.js"),

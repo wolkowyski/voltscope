@@ -35,8 +35,8 @@ const VIEWS = {
     left: ["battery", "transformer"],
     right: ["board", "outlets", "wall"],
     note: L(
-      "El lugar exacto de cada parte es de ejemplo. No abras el UPS: guarda tensión peligrosa aun desenchufado.",
-      "The exact place of each part is an example. Do not open the UPS: it keeps a dangerous voltage even unplugged.",
+      "Tocá una pieza para verla de cerca; su lugar exacto es de ejemplo. No abras el UPS: guarda tensión peligrosa aun desenchufado.",
+      "Touch a part to see it close up; its exact place is an example. Do not open the UPS: it keeps a dangerous voltage even unplugged.",
     ),
   },
   apart: {
@@ -47,8 +47,8 @@ const VIEWS = {
     left: ["mosfets", "battery", "transformer"],
     right: ["relays", "chip", "caps", "buzzer", "board", "bridge"],
     note: L(
-      "Las piezas son las que lleva un UPS como este, pero su lugar es de ejemplo. Tocá cualquiera para saber qué hace.",
-      "The parts are the ones that a UPS like this has, but their place is an example. Touch any of them to know what it does.",
+      "Las piezas son las que lleva un UPS como este, pero su lugar es de ejemplo. Tocá cualquiera para verla de cerca y saber cómo funciona.",
+      "The parts are the ones that a UPS like this has, but their place is an example. Touch any of them to see it close up and know how it works.",
     ),
   },
 };
@@ -62,7 +62,19 @@ const scene = {
   hot: null,
   pins: new Map(), // where each part is, and what it goes with when they are taken apart
   goal: null,
+  // The part that is seen on its own, the one that was before, and how much of the way there is done: from the whole UPS,
+  // from that other part, and until its cover lets see within.
+  part: null,
+  former: null,
+  near: 0,
+  swap: 1,
+  opened: 0,
+  wantsOpen: false,
+  held: false, // somebody turned it by hand: it does not turn by itself any more
 };
+/** What is seen with each part: the board is nothing without what is on it. */
+const WITH = { board: ["board", "mosfets", "relays", "chip", "caps", "buzzer", "coil"] };
+const seenWith = (key) => WITH[key] ?? [key];
 let sparkTime = 0; // how far the electricity went, for every drawing
 const narrow = matchMedia("(max-width: 860px)");
 
@@ -189,6 +201,7 @@ function dyesNow() {
   };
 }
 function sparks(ghost, dye, apart) {
+  if (scene.near) return []; // the wires went away
   return flows()
     .filter(([path]) => ghost > 0.3 || !HIDDEN.test(path))
     .flatMap(([path, colour]) => {
@@ -211,7 +224,7 @@ function sparks(ghost, dye, apart) {
 /** What makes the model another one. */
 const modelNow = () => `${S.config.outlets}|${!!S.now?.connected}`;
 /** Builds the model again, if it is another one, and draws it as things are now. */
-function drawUps(drawing, { yaw, pitch, ghost, apart = 0, hot, area, focus }) {
+function drawUps(drawing, { yaw, pitch, ghost, apart = 0, hot, area, focus, ...alone }) {
   const wanted = modelNow();
   if (drawing.made !== wanted) {
     drawing.made = wanted;
@@ -232,7 +245,7 @@ function drawUps(drawing, { yaw, pitch, ghost, apart = 0, hot, area, focus }) {
     lit = known && r?.output >= 50,
     shine = correction() ? 0.17 + 0.07 * Math.sin(sparkTime * 3) : 0;
   const all = sparks(ghost, dye, apart);
-  if (lit && ghost < 0.5) all.push([Ups.LED, comes, 26, 0.75]);
+  if (lit && ghost < 0.5 && !scene.near) all.push([Ups.LED, comes, 26, 0.75]);
   drawing.draw({
     yaw,
     pitch,
@@ -241,6 +254,7 @@ function drawUps(drawing, { yaw, pitch, ghost, apart = 0, hot, area, focus }) {
     hot,
     area,
     focus,
+    ...alone,
     light: document.documentElement.dataset.theme === "light",
     tint: comes,
     dyes: (p) =>
@@ -260,14 +274,43 @@ function drawUps(drawing, { yaw, pitch, ghost, apart = 0, hot, area, focus }) {
     sparks: all,
   });
 }
+/** Where on the window the whole UPS goes, and where a part does: beside what is said of it. */
+const wholeArea = () =>
+  narrow.matches
+    ? [0.04, 0.02, 0.96, 0.98]
+    : [0.27 - 0.02 * scene.apart, 0.12 + 0.08 * scene.apart, 0.85, 0.9 - 0.02 * scene.apart];
+const partArea = () => (narrow.matches ? [0.08, 0.08, 0.92, 0.92] : [0.04, 0.1, 0.56, 0.8]);
+/** How the camera and the rest of the pieces are while a part is seen, or on the way to it. */
+function aloneNow() {
+  const { near, swap, part, former } = scene,
+    now = part ?? former;
+  if (!near || !now || scene.drawing.made !== modelNow()) return {};
+  const mix = (a, b, k) => a + (b - a) * k,
+    area = partArea(),
+    placeOfPart = (key) => {
+      const { at, reach } = scene.drawing.bounds(seenWith(key));
+      return [...at, scene.drawing.farFrom(reach, area)];
+    },
+    to = placeOfPart(now),
+    from = part && former ? placeOfPart(former) : to,
+    [x, y, z, far] = to.map((v, i) => mix(from[i], v, swap)),
+    names = new Set(seenWith(now)),
+    before = new Set(part && former ? seenWith(former) : seenWith(now));
+  return {
+    area: wholeArea().map((v, i) => mix(v, area[i], near)),
+    zoom: { at: [x, y, z], far, k: near },
+    gone: ({ rides, aside }) => {
+      if (aside && now !== "board") return near;
+      if (names.has(rides)) return before.has(rides) ? 0 : 1 - swap;
+      return before.has(rides) ? swap : near;
+    },
+    opened: { key: now, k: scene.opened },
+  };
+}
 function draw() {
   if (!scene.drawing || !S.config) return;
-  drawUps(scene.drawing, {
-    ...scene,
-    area: narrow.matches
-      ? [0.04, 0.02, 0.96, 0.98]
-      : [0.27 - 0.02 * scene.apart, 0.12 + 0.08 * scene.apart, 0.85, 0.9 - 0.02 * scene.apart],
-  });
+  const { yaw, pitch, ghost, apart, hot } = scene;
+  drawUps(scene.drawing, { yaw, pitch, ghost, apart, hot, area: wholeArea(), ...aloneNow() });
 }
 const TONES = {
   normal: "normal",
@@ -295,7 +338,9 @@ function renderCallouts() {
           const item = el(
             "li",
             { className: side, data: { part: key } },
-            el("button", { type: "button", data: { fact: factOf(key) } }, el("span"), el("b")),
+            PARTS[key]
+              ? el("a", { href: `#/ahora/${key}` }, el("span"), el("b"))
+              : el("button", { type: "button", data: { fact: factOf(key) } }, el("span"), el("b")),
           );
           item.addEventListener("pointerenter", () => choose(key));
           item.addEventListener("pointerleave", () => choose(null));
@@ -364,16 +409,17 @@ function pinNow(key) {
     moved = rides && scene.apart ? Ups.apart(rides, scene.apart) : [0, 0, 0];
   return pin.map((v, i) => v + moved[i]);
 }
-function isSeen(key) {
-  const pin = pinNow(key),
-    eye = scene.drawing.eye(),
-    way = pin.map((v, i) => v - eye[i]),
+const isSeen = (key) => isInSight(pinNow(key), 6, key);
+/** Whether nothing is in front of a place, but for a few millimetres or the part `key` itself. */
+function isInSight(place, spare = 2, key) {
+  const eye = scene.drawing.eye(),
+    way = place.map((v, i) => v - eye[i]),
     far = Math.hypot(...way);
   const hit = scene.drawing.hit(
     way.map((v) => v / far),
     scene.ghost > 0.5,
   );
-  return !hit || hit.piece.key === key || hit.distance > far - 6;
+  return !hit || (key && hit.piece.key === key) || hit.distance > far - spare;
 }
 function choose(key) {
   if (scene.hot === key) return;
@@ -386,22 +432,91 @@ function choose(key) {
 
 /* ---------- turning it ---------- */
 /** Goes somewhere little by little, by the shortest way around. */
-function settle({ yaw, pitch, ghost, apart = 0 }, ms = apart !== scene.apart ? 1700 : 900) {
-  const from = { yaw: scene.yaw, pitch: scene.pitch, ghost: scene.ghost, apart: scene.apart },
-    turn = ((((yaw - from.yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+function settle({ yaw, pitch, ghost, apart = 0, ...rest }, ms = apart !== scene.apart ? 1700 : 900) {
+  const { near, swap, opened } = scene,
+    from = { yaw: scene.yaw, pitch: scene.pitch, ghost: scene.ghost, apart: scene.apart, near, swap, opened },
+    turn = ((((yaw - from.yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI,
+    to = { near, swap, opened, ...rest, yaw: from.yaw + turn, pitch, ghost, apart };
   if (!motionOn()) {
-    Object.assign(scene, { yaw, pitch, ghost, apart, goal: null });
+    Object.assign(scene, to, { goal: null });
     redraw();
     return;
   }
-  scene.goal = { from, to: { yaw: from.yaw + turn, pitch, ghost, apart }, at: performance.now(), ms };
+  scene.goal = { from, to, at: performance.now(), ms };
   wake();
+}
+/** The camera goes to a part and the rest goes away, or everything comes back. */
+function goToPart(key) {
+  if (!key && !scene.part) return;
+  Object.assign(scene, { former: scene.part, part: key, held: false, wantsOpen: false });
+  if (key) {
+    const [yaw, pitch] = PARTS[key].look;
+    if (scene.former) scene.swap = 0;
+    settle({ yaw, pitch, ghost: 1, near: 1, swap: 1, opened: 0 }, 1300);
+  } else settle({ ...VIEWS[scene.view], near: 0, opened: 0 }, 1100);
+  renderCover();
+}
+/** Lets see what the part has within, or covers it again. */
+function openCover(opens) {
+  scene.wantsOpen = opens;
+  const { yaw, pitch, ghost, apart } = scene.goal?.to ?? scene;
+  settle({ yaw, pitch, ghost, apart, ...scene.goal?.to, opened: opens ? 1 : 0 }, 700);
+  renderCover();
+}
+function renderCover() {
+  const button = $("open-part");
+  button.setAttribute("aria-pressed", scene.wantsOpen);
+  setText(
+    button,
+    scene.wantsOpen ? L("Cerrarla", "Close it") : L("Ver qué tiene adentro", "See what is inside"),
+  );
+  const tags = scene.part ? PARTS[scene.part].tags : [];
+  $("tags").replaceChildren(
+    ...tags.map(([name, , key]) =>
+      el("li", {}, key ? el("a", { href: `#/ahora/${key}` }, name) : el("span", {}, name)),
+    ),
+  );
+}
+/** The names of what a part has within follow it as it turns. */
+function placeTags() {
+  const box = $("tags"),
+    shows =
+      scene.part && scene.near > 0.95 && scene.swap > 0.95 && (PARTS[scene.part].solid || scene.opened > 0.6);
+  box.toggleAttribute("data-on", !!shows);
+  if (!shows) return;
+  const { clientWidth: W, clientHeight: H } = view,
+    middle = (partArea()[0] + partArea()[2]) / 2;
+  const all = PARTS[scene.part].tags.map(([, place], i) => {
+    const [x, y] = scene.drawing.project(place),
+      node = box.children[i],
+      tall = node.firstElementChild.offsetHeight + 4 * rem();
+    return {
+      node,
+      tall,
+      x: x * W,
+      y: y * H,
+      side: x < middle ? "left" : "right",
+      shows: isInSight(place, 10),
+    };
+  });
+  // From the top down, without one over another.
+  const free = { left: -Infinity, right: -Infinity };
+  for (const { node, tall, x, y, side, shows } of all.sort((a, b) => a.y - b.y)) {
+    const at = Math.max(y, free[side] + tall / 2);
+    free[side] = at + tall / 2;
+    node.className = side;
+    node.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
+    node.style.setProperty("--down", `${(at - y).toFixed(1)}px`);
+    node.style.setProperty("--room", `${((side === "left" ? x : W - x) - 16 * rem()).toFixed(0)}px`);
+    node.toggleAttribute("data-behind", !shows);
+  }
 }
 function move(now) {
   const { from, to, at, ms } = scene.goal,
     part = Math.min((now - at) / ms, 1),
     k = eased(part);
-  for (const name of ["yaw", "pitch"]) scene[name] = from[name] + (to[name] - from[name]) * k;
+  for (const name of ["yaw", "pitch", "near", "swap", "opened"])
+    scene[name] = from[name] + (to[name] - from[name]) * k;
   scene.apart = from.apart + (to.apart - from.apart) * part; // each part already starts and stops gently
   // The case can only be seen through once, and before anything moves inside of it.
   const seen = Math.min(part * (from.apart === to.apart ? 1 : 2.5), 1),
@@ -422,7 +537,11 @@ let drag = null;
 view.addEventListener("pointerdown", (e) => {
   drag = { x: e.clientX, y: e.clientY, yaw: scene.yaw, pitch: scene.pitch, moved: false };
   view.setPointerCapture(e.pointerId);
-  scene.goal &&= (Object.assign(scene, { ghost: scene.goal.to.ghost, apart: scene.goal.to.apart }), null);
+  if (scene.goal) {
+    const { yaw, pitch, ...rest } = scene.goal.to; // the hand decides from where it is seen
+    Object.assign(scene, rest, { goal: null });
+  }
+  scene.held = true;
 });
 view.addEventListener("pointermove", (e) => {
   if (!drag) {
@@ -440,7 +559,9 @@ view.addEventListener("pointermove", (e) => {
 view.addEventListener("pointerup", (e) => {
   const key = !drag?.moved && partAt(e);
   drag = null;
-  if (key) openFact(factOf(key));
+  if (!key || key === scene.part) return;
+  if (PARTS[key] && scene.ghost > 0.5) location.hash = `#/ahora/${key}`;
+  else openFact(factOf(key));
 });
 view.addEventListener("pointercancel", () => {
   drag = null;
@@ -454,6 +575,7 @@ view.addEventListener("keydown", (e) => {
   ];
   if (!step) return;
   e.preventDefault();
+  scene.held = true;
   scene.yaw += step[0];
   scene.pitch = Math.min(Math.max(scene.pitch + step[1], TILT[0]), TILT[1]);
   redraw();
@@ -469,7 +591,8 @@ function partAt(e) {
 }
 function redraw() {
   draw();
-  placeCallouts();
+  if (scene.near) placeTags();
+  if (!scene.part) placeCallouts();
 }
 
 /* ---------- one clock for what moves ---------- */
@@ -489,6 +612,7 @@ function frame(now) {
     if (!$("ahora").hidden) redraw();
     return;
   }
+  const before = sparkTime;
   sparkTime += (Math.min(now - lastFrame, 200) / 1000) * hurry();
   lastFrame = now;
   if (scene.goal) {
@@ -496,7 +620,10 @@ function frame(now) {
     redraw();
     requestAnimationFrame(frame);
   } else {
-    draw();
+    // A part shows itself from every side, until somebody takes it.
+    if (scene.part && !scene.held && !scene.hot) scene.yaw += (sparkTime - before) * 0.09;
+    if (scene.part) redraw();
+    else draw();
     paced(Math.min(Math.max(flowRate, 24), 60), frame);
   }
 }

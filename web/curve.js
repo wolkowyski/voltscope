@@ -14,9 +14,8 @@ function stepsOf(cells) {
   if (!raised.length || !straight.length) return { raised, straight, both: null };
   return { raised, straight, both: [Math.min(...straight), Math.max(...raised)] };
 }
-async function loadCurve() {
+async function bringCurve() {
   curveCells = (await ask("/curve")) ?? curveCells;
-  renderCurve();
 }
 function curveSaid({ raised, straight, both }) {
   if (both && both[0] <= both[1])

@@ -22,10 +22,26 @@ const anything = new Proxy(function () {}, {
   apply: () => anything,
   construct: () => anything,
 });
+/** Enough of an element to know what was written on it. */
+const node = (tag) => ({
+  tag,
+  dataset: {},
+  children: [],
+  style: { setProperty() {} },
+  setAttribute() {},
+  addEventListener: () => {},
+  append(...all) {
+    this.children.push(...all);
+  },
+  get text() {
+    return this.children.map((one) => one?.text ?? String(one)).join(" ");
+  },
+});
 /** The page with a reading and what is going on, as the collector would tell them. */
 function page({ input = 220, output = 220, load = 22, open = [], alive = true, lang = "es", config } = {}) {
   const context = createContext({
     remote: false,
+    document: new Proxy({}, { get: (_, name) => (name === "createElement" ? node : anything) }),
     lang,
     localStorage: { getItem: () => null },
     matchMedia: () => ({ matches: false }),
@@ -36,7 +52,6 @@ function page({ input = 220, output = 220, load = 22, open = [], alive = true, l
     ...Object.fromEntries(
       [
         "window",
-        "document",
         "addEventListener",
         "fetch",
         "setInterval",
@@ -51,7 +66,7 @@ function page({ input = 220, output = 220, load = 22, open = [], alive = true, l
     ),
   });
   const names =
-    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, wattsOf, charted, changesOf, storyOf, offsetOf, isKept, stepsOf, curveSaid, METERS, Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD, TRUST, GROUPS, SIGNALS, PLATE, TITLES, ZONE_TOLD, PANES, YOURS";
+    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, wattsOf, shareOf, eventItem, charted, changesOf, storyOf, PARTS, TRIALS, seenWith, offsetOf, isKept, stepsOf, curveSaid, METERS, Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD, TRUST, GROUPS, SIGNALS, PLATE, TITLES, ZONE_TOLD, PANES, YOURS";
   const app = runInContext(`${scripts.map(read).join("")};({ ${names} })`, context);
   const reading = { input, fault: input, output, load, hertz: 49.7, bits: 8 };
   app.adopt({
@@ -104,6 +119,23 @@ test("it says what the UPS does about it, and how much", () => {
   assert.equal(lowered.status().title, "Tensión alta: el UPS la baja");
   assert.equal(lowered.FACTS.correction.value(), "−32 V");
   assert.equal(page().FACTS.correction.value(), "Ninguna");
+});
+
+test("what is not there is not written: a row without detail says nothing more than its date", () => {
+  const { S, eventItem } = page(),
+    event = { kind: "low", start: Date.now() - 9e5, end: Date.now() - 8e5, worst: 190, held: null };
+  assert.doesNotMatch(eventItem(event).text, /false|undefined|null/);
+  S.detail = Date.now() - 864e5;
+  assert.match(eventItem(event).text, /Ver de cerca$/);
+});
+
+test("a voltage that the UPS is still raising is never told as a normal one", () => {
+  const app = page({ input: 204, output: 232, open: [going("boost")] }),
+    { tone, title, more } = app.status();
+  assert.deepEqual([tone, title], ["low", "Tensión en el límite: el UPS la sube"]);
+  assert.match(more, /Suma 28 V.*200 V.*208 V/);
+  const high = page({ input: 236, output: 206, open: [going("trim")] }).status();
+  assert.deepEqual([high.tone, high.title], ["high", "Tensión en el límite: el UPS la baja"]);
 });
 
 test("a stretch of time adds up only what is inside of it", () => {
@@ -247,6 +279,35 @@ test("each part of the drawing that has a name is there and can be explained", (
   assert.ok(pieces.every((p) => p.label || p.solid.v.every(Number.isFinite)));
 });
 
+test("each part that is seen on its own is in the drawing, with what it has within", () => {
+  const { Ups, VIEWS, PARTS, TRIALS, seenWith } = page(),
+    { pieces } = Ups.model(["Alargue", "PC", "", ""]);
+  for (const [key, part] of Object.entries(PARTS)) {
+    const own = pieces.filter((p) => seenWith(key).includes(p.rides));
+    assert.ok(
+      own.some((p) => p.key === key && p.solid),
+      `${key} is drawn`,
+    );
+    assert.equal(
+      !part.solid,
+      own.some((p) => p.within === key && p.solid),
+      `${key} opens only if it has something`,
+    );
+    assert.equal(
+      !part.solid,
+      own.some((p) => p.key === key && p.cover),
+      `${key} has a cover to take away`,
+    );
+    assert.equal(typeof TRIALS[key], "function", `${key} has something to try`);
+    assert.ok(part.stats().length > 1 && part.now().every(Boolean), `${key} says what it does`);
+    for (const [name, place] of part.tags)
+      assert.ok(name && place.length === 3 && place.every(Number.isFinite));
+  }
+  // All that can be touched with the UPS taken apart.
+  const { left, right } = VIEWS.apart;
+  assert.deepEqual([...left, ...right].sort(), Object.keys(PARTS).sort());
+});
+
 test("the watts follow the load, the voltage and what a meter said", () => {
   const { wattsOf, FACTS } = page({ output: 204 }),
     near = (watts, wanted) =>
@@ -263,6 +324,18 @@ test("the watts follow the load, the voltage and what a meter said", () => {
   assert.match(FACTS.watts.value(), /^≈ \d+0 W$/);
   const gauged = page({ config: { gauge: "1.5" } });
   assert.equal(Math.round(gauged.wattsOf(22, 204)[1]), Math.round(middle * 1.5));
+});
+
+test("the percentage that is shown is the one of the watts, not the one of the UPS", () => {
+  const { wattsOf, shareOf, FACTS, METERS } = page({ load: 15, output: 233 }),
+    [, watts] = wattsOf(15, 233),
+    r = { load: 15, output: 233 };
+  assert.equal(shareOf(watts).toFixed(1), ((watts / 510) * 100).toFixed(1));
+  const [share, inWatts] = METERS.map(({ now, full }) => now(r)[1] / full);
+  assert.equal(share.toFixed(6), inWatts.toFixed(6)); // the two bars are as long
+  assert.equal(FACTS.used.value(), `≈ ${Math.round(shareOf(watts))} %`);
+  assert.equal(FACTS.load.value(), "15 %");
+  assert.equal(FACTS.load.trust, "false");
 });
 
 test("what is used adds up in watt-hours, and only while it was known", () => {
@@ -348,6 +421,7 @@ test("in English nothing is left in Spanish", () => {
       "PLATE",
       "TITLES",
       "ZONE_TOLD",
+      "PARTS",
       "METERS",
     ])
       for (const text of textsOf(name === "METERS" ? app.METERS.map((m) => m.name) : app[name]))

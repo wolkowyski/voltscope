@@ -83,7 +83,11 @@ El 23-12 a las 11:33 llegaban entre 190 y 204 V. Durante los 15 minutos que se g
 | 194 V | 222 V | +28 V |
 | 198 V | 226 V | +28 V |
 
-Más tarde, con 206 a 208 V de entrada, siguió subiéndola y llegó a entregar 238 V. Después del reinicio, con 202 a 206 V, la dejó pasar como venía. O sea que entre esas tensiones depende de dónde venga: la suelta más arriba de lo que la toma. La página de Datos junta cada lectura y va mostrando los dos bordes. Bajarla todavía no se vio.
+Más tarde, con 206 a 208 V de entrada, siguió subiéndola y llegó a entregar 238 V. Después del reinicio, con 202 a 206 V, la dejó pasar como venía. O sea que entre esas tensiones depende de dónde venga: la suelta más arriba de lo que la toma. La página de Datos junta cada lectura y va mostrando los dos bordes.
+
+Después de unas 3.200 lecturas: **con 198 V o menos siempre la subió, y con 210 V o más nunca.** La toma cerca de 200 V y la suelta cerca de 208 V.
+
+El manual del NEO 850 no dice en qué tensión lo hace, solo que tiene «1 paso elevador y 1 paso reductor» y que trabaja con la red de 165 a 275 V. Los de otros modelos de Powercom sí: [suben 15 % entre 9 y 25 % por debajo de la nominal, y bajan 13 % entre 9 y 25 % por encima](https://www.manualslib.com/manual/260546/Powercom-325a.html). Con 220 V son 200 a 165 V y 240 a 275 V: justo donde este empieza a subirla, y justo el rango de su manual. Por eso VoltScope dice que empieza a bajarla cerca de 240 V, aunque **bajarla todavía no se vio**.
 
 ### El porcentaje de carga y los watts
 
@@ -100,12 +104,18 @@ Se comparó lo que informa el UPS con lo que miden el procesador y la placa de v
 | 175 W | 233 V, subiendo | 20 a 24 % | 302 W | 1,36 A |
 | 192 W | 233 V, subiendo | 22 a 27 % | 324 W | 1,46 A |
 | 195 W | 204 V | 41 % | 324 W | 1,67 A |
+| 66 W | 215 V | 10 % | 155 W | 0,76 A |
+| 88 W | 215 V | 13 % | 180 W | 0,88 A |
+| 136 W | 214 V | 17 % | 240 W | 1,18 A |
+| 222 W | 214 V | 41 % | 330 W | 1,62 A |
 
-**El porcentaje crece con el cuadrado de la corriente** (deducido). Con 2,77 A como el 100 %, `corriente = 2,77 × √(carga)` acierta estas nueve filas con un error de hasta 18 %. El protocolo dice que es un porcentaje de la corriente máxima, a secas, pero así no cierra. Con el cuadrado también se explica por qué un monitor solo figura como 0 %, y por qué marca menos cuando sube la tensión: con más volts, los mismos watts piden menos corriente.
+**No es el porcentaje de los 510 W.** Con 10 % serían 51 W, y con 15 %, 76 W: las dos veces, el procesador y la placa de video solos ya usaban más que eso. Por eso VoltScope muestra su propio porcentaje, el de los watts.
+
+**El porcentaje crece con el cuadrado de la corriente** (deducido). Con 2,77 A como el 100 %, `corriente = 2,77 × √(carga)` acierta estas trece filas con un error de hasta 18 %. El protocolo dice que es un porcentaje de la corriente máxima, a secas, pero así no cierra. Con el cuadrado también se explica por qué un monitor solo figura como 0 %, y por qué marca menos cuando sube la tensión: con más volts, los mismos watts piden menos corriente.
 
 De ahí salen los watts: `corriente × tensión de salida × 0,95`, que es el factor de potencia de una fuente de PC. Se muestran con un margen de 20 %, porque el total estimado también tiene el suyo. Con un medidor de enchufe se corrige y el margen baja a 10 %.
 
-Falta medir con cargas altas. Según esta cuenta, los 510 W del manual llegan cerca de 80 %, y por eso VoltScope avisa desde ahí.
+Falta medir con cargas altas. Según esta cuenta, los 510 W del manual llegan cuando el UPS dice cerca de 80 %. VoltScope avisa con el 90 % de esos 510 W.
 
 ## El problema del USB
 

@@ -315,6 +315,7 @@ impl Hub {
 
 impl Inner {
     fn read(&mut self, now: u64, reading: Reading) {
+        self.watch.gauge = self.config.gauge;
         let news = self.watch.read(now, &reading, self.config.limits);
         self.note(news);
         self.reading = Some(reading);

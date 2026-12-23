@@ -68,7 +68,7 @@ UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events 
 | Tensión baja o alta | Dos respuestas seguidas fuera de los límites | Cuando pasa 2 minutos adentro, con 2 V de margen. Se anota que terminó al empezar esos 2 minutos |
 | El UPS sube o baja la tensión | Dos respuestas seguidas con la salida a 10 V o más de la entrada, o a 2 V o más si además prende la señal de corrección. Sin contar los cortes | Dos seguidas sin eso |
 | Pico o caída breve | El valor de «falla» difiere 10 V o más de la entrada y está fuera de los límites | Es un instante. Mientras lo repita, es el mismo |
-| Cerca del límite | Dos respuestas seguidas con 80 % de carga o más | Dos seguidas con menos de 75 % |
+| Cerca del límite | Dos respuestas seguidas con 90 % o más de los 510 W, estimado | Cuando pasa 2 minutos con menos de 85 % |
 | Tomas apagadas | Dos respuestas seguidas sin salida, con red y sin un corte en curso | Dos seguidas con salida |
 | La PC se apagó de golpe | Al arrancar, si el programa no se había cerrado, la PC se prendió después de la última lectura y en esa había luz | Es un instante |
 | Sin datos | 10 s sin una respuesta válida | La primera respuesta válida |
@@ -107,7 +107,7 @@ Al historial y a los eventos solo se les agregan líneas; los otros dos se reemp
 
 El relieve fluye solo, y más rápido cuanto más se mueve la tensión. Todo lo que se mueve se frena cuando la página no está a la vista, y cada uno elige cuánto.
 
-**Los watts son una estimación y se nota.** Se guarda el porcentaje que informa el UPS, no los watts: si la cuenta mejora o alguien la afina con un medidor, también se corrige lo que ya pasó. De dónde sale está en la [investigación](RESEARCH.md#el-porcentaje-de-carga-y-los-watts). La página los muestra como un rango y los redondea a decenas.
+**Los watts son una estimación y se nota.** El porcentaje que se muestra es el de los watts sobre los 510 que puede dar, no el que informa el UPS, que se queda corto. Se guarda el porcentaje que informa el UPS, no los watts: si la cuenta mejora o alguien la afina con un medidor, también se corrige lo que ya pasó. De dónde sale está en la [investigación](RESEARCH.md#el-porcentaje-de-carga-y-los-watts). La página los muestra como un rango y los redondea a decenas.
 
 **Dos idiomas, uno al lado del otro.** Cada texto se escribe en español y en inglés en el mismo lugar: `L("Hoy", "Today")` en los scripts, `data-en` en la página y `say!` en el programa. Una prueba busca español en la página en inglés. El idioma se guarda en la PC; un celular puede elegir el suyo.
 
@@ -127,12 +127,17 @@ No usa librerías ni se compila. Los scripts viajan juntos en un solo archivo, d
 | `closeup.js` | Un momento de cerca, lectura por lectura |
 | `hello.js` | La bienvenida, con su propio dibujo del UPS mientras se la ve |
 | `ground.js` | El relieve del fondo |
+| `parts.js` | Cada pieza por su cuenta: qué es, qué hizo, y algo para probar |
 | `solid.js`, `ups.js`, `engine.js`, `scene.js` | El dibujo en 3D: las formas, el UPS, WebGL y cómo se maneja |
 | `pair.html`, `pair.js` | Lo que ve un celular hasta que muestra su clave |
 
 El UPS está hecho a partir de las fotos y medidas del fabricante. Se ilumina como en un estudio: refleja lámparas que no se ven, y la sombra de los rincones sale de dividir el modelo en celdas de 5 mm, que solo se calculan cuando cambia. Por dentro, el tipo y el tamaño de las partes son reales, pero no su lugar exacto, y la página lo dice.
 
 Para desarmarlo, cada pieza dice con qué parte va, y cada parte, cuánto se aleja y en qué momento. Los cables se estiran: una punta sigue a una parte y la otra a otra. Mientras se mueve, las sombras se calculan en cada cuadro y la de los rincones solo de a ratos, porque tarda más.
+
+**Una pieza sola.** La dirección dice cuál es: `#/ahora/relays`. La cámara se acerca, y lo demás se deshace grano a grano: así no hay que ordenar lo transparente de atrás para adelante. Lo que una pieza tiene adentro está siempre en el modelo, y se dibuja solo cuando su tapa se vuelve transparente. Cómo se hace cada una es real en su tipo, no una foto de la de este UPS, y la página lo dice.
+
+**Una página no se ve hasta que tiene algo para mostrar.** Primero se piden sus datos y después se cambia: vacía, se la veía comprimida por un instante.
 
 La página se entera de cada cambio por una conexión que queda abierta (`/live`). Si pasan 25 segundos sin novedades, dice que VoltScope no contesta y deja de mostrar el último valor como si fuera de ahora.
 

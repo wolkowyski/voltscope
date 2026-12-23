@@ -1,5 +1,6 @@
 /* ---------- from what the UPS says of its load to watts ---------- */
-// Its percentage grows with the square of the current. This many amps are its 100 %: worked out from readings of
+// The percentage that it says is not how much of it is used: with a 10 % the processor and the graphics card alone were
+// already using more than the 10 % of 510 W. It grows with the square of the current. This many amps are its 100 %: worked out from readings of
 // this UPS next to what the PC measured of itself (docs/RESEARCH.md).
 const FULL_AMPS = 2.77;
 /** Of the power supplies of today. The one of the UPS is another thing. */
@@ -16,6 +17,8 @@ function wattsOf(load, volts) {
   if (load < 1) return [0, middle(0.25), middle(1)];
   return [1 - doubt, 1, 1 + doubt].map((k) => middle(load) * k);
 }
+/** How much of what the UPS can give some watts are, in percent. src/answer.rs has the same sum. */
+const shareOf = (watts) => (watts / MOST_W) * 100;
 /** The ones of now. */
 const wattsNow = () => {
   const r = fresh();

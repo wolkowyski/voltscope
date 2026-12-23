@@ -39,8 +39,8 @@ function tellEvent(e) {
     return L(`Llegó a ${fmtV(e.worst)}. ${lasted}`, `It reached ${fmtV(e.worst)}. ${lasted}`);
   if (e.kind === "load")
     return L(
-      `Usó hasta el ${nf0.format(e.worst)} %. ${lasted}`,
-      `It used up to ${nf0.format(e.worst)} %. ${lasted}`,
+      `Llegó al ${nf0.format(e.worst)} % de lo que puede dar. ${lasted}`,
+      `It got to ${nf0.format(e.worst)} % of what it can give. ${lasted}`,
     );
   if (e.kind === "boost")
     return L(`Le sumó hasta ${fmtV(e.worst)}. ${lasted}`, `It added up to ${fmtV(e.worst)}. ${lasted}`);
@@ -115,14 +115,14 @@ function renderLevels() {
   const r = fresh(),
     by = correction(),
     outage = isOpen("outage");
-  const write = (id, volts) => {
+  const write = (id, volts, how) => {
     spin($(id), volts == null ? "—" : nf0.format(volts));
-    const zone = volts >= 50 ? zoneOf(volts) : null;
-    setText($(`${id}-zone`), zone ? ZONE_NAMES[zone] : volts == null ? "" : L("sin tensión", "no voltage"));
+    const { zone, name } = volts >= 50 ? how() : {};
+    setText($(`${id}-zone`), name ?? (volts == null ? "" : L("sin tensión", "no voltage")));
     $(id).closest(".level").dataset.zone = zone ?? (volts == null ? "quiet" : "outage");
   };
-  write("volts", r?.input);
-  write("volts-out", r?.output);
+  write("volts", r?.input, inputNow);
+  write("volts-out", r?.output, () => ({ zone: zoneOf(r.output), name: ZONE_NAMES[zoneOf(r.output)] }));
   renderUse(r);
   const shape = by ? (by > 0 ? "up" : "down") : "flat";
   if ($("rise-line").getAttribute("d") !== RISES[shape]) $("rise-line").setAttribute("d", RISES[shape]);
@@ -151,7 +151,7 @@ function renderUse(r) {
   const watts = wattsNow(),
     box = $("use");
   spin($("use-watts"), watts ? nf0.format(roundTen(watts[1])) : "—");
-  setText($("use-share"), r ? `${nf0.format(r.load)} %` : "");
+  setText($("use-share"), watts ? `${nf0.format(shareOf(watts[1]))} %` : "");
   setText($("use-room"), L(`de ${MOST_W} W, o ${MOST_VA} VA`, `of ${MOST_W} W, or ${MOST_VA} VA`));
   box.dataset.zone = loadTone(watts && watts[1] / MOST_W);
   box.style.setProperty("--part", placeOf(watts?.[1] ?? 0, 0, MOST_W));
@@ -222,8 +222,8 @@ const ZONE_TOLD = {
   low: [
     L("Baja", "Low"),
     L(
-      "Los equipos siguen andando y el UPS la sube un escalón para las tomas negras. Es común cuando hace calor y todo el barrio prende el aire: en Historial podés ver a qué hora del día pasa más.",
-      "The devices go on working and the UPS raises it one step for the black outlets. It is common when it is hot and the whole neighbourhood turns the air conditioning on: in History you can see at what time of the day it happens most.",
+      "Los equipos siguen andando. Cerca de los 200 V, el UPS empieza a subirla un escalón para las tomas negras. Es común cuando hace calor y todo el barrio prende el aire: en Historial podés ver a qué hora del día pasa más.",
+      "The devices go on working. Near 200 V, the UPS begins to raise it one step for the black outlets. It is common when it is hot and the whole neighbourhood turns the air conditioning on: in History you can see at what time of the day it happens most.",
     ),
   ],
   normal: [
@@ -236,8 +236,8 @@ const ZONE_TOLD = {
   high: [
     L("Alta", "High"),
     L(
-      "Exige a las fuentes y acorta la vida de lámparas y electrodomésticos. El UPS puede bajarla un escalón para las tomas negras, pero el resto de la casa la recibe entera.",
-      "It strains power supplies and shortens the life of lamps and appliances. The UPS can lower it one step for the black outlets, but the rest of the house gets it whole.",
+      "Exige a las fuentes y acorta la vida de lámparas y electrodomésticos. Cerca de los 240 V, el UPS la baja un escalón para las tomas negras, pero el resto de la casa la recibe entera.",
+      "It strains power supplies and shortens the life of lamps and appliances. Near 240 V, the UPS lowers it one step for the black outlets, but the rest of the house gets it whole.",
     ),
   ],
   highest: [

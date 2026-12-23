@@ -255,7 +255,13 @@ function renderCloseup() {
   write("at", offsetOf(at - zero), clock(at, true));
   volts("in", now?.[1]);
   volts("out", now?.[2]);
-  write("watts", watts ? `${nf0.format(roundTen(watts[1]))} W` : "—", now ? `${nf0.format(now[3])} %` : "");
+  write(
+    "watts",
+    watts ? `${nf0.format(roundTen(watts[1]))} W` : "—",
+    watts
+      ? L(`${nf0.format(shareOf(watts[1]))} % del UPS`, `${nf0.format(shareOf(watts[1]))} % of the UPS`)
+      : "",
+  );
   write(
     "battery",
     battery ? fmtV1(battery[4]) : "—",

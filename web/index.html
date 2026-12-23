@@ -294,6 +294,52 @@
             <p id="verdict-more" class="more"></p>
           </div>
           <ul id="callouts" class="callouts"></ul>
+          <ul id="tags" class="tags"></ul>
+          <div id="part-foot" class="part-foot" hidden>
+            <button type="button" class="plain" id="open-part"></button>
+            <p
+              class="note"
+              data-en="Drag it to turn it. This is how these parts are made: it is not a photo of yours."
+            >
+              Arrastrala para girarla. Así se hacen estas piezas: no es una foto de la tuya.
+            </p>
+            <nav
+              class="part-list"
+              id="part-list"
+              aria-label="Las piezas"
+              data-en-aria-label="The parts"
+            ></nav>
+          </div>
+          <section id="part" class="part" aria-labelledby="part-title" hidden>
+            <div class="part-top">
+              <a class="plain" href="#/ahora" data-en="The whole UPS">El UPS entero</a>
+              <button
+                type="button"
+                class="round"
+                id="part-before"
+                aria-label="La pieza anterior"
+                data-en-aria-label="The part before"
+              ></button
+              ><button
+                type="button"
+                class="round"
+                id="part-after"
+                aria-label="La pieza siguiente"
+                data-en-aria-label="The next part"
+              ></button>
+            </div>
+            <h2 id="part-title" tabindex="-1"></h2>
+            <p class="part-now" id="part-now" role="status"></p>
+            <p id="part-lead"></p>
+            <h3 data-en="How it works">Cómo funciona</h3>
+            <div id="part-figure" class="part-figure"></div>
+            <div id="part-controls" class="part-controls"></div>
+            <p id="part-told" class="part-told" role="status"></p>
+            <h3 data-en="In your UPS">En tu UPS</h3>
+            <dl class="tally" id="part-stats"></dl>
+            <h3 data-en="What to have in mind">Para tener en cuenta</h3>
+            <p id="part-mind"></p>
+          </section>
           <div class="stage-foot">
             <div
               class="choice"
@@ -410,6 +456,15 @@
               ><small data-en="of the UPS">del UPS</small>
             </button>
           </div>
+          <p class="note foot">
+            <span data-en="The UPS itself says">El UPS por su cuenta dice</span> <b id="raw-load">—</b
+            ><span data-en=", but its figure falls short: that is why it is worked out here."
+              >, pero su número se queda corto: por eso acá se calcula aparte.</span
+            >
+            <button type="button" class="text-link" data-fact="load" data-en="How we know">
+              Cómo se sabe
+            </button>
+          </p>
         </section>
         <section class="sheet" aria-labelledby="spent-title">
           <div class="head">
@@ -732,8 +787,8 @@
                   <label class="switch"
                     ><input type="checkbox" name="notice_load" /><span
                       ><span data-en="Close to the limit of the UPS">Cerca del límite del UPS</span
-                      ><small data-en="If the consumption goes over 80 % of what it can give."
-                        >Si el consumo pasa del 80 % de lo que puede dar.</small
+                      ><small data-en="If the consumption goes over 90 % of what it can give."
+                        >Si el consumo pasa del 90 % de lo que puede dar.</small
                       ></span
                     ></label
                   >

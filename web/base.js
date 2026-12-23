@@ -34,6 +34,11 @@ const capital = (text) => text.replace(/^./, (c) => c.toUpperCase());
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const UPS_LOW = 165,
   UPS_HIGH = 275; // out of here the UPS goes to its battery, according to its manual
+// From here the UPS corrects the voltage: 9 % away from 220 V, as the manuals of other Powercom units say, and so it was
+// measured going up. It lets go of it later, so as not to change all the time: that one was measured on this unit.
+const RAISES = 200,
+  LETS_GO = 208,
+  LOWERS = 240;
 const NOMINAL = 220;
 const MOST_W = 510,
   MOST_VA = 850,
@@ -47,6 +52,8 @@ const GAP = 6000; // more than this without a reading, in milliseconds, is a gap
  */
 const S = { config: null, now: null, detail: null, recent: [], volts: [], events: [], alive: false };
 
+/** What a condition leaves out is not written: neither "null" nor "false". */
+const isThere = (child) => child != null && child !== false;
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
@@ -56,13 +63,13 @@ function el(tag, props = {}, ...children) {
     else if (key in node) node[key] = value;
     else node.setAttribute(key, value);
   }
-  node.append(...children.flat().filter((c) => c != null));
+  node.append(...children.flat().filter(isThere));
   return node;
 }
 function svg(tag, attributes = {}, ...children) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
-  node.append(...children.flat().filter((c) => c != null));
+  node.append(...children.flat().filter(isThere));
   return node;
 }
 /** One of the drawings of the page, by its name. */
@@ -143,6 +150,18 @@ function correction() {
   return r && (isOpen("boost") || isOpen("trim")) ? r.output - r.input : null;
 }
 
+/**
+ * How what comes in is, and its name. While the UPS corrects it, it is on the edge even if the limits call it normal: it
+ * has not come back enough for the UPS to let go of it.
+ */
+function inputNow() {
+  const { input } = fresh(),
+    zone = zoneOf(input),
+    by = correction();
+  if (!by || zone !== "normal") return { zone, name: ZONE_NAMES[zone] };
+  return { zone: by > 0 ? "low" : "high", name: L("en el límite", "on the edge"), edge: true };
+}
+
 /** What is going on, in the words of the page. `tone` gives its colour to everything. */
 function status() {
   const n = S.now,
@@ -203,20 +222,34 @@ function status() {
       title: L("Tomas apagadas", "Outlets off"),
       more: L("Hay luz, pero el UPS cortó su salida.", "There is power, but the UPS cut its output."),
     };
-  const tone = zoneOf(r.input),
+  const { zone: tone, name, edge } = inputNow(),
     by = correction(),
-    title = L(`Tensión ${ZONE_NAMES[tone]}`, `${capital(ZONE_NAMES[tone])} voltage`);
+    title = edge
+      ? L("Tensión en el límite", "Voltage on the edge")
+      : L(`Tensión ${name}`, `${capital(name)} voltage`);
   if (!by) return { tone, title, more: todaySaid() };
+  const volts = fmtV(Math.abs(by)),
+    up = by > 0;
   return {
     tone,
     title: L(
-      `${title}${tone === "normal" ? ", y el UPS igual la" : ": el UPS la"} ${by > 0 ? "sube" : "baja"}`,
-      `${title}${tone === "normal" ? ", and still the UPS" : ": the UPS"} ${by > 0 ? "raises" : "lowers"} it`,
+      `${title}: el UPS la ${up ? "sube" : "baja"}`,
+      `${title}: the UPS ${up ? "raises" : "lowers"} it`,
     ),
-    more: L(
-      `Le ${by > 0 ? "suma" : "saca"} ${fmtV(Math.abs(by))}, un ${nf0.format((Math.abs(by) / r.input) * 100)} %, sin gastar batería.`,
-      `It ${by > 0 ? "adds" : "takes away"} ${fmtV(Math.abs(by))}, ${nf0.format((Math.abs(by) / r.input) * 100)} %, without using the battery.`,
-    ),
+    more: !edge
+      ? L(
+          `Le ${up ? "suma" : "saca"} ${volts}, un ${nf0.format((Math.abs(by) / r.input) * 100)} %, sin gastar batería.`,
+          `It ${up ? "adds" : "takes away"} ${volts}, ${nf0.format((Math.abs(by) / r.input) * 100)} %, without using the battery.`,
+        )
+      : up
+        ? L(
+            `Suma ${volts}. La empieza a subir cerca de ${RAISES} V y la suelta cerca de ${LETS_GO} V, para no cambiar a cada rato.`,
+            `It adds ${volts}. It begins to raise it near ${RAISES} V and lets go near ${LETS_GO} V, so as not to change all the time.`,
+          )
+        : L(
+            `Saca ${volts}. La empieza a bajar cerca de ${LOWERS} V y la suelta más abajo, para no cambiar a cada rato.`,
+            `It takes away ${volts}. It begins to lower it near ${LOWERS} V and lets go further down, so as not to change all the time.`,
+          ),
   };
 }
 function todaySaid() {

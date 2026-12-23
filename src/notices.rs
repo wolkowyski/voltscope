@@ -117,8 +117,8 @@ impl Notices {
                     "You are close to the limit of the UPS"
                 ),
                 say!(
-                    "Usás el {volts:.0} % de lo que puede dar. Con 110 % se apaga en un minuto.",
-                    "You use {volts:.0} % of what it can give. With 110 % it turns off in a minute."
+                    "Usás cerca del {volts:.0} % de lo que puede dar. Si se corta la luz, puede no aguantarlo.",
+                    "You use about {volts:.0} % of what it can give. In an outage it may not stand it."
                 ),
             ),
             Kind::Glitch | Kind::Died | Kind::Silent => (

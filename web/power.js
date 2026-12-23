@@ -2,12 +2,12 @@
 /** Three ways of saying how much is used, each one over all that the UPS can give. */
 const METERS = [
   {
-    fact: "load",
-    name: L("Lo que informa el UPS", "What the UPS says"),
+    fact: "used",
+    name: L("De todo lo que puede dar", "Of all that it can give"),
     unit: "%",
     full: 100,
     marks: [0, 20, 40, 60, 80, 100],
-    now: (r) => [r.load, r.load, r.load],
+    now: (r) => wattsOf(r.load, r.output)?.map(shareOf),
   },
   {
     fact: "watts",
@@ -62,6 +62,7 @@ function renderMeters() {
       box.style.setProperty(`--${name}`, placeOf(v, 0, full));
   }
   const watts = wattsNow();
+  setText($("raw-load"), FACTS.load.value());
   setText($("room"), roomSaid(watts));
   $("room").dataset.tone = loadTone(watts && watts[1] / MOST_W);
 }
@@ -87,13 +88,13 @@ function roomSaid(watts) {
 
 /* What it adds up to. */
 let spent = null; // the five minutes of this month, or of the last thirty days if they begin before
-async function loadPower() {
+async function bringPower() {
   const now = Date.now(),
     since = Math.min(periodOf(now, 0, "month")[0], periodOf(now, -29, "day")[0]),
     kept = await ask(`/volts?since=${since / 1000}`);
-  if (!kept) return;
-  spent = kept;
-  if (page !== "consumo") return;
+  if (kept) spent = kept;
+}
+function showPower() {
   $("power-days").classList.remove("grows");
   renderSpent();
   renderPower();

@@ -2,14 +2,32 @@
 const PAGES = ["bienvenida", "ahora", "consumo", "historial", "datos", "ajustes"];
 if (remote) $("brand").href = "#/ahora"; // the welcome is about setting up the PC
 let page = "";
-/** What each page asks for when it opens, and again with each five minutes that end. */
-const LOADERS = { historial: loadHistory, consumo: loadPower, datos: loadCurve };
-function route() {
+/** What some pages need: how it is brought, when they open and with each five minutes that end, and how it is shown. */
+const NEEDS = {
+  historial: { bring: bringHistory, has: () => past, show: renderHistory },
+  consumo: { bring: bringPower, has: () => spent, show: showPower },
+  datos: { bring: bringCurve, has: () => curveCells.length, show: renderCurve },
+};
+/** Brings again what the page that is seen needs. */
+function refresh() {
+  const seen = page,
+    { bring, show } = NEEDS[seen] ?? {};
+  bring?.().then(() => page === seen && show());
+}
+const HURRIED = 600; // the most that a page is waited for, in milliseconds
+async function route() {
   // With a bar, so that the browser does not look for a part of the page with that name and go to it.
   const [, asked, part] = location.hash.split("/"),
     first = !S.config?.welcomed || S.config.welcomed === "on" || remote ? "ahora" : "bienvenida",
     next = PAGES.includes(asked) && !(remote && asked === "bienvenida") ? asked : first;
   if (!S.config) return;
+  // It is not seen until it has something to show: empty, it would be small for an instant, and then jump.
+  const { bring, has } = NEEDS[next] ?? {},
+    { hash } = location;
+  if (bring && !has()) {
+    await Promise.race([bring(), new Promise((go) => setTimeout(go, HURRIED))]);
+    if (location.hash !== hash) return;
+  }
   if (!page || next === page) go(next, part);
   else melt(PAGES.indexOf(next) > PAGES.indexOf(page) ? "next" : "back", () => go(next, part));
 }
@@ -25,9 +43,13 @@ function go(next, part) {
     else a.removeAttribute("aria-current");
   }
   if (changed) scrollTo({ top: 0, behavior: "instant" });
-  LOADERS[page]?.();
+  if (NEEDS[page]?.has()) NEEDS[page].show();
+  refresh();
   if (page === "ajustes") showSettings(part);
-  if (page === "ahora") enterScene();
+  if (page === "ahora") {
+    enterScene();
+    showPart(part);
+  } else showPart(null);
   ground.wake();
   render();
 }
@@ -41,7 +63,8 @@ if (remote && location.hash && !location.hash.startsWith("#/")) history.replaceS
 function render() {
   renderNow();
   if (page === "ahora") {
-    drawChart();
+    renderPart();
+    if (!partShown) drawChart();
     if (!awake) drawStill();
   }
   if (page === "datos") {
@@ -97,6 +120,7 @@ async function connect() {
     entered = true;
     startScene();
     route();
+    for (const { bring } of Object.values(NEEDS)) bring();
     if (!remote) askAlone().then(render);
   } else render();
   heardAt = Date.now();
@@ -144,7 +168,7 @@ function keepStretch(ms, passed, figures) {
   if (last?.[0] !== start) {
     S.volts.push([start, seconds, ...figures.flatMap((v) => [v, v, v])]);
     while (S.volts[0][0] < start - 86400) S.volts.shift();
-    LOADERS[page]?.();
+    refresh();
     return;
   }
   last[1] += seconds;

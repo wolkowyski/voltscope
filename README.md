@@ -14,7 +14,7 @@
 
 </div>
 
-![Entran 194 V, el UPS le suma 28 y salen 222, con unos 230 W en uso. Debajo, el UPS en 3D sobre un mapa de relieve](docs/img/now.webp)
+![Entran 192 V, el UPS le suma 28 y salen 220, con unos 220 W en uso. Debajo, el UPS en 3D sobre un mapa de relieve](docs/img/now.webp)
 
 VoltScope lee tu UPS por USB y muestra en vivo lo que entra, lo que sale y cuánto corrige. Guarda las subas, las bajas y los cortes, y mide cómo respondió la batería en cada uno. Se mira desde la PC o el celular, en español o en inglés.
 
@@ -30,8 +30,8 @@ Está hecho para el **TRV NEO 850**, que por dentro es un Powercom.
 
 | | |
 |:---:|:---:|
-| ![El UPS desarmado: la batería, el transformador y la placa, con sus relés, transistores y capacitores en el aire](docs/img/inside.webp) | ![El consumo de ahora en tres escalas: 15 % según el UPS, unos 220 W de 510 y unos 240 VA de 850](docs/img/power.webp) |
-| **El UPS se desarma.** Tocá una pieza y te cuenta qué hace y qué está haciendo ahora | **El consumo,** en porcentaje, watts y VA, con lo que suma por día y por mes |
+| ![El UPS desarmado: la batería, el transformador y la placa, con sus relés, transistores y capacitores en el aire](docs/img/inside.webp) | ![El consumo de ahora en tres escalas: porcentaje, watts de 510 y VA de 850](docs/img/power.webp) |
+| **El UPS se desarma.** Tocá una pieza para verla de cerca y saber cómo funciona | **El consumo,** en porcentaje, watts y VA, con lo que suma por día y por mes |
 | ![La curva del UPS: los puntos llenos son las veces que subió la tensión y los vacíos, las que la dejó pasar](docs/img/curve.webp) | ![Un día en el historial: a la tarde la tensión baja de lo normal y el UPS la sube](docs/img/day.webp) |
 | **La curva de tu UPS:** en qué tensión empieza a corregir y cuándo la suelta | **Un día entero:** lo que entró, lo que salió y los ratos en que corrigió |
 | ![Un mes en el historial, con su resumen](docs/img/history.webp) | ![La bienvenida: el UPS se abre y se acerca mientras el texto explica cada parte](docs/img/welcome.webp) |
@@ -58,7 +58,7 @@ Si no encuentra el UPS, `voltscope diagnose` muestra durante 7 segundos lo que c
 | Página | Qué tiene |
 |---|---|
 | **Ahora** | Cuánto entra, cuánto sale, la diferencia y cuánto se usa. El UPS en 3D se gira, se abre y se desarma, con la electricidad corriendo por los cables según lo que está pasando. Debajo, el resumen de hoy, el perfil de los últimos 5 minutos a 24 horas, la escala completa, lo último que pasó y cómo está la batería |
-| **Consumo** | El porcentaje de carga, los watts y los VA sobre los 510 W y 850 VA que puede dar, y cuánto queda antes del límite. Los kWh y el gasto de hoy, del mes y a fin de mes |
+| **Consumo** | Los watts y los VA sobre los 510 W y 850 VA que puede dar, qué porcentaje es, y cuánto queda antes del límite. Los kWh y el gasto de hoy, del mes y a fin de mes |
 | **Historial** | Cada día, semana, mes o año: qué parte del tiempo anduvo bien, los extremos, los cortes, cuánto corrigió el UPS, cuánto se usó y a qué hora anda peor. Se imprime o se descarga para Excel |
 | **Datos** | Todo lo que informa el UPS y lo que dice su manual, qué quiere decir cada cosa y cuánto se le puede creer. La curva del UPS y sus ocho señales |
 | **Ajustes** | Tomas, tensión normal, avisos, precio del kWh, celular, apariencia, idioma y ayuda. Se guardan solos |
@@ -70,13 +70,19 @@ Si no encuentra el UPS, `voltscope diagnose` muestra durante 7 segundos lo que c
 | Corte de luz | Apenas el UPS dice que no hay red. Se guarda en el acto y mientras dura, por si la PC se apaga | Enseguida |
 | Tensión baja o alta | Fuera de lo normal: 202 a 238 V, o lo que elijas. Termina cuando vuelve por 2 minutos | A los 30 segundos |
 | El UPS sube o baja la tensión | La salida se aleja de la entrada. Anota cuánto | A los 10 segundos |
-| Cerca del límite | La carga pasa del 80 % de lo que el UPS puede dar | A los 10 segundos |
+| Cerca del límite | El consumo pasa del 90 % de los 510 W que el UPS puede dar | A los 10 segundos |
 | Pico o caída breve | El UPS informa un sobresalto entre dos lecturas | No |
 | Tomas apagadas | Hay luz, pero el UPS cortó su salida | Enseguida |
 | La PC se apagó de golpe | Al volver, si nadie cerró el programa y el UPS no había avisado de un corte | No |
 | Sin datos | 10 segundos sin una respuesta. No se confunde con un corte | A los 2 minutos |
 
 En *Ajustes* se elige de cuáles enterarse.
+
+### Pieza por pieza
+
+Con el UPS por dentro o desarmado, tocá una pieza para verla sola y de cerca. Se gira, se abre para ver qué tiene adentro, explica cómo funciona con algo para probar y cuenta qué hizo en tu UPS.
+
+![El transformador abierto: el núcleo de hierro con sus dos alambres. Al lado, un control para mover la tensión y ver cuándo corrige](docs/img/part.webp)
 
 ### La caja negra
 
@@ -93,17 +99,17 @@ Cada dato lleva su marca, y al tocarlo cuenta por qué. Lo que se midió y cómo
 | Marca | Qué quiere decir | Datos |
 |---|---|---|
 | **Firme** | Se comprobó con mediciones en este UPS | Tensión de entrada y de salida, corrección, tensión de batería, estado, alarma |
-| **Orientativo** | Es un indicio, no una medida | Carga, watts, VA, frecuencia, último pico |
+| **Orientativo** | Es un indicio, no una medida | Watts, VA y su porcentaje, frecuencia, último pico |
 | **De su manual** | Lo promete el fabricante | Potencia máxima, factor de potencia |
-| **No es real** | El UPS lo informa, pero no se corresponde con lo que pasa | Carga de la batería, autonomía, autotest, temperatura, fecha |
+| **No es real** | El UPS lo informa, pero no se corresponde con lo que pasa | Porcentaje de carga, carga de la batería, autonomía, autotest, temperatura, fecha |
 
-**Los watts son una estimación.** El UPS solo informa un porcentaje grueso, y la cuenta puede errar un 20 % para cada lado. Se afina en *Ajustes* con un medidor de enchufe, o con lo que dice [WattScope](https://github.com/wolkowyski/wattscope) si está abierto en la misma PC.
+**Los watts son una estimación.** El UPS solo informa un porcentaje, y encima se queda corto: con 10 %, el procesador y la placa de video solos ya usaban más que el 10 % de 510 W. VoltScope lo corrige, y la cuenta puede errar un 20 % para cada lado. Se afina en *Ajustes* con un medidor de enchufe, o con lo que dice [WattScope](https://github.com/wolkowyski/wattscope) si está abierto en la misma PC.
 
 ## Desde el celular
 
 Es la misma página, solo para mirar. Viene apagado: se activa en *Ajustes*, **Celular**, y se entra escaneando un código.
 
-![La página en una pantalla angosta: ahora, el consumo, el historial y los datos](docs/img/phone.webp)
+![La página en una pantalla angosta: ahora, el consumo, el historial y los relés de cerca](docs/img/phone.webp)
 
 - **En casa,** con el celular en el mismo wifi. Los datos viajan sin cifrar, así que usalo en una red de confianza. La primera vez, Windows pide permiso para dejarlo pasar por el firewall: vale solo para este programa y tu red.
 - **Afuera,** con [Tailscale](https://tailscale.com/download) en los dos equipos. Va cifrado y no hay que abrir puertos.

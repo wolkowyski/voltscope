@@ -3,6 +3,14 @@
 //! works out from it are not used: with a damaged answer it reported a load of 165 %, and that there
 //! was power when there was none.
 
+/// What turns the load that the UPS says into watts: it grows with the square of the current, and this many amps
+/// are its 100 % (docs/RESEARCH.md). web/sums.js has the same sum.
+const FULL_AMPS: f64 = 2.77;
+/// Of the power supplies of today.
+const FACTOR: f64 = 0.95;
+/// The watts that the UPS can give, according to its manual.
+const MOST: f64 = 510.0;
+
 const STATUS: usize = 47;
 const RATING: usize = 22;
 
@@ -19,7 +27,7 @@ pub struct Reading {
     /// The input during the last glitch between two answers, or the same as the input.
     pub fault: f64,
     pub output: f64,
-    /// Of the highest current, not of the watts.
+    /// As the UPS says it, which falls short: see `used`.
     pub load: f64,
     pub hertz: f64,
     /// Two kinds of answer take turns, and each one brings one of the figures.
@@ -32,6 +40,11 @@ impl Reading {
     pub const NO_MAINS: u8 = 1 << 7;
     /// Its transformer is raising or lowering the voltage.
     pub const CORRECTS: u8 = 1 << 5;
+
+    /// How much of the watts that the UPS can give are in use, in percent. `gauge`: what a meter said over this.
+    pub fn used(&self, gauge: f64) -> f64 {
+        FULL_AMPS * (self.load / 100.0).sqrt() * self.output * FACTOR * gauge / MOST * 100.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -189,6 +202,18 @@ mod tests {
         };
         let answer = mailbox(22, "#220.0 004 12.00 50.0\r 49.7 13.8 25.0 00001000");
         assert_eq!(parse(&answer), Some(Answer::Rating(rating)));
+    }
+
+    #[test]
+    fn what_is_used_is_more_than_the_load_that_it_says() {
+        let text = "(233.0 233.0 233.0 015 49.7 13.8 25.0 00001000\r";
+        let Some(Answer::Status(r)) = parse(&mailbox(47, text)) else {
+            panic!("a reading");
+        };
+        // 240 W of the 510: what the processor and the graphics card used at that moment, and the rest.
+        assert!((45.0..50.0).contains(&r.used(1.0)), "{}", r.used(1.0));
+        assert_eq!(r.used(1.5), r.used(1.0) * 1.5);
+        assert_eq!(Reading { output: 0.0, ..r }.used(1.0), 0.0);
     }
 
     #[test]

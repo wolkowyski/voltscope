@@ -2,6 +2,26 @@
 
 Lo más nuevo, arriba.
 
+## 0.5.0
+
+**Pieza por pieza**
+- Con el UPS por dentro o desarmado, tocá una pieza y la cámara va hasta ella. El resto desaparece y queda sola, para girarla.
+- «Ver qué tiene adentro» deja transparente la tapa: las placas de la batería, la bobina de cada relé, el chip de verdad con sus hilos, las láminas enrolladas de un capacitor.
+- Cada una explica cómo funciona con algo para probar: mover la tensión y ver cuándo corrige, darle corriente a un relé, escuchar los pitidos, comparar una batería sana con la tuya.
+- Y lo que hizo en tu UPS: cuántas veces cambiaron los relés, cuánto trabajó el transformador, cuántas veces se cayó el USB.
+
+**El consumo, sin contradecirse**
+- «15 % en uso» al lado de «220 W de 510» no cerraba: el 15 % es lo que informa el UPS, y se queda corto. Ahora el porcentaje sale de los watts, y el del UPS queda aparte, con la explicación.
+- El aviso de que estás cerca del límite sale con el 90 % de los 510 W. Antes esperaba a que ya no quedara margen.
+- La descarga para Excel suma los watts estimados.
+
+**La tensión en el límite**
+- Con 200 a 208 V y el UPS subiéndola, decía «tensión normal». Ahora dice que está en el límite, y en qué tensión el UPS la toma y la suelta.
+
+**Arreglos**
+- En la lista de lo que pasó aparecía «false» debajo de la fecha.
+- La primera vez que se abría el Historial se veía comprimido por un instante.
+
 ## 0.4.0
 
 **La caja negra**

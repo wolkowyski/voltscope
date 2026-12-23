@@ -195,12 +195,17 @@ fn line(now_is: &Summary) -> String {
             "{volts:.0} V, tomas apagadas hace {long}",
             "{volts:.0} V, outlets off for {long}"
         ),
+        // The UPS lets go of the voltage later than it takes it: meanwhile it is not a normal one.
+        _ if now_is.corrects => say!(
+            "{volts:.0} V, en el límite{after}",
+            "{volts:.0} V, on the edge{after}"
+        ),
         // Nothing that the icon has to tell.
         None
         | Some(Kind::Boost | Kind::Trim | Kind::Load | Kind::Glitch | Kind::Died | Kind::Silent) => {
             say!(
-                "{volts:.0} V, tensión normal{after}",
-                "{volts:.0} V, normal voltage{after}"
+                "{volts:.0} V, tensión normal",
+                "{volts:.0} V, normal voltage"
             )
         }
     }

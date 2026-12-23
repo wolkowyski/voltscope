@@ -78,8 +78,8 @@ const FACTS = {
       "How much it raises or lowers the voltage for your devices.",
     ),
     what: L(
-      "Su transformador tiene un escalón para subir la tensión y otro para bajarla. Cuando la de la pared se aleja mucho de 220 V, lo usa para las tres tomas negras. No gasta batería.",
-      "Its transformer has one step to raise the voltage and another to lower it. When the one of the wall is far from 220 V, it uses them for the three black outlets. It uses no battery.",
+      "Su transformador tiene un escalón para subir la tensión y otro para bajarla. Empieza a subirla cerca de 200 V y a bajarla cerca de 240 V, solo para las tres tomas negras. No gasta batería.",
+      "Its transformer has one step to raise the voltage and another to lower it. It begins to raise it near 200 V and to lower it near 240 V, only for the three black outlets. It uses no battery.",
     ),
     mind: () =>
       L(
@@ -87,8 +87,8 @@ const FACTS = {
         "It is not a problem that it does it: that is its job. If it does it for hours, the problem is in the mains, and the rest of your home gets the voltage uncorrected.",
       ),
     why: L(
-      "Es la diferencia entre la salida y la entrada, y coincide con la señal que manda el UPS. En este equipo se midió que sube un 14 %: con 194 V, entrega 222 V. Bajarla todavía no se vio.",
-      "It is the difference between the output and the input, and it matches the signal that the UPS sends. On this unit it was measured to raise it by 14 %: with 194 V, it gives 222 V. Lowering it has not been seen yet.",
+      "Es la diferencia entre la salida y la entrada, y coincide con la señal que manda el UPS. En este equipo se midió que empieza cerca de 200 V, suma un 14 % y la suelta recién cerca de 208 V. Su manual no dice en qué tensión lo hace; los de otros modelos de Powercom, que fabrica la electrónica, dicen 9 % por debajo o por encima: 200 y 240 V. Bajarla todavía no se vio.",
+      "It is the difference between the output and the input, and it matches the signal that the UPS sends. On this unit it was measured to begin near 200 V, add 14 % and let go only near 208 V. Its manual does not say at what voltage it does it; the ones of other models of Powercom, which makes the electronics, say 9 % below or above: 200 and 240 V. Lowering it has not been seen yet.",
     ),
   },
   hertz: {
@@ -166,25 +166,51 @@ const FACTS = {
       "It matched what happened in every test: it said 0 V each time the outlets were left without voltage.",
     ),
   },
-  load: {
+  used: {
     group: "out",
-    name: L("Porcentaje de carga", "Load percentage"),
+    name: L("Cuánto usás del UPS", "How much of the UPS you use"),
     trust: "rough",
-    value: () => (reading("load") == null ? "—" : `${nf0.format(reading("load"))} %`),
-    extremes: () => range(3, "%"),
-    brief: L("Lo que dice el UPS de cuánto usás.", "What the UPS says of how much you use."),
+    value: () => {
+      const watts = wattsNow();
+      return watts ? `≈ ${nf0.format(shareOf(watts[1]))} %` : "—";
+    },
+    extremes: () => {
+      const [least, , most] = wattsNow()?.map((w) => nf0.format(shareOf(w))) ?? [];
+      return least ? L(`Entre ${least} y ${most} %`, `Between ${least} and ${most} %`) : "";
+    },
+    brief: L("De los 510 W que puede dar.", "Of the 510 W that it can give."),
     what: L(
-      "El UPS mide la corriente que les da a tus equipos y la compara con la más alta que aguanta, que son 4 A. Sirve para saber si estás cerca del límite, porque es lo que él mismo mira para apagarse.",
-      "The UPS measures the current that it gives to your devices and compares it with the highest that it can stand, 4 A. It tells whether you are close to the limit, because it is what the UPS itself looks at to turn off.",
+      "Son los watts que usan tus equipos sobre los 510 W que el UPS puede dar. Es lo que hay que mirar para saber cuánto margen te queda.",
+      "It is the watts that your devices use over the 510 W that the UPS can give. It is what to look at to know how much room is left.",
     ),
     mind: () =>
       L(
-        "Desde 80 % VoltScope te avisa. Según su manual, el UPS se apaga al minuto con 110 % y a los 3 segundos con 130 %.",
-        "From 80 % on, VoltScope tells you. According to its manual, the UPS turns off after a minute with 110 % and after 3 seconds with 130 %.",
+        "Desde 90 % VoltScope te avisa. En un corte, según su manual, el UPS se apaga al minuto con 110 % y a los 3 segundos con 130 %.",
+        "From 90 % on, VoltScope tells you. In an outage, according to its manual, the UPS turns off after a minute with 110 % and after 3 seconds with 130 %.",
+      ),
+    get why() {
+      return FACTS.watts.why;
+    },
+  },
+  load: {
+    group: "false",
+    name: L("Carga según el UPS", "Load according to the UPS"),
+    trust: "false",
+    value: () => (reading("load") == null ? "—" : `${nf0.format(reading("load"))} %`),
+    extremes: () => range(3, "%"),
+    brief: L("Se queda corta: no la uses.", "It falls short: do not use it."),
+    what: L(
+      "Es el porcentaje que manda el UPS, el mismo que muestran otros programas. Parece decir cuánto usás de los 510 W, pero no: con poco consumo marca mucho menos de lo que es.",
+      "It is the percentage that the UPS sends, the same one that other programs show. It seems to tell how much of the 510 W you use, but it does not: with little consumption it says much less than it is.",
+    ),
+    mind: () =>
+      L(
+        "Para saber cuánto margen te queda, mirá «Cuánto usás del UPS».",
+        "To know how much room is left, look at «How much of the UPS you use».",
       ),
     why: L(
-      "No es parejo: la mitad de los watts no marca 50 %, sino cerca de 25 %. Y con lo mismo enchufado marca menos cuando el UPS está subiendo la tensión: acá pasó de 22 a 15 %. Un monitor solo figura como 0 %.",
-      "It is not even: half of the watts do not show as 50 %, but as about 25 %. And with the same things plugged in it says less while the UPS raises the voltage: here it went from 22 to 15 %. One monitor alone shows as 0 %.",
+      "Se midió: con 10 % el UPS estaría dando 51 W, y a la vez solo el procesador y la placa de video ya gastaban 66 W, sin contar el resto de la PC ni los monitores. Con 15 % serían 76 W, y esos dos solos usaban 128 W. El número crece con el cuadrado de la corriente, y VoltScope deshace esa cuenta para llegar a los watts.",
+      "It was measured: with 10 % the UPS would be giving 51 W, and at the same time the processor and the graphics card alone were already using 66 W, without the rest of the PC or the monitors. With 15 % it would be 76 W, and those two alone used 128 W. The figure grows with the square of the current, and VoltScope undoes that sum to get to the watts.",
     ),
   },
   watts: {
@@ -203,8 +229,8 @@ const FACTS = {
     },
     brief: L("Lo que usan tus equipos de los 510 W.", "What your devices use of the 510 W."),
     what: L(
-      "Es la potencia real, la misma que cobra la distribuidora. El UPS no la informa: VoltScope la calcula con su porcentaje de carga y la tensión de salida. No incluye la toma blanca.",
-      "It is the real power, the one on the electricity bill. The UPS does not report it: VoltScope works it out from its load percentage and the output voltage. It does not include the white outlet.",
+      "Es la potencia real, la misma que cobra la distribuidora. El UPS no la informa: VoltScope la calcula con la carga que informa y la tensión de salida. No incluye la toma blanca.",
+      "It is the real power, the one on the electricity bill. The UPS does not report it: VoltScope works it out from the load that it reports and the output voltage. It does not include the white outlet.",
     ),
     mind: () =>
       L(
@@ -218,8 +244,8 @@ const FACTS = {
             "It is corrected with what your meter said. It can be wrong by 10 % to each side, and by more if what was used at that moment was very different from now.",
           )
         : L(
-            "La cuenta sale de comparar 9 mediciones de este UPS con lo que gastaban el procesador y la placa de video. Puede errar un 20 % para cada lado. En Ajustes, Consumo, la podés afinar con un medidor de enchufe.",
-            "It comes from comparing 9 readings of this UPS with what the processor and the graphics card used. It can be wrong by 20 % to each side. In Settings, Consumption, you can correct it with a plug-in meter.",
+            "La cuenta sale de comparar 13 mediciones de este UPS con lo que gastaban el procesador y la placa de video. Puede errar un 20 % para cada lado. En Ajustes, Consumo, la podés afinar con un medidor de enchufe.",
+            "It comes from comparing 13 readings of this UPS with what the processor and the graphics card used. It can be wrong by 20 % to each side. In Settings, Consumption, you can correct it with a plug-in meter.",
           );
     },
   },

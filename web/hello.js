@@ -88,7 +88,7 @@ function liveOf(name) {
     wall: () => [
       fmtV(r.input),
       r.input >= 50
-        ? L(`ahora, tensión ${ZONE_NAMES[zoneOf(r.input)]}`, `now, ${ZONE_NAMES[zoneOf(r.input)]} voltage`)
+        ? L(`ahora, tensión ${inputNow().name}`, `now, voltage: ${inputNow().name}`)
         : L("ahora, no hay luz", "now, there is no power"),
     ],
     coil: () =>

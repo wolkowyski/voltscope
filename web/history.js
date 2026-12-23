@@ -54,16 +54,14 @@ const CURRENT = {
   year: L("Este año", "This year"),
 };
 
-async function loadHistory(moved = false) {
+async function bringHistory() {
   const [from, to] = periodOf(at);
   const volts = await ask(`/volts?since=${from / 1000}`);
-  if (!volts) return;
-  past = { from, to, volts: volts.filter(([t]) => t * 1000 < to) };
-  renderHistory(moved);
-  if (moved && scale === "day") plotPast.reveal();
+  if (volts) past = { from, to, volts: volts.filter(([t]) => t * 1000 < to) };
 }
 /** `moved`: somebody asked for another time. Not when something is added to the one that is seen. */
 function renderHistory(moved = false) {
+  if (!past) return;
   const { from, to, volts } = past,
     sum = sumUp(volts, allEvents(), from, to),
     now = to > Date.now();
@@ -385,18 +383,22 @@ function sheetOf({ from, to, volts }) {
       L("Salida mínima (V)", "Lowest output (V)"),
       L("Salida promedio (V)", "Average output (V)"),
       L("Salida máxima (V)", "Highest output (V)"),
-      L("Carga mínima (%)", "Lowest load (%)"),
-      L("Carga promedio (%)", "Average load (%)"),
-      L("Carga máxima (%)", "Highest load (%)"),
+      L("Mínimo que informa el UPS de carga (%)", "Lowest load that the UPS says (%)"),
+      L("Promedio que informa (%)", "Average that it says (%)"),
+      L("Máximo que informa (%)", "Highest that it says (%)"),
+      L("Consumo promedio, estimado (W)", "Average consumption, estimated (W)"),
     ],
-    ...volts.map(([start, ...rest]) => [stamp(start * 1000), ...rest]),
+    ...volts.map(([start, ...rest]) => {
+      const watts = wattsOf(rest[8], rest[5]);
+      return [stamp(start * 1000), ...rest, ...(watts ? [Math.round(watts[1])] : [])];
+    }),
     [],
     [
       L("Evento", "Event"),
       L("Desde", "From"),
       L("Hasta", "To"),
       L("Duración (s)", "Duration (s)"),
-      L("Llegó a, o corrigió (V, o % de carga)", "Reached, or corrected (V, or % of load)"),
+      L("Llegó a, o corrigió (V, o % del límite)", "Reached, or corrected (V, or % of the limit)"),
     ],
     ...allEvents()
       .filter((e) => e.start < to && untilOf(e) >= from)
@@ -436,7 +438,10 @@ function goTo(next, date) {
   scale = next;
   keep("scale", scale);
   at.setTime(date);
-  loadHistory(true);
+  bringHistory().then(() => {
+    renderHistory(true);
+    if (scale === "day") plotPast.reveal();
+  });
 }
 $("earlier").append(icon("back"));
 $("later").append(icon("next"));

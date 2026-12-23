@@ -14,10 +14,10 @@ const SURE: u32 = 2;
 /// How long the voltage has to be back for a low or a high one to be over: when it wanders around the
 /// limit it is one event, not twenty.
 pub const CALM: u64 = 120_000;
-/// The load that is worth a warning: with what was measured, 80 % is about the 510 W that the UPS can
-/// give. With 110 % it turns itself off after a minute, according to its manual.
-const HEAVY: f64 = 80.0;
-const LIGHTER: f64 = 75.0;
+/// How much of what the UPS can give is worth a warning, in percent. In an outage it turns itself off after a
+/// minute with 110 %, according to its manual.
+const HEAVY: f64 = 90.0;
+const LIGHTER: f64 = 85.0;
 /// How different the voltage of a glitch has to be from the usual one.
 const GLITCH: f64 = 10.0;
 /// How far the output has to be from the input for the UPS to be correcting it, if it does not say so.
@@ -77,8 +77,8 @@ pub struct Event {
     /// None while it goes on, and for ever if the PC turned off during it. While nobody is sure that it is
     /// over, since when it seems so.
     pub end: Option<u64>,
-    /// The voltage that was furthest from the usual one, the most that the UPS added or took away, the
-    /// highest load, or the last voltage before the PC turned off.
+    /// The voltage that was furthest from the usual one, the most that the UPS added or took away, how much of
+    /// what it can give was used, or the last voltage before the PC turned off.
     pub worst: Option<f64>,
     /// How long the outlets had power during an outage, if they lost it.
     pub held: Option<u64>,
@@ -267,6 +267,8 @@ pub fn join(events: Vec<Event>) -> Vec<Event> {
 
 #[derive(Default)]
 pub struct Watch {
+    /// What a meter said of the consumption over what is worked out here, if there was one.
+    pub gauge: Option<f64>,
     /// An outage, or a voltage out of range.
     mains: Track,
     /// The UPS raising the voltage, or lowering it.
@@ -315,10 +317,11 @@ impl Watch {
         let correction = correction(r).filter(|_| !outage);
         self.correction.read(now, correction, soon, &mut news);
         let least = self.load.open.as_ref().map_or(HEAVY, |_| LIGHTER);
-        let heavy = (r.load >= least).then_some(Kind::Load);
-        self.load.read(now, heavy, soon, &mut news);
+        let used = r.used(self.gauge.unwrap_or(1.0));
+        let heavy = (used >= least).then_some(Kind::Load);
+        self.load.read(now, heavy, (SURE, CALM), &mut news);
         if let Some(event) = &mut self.load.open {
-            event.worst = Some(event.worst.unwrap_or_default().max(r.load));
+            event.worst = Some(event.worst.unwrap_or_default().max(used));
         }
         // Not with a reading that says that it is over.
         let open = self.correction.open.as_mut();
@@ -562,10 +565,15 @@ mod tests {
             load,
             ..reading(220.0)
         };
-        let events = ended([40.0, 82.0, 97.0, 78.0, 60.0, 60.0].map(load));
+        // What the UPS says is not what is used: with its 70 % there are already 95 % of the 510 W.
+        let loads = [40.0, 70.0, 75.0, 61.0].into_iter();
+        let after = std::iter::repeat_n(30.0, CALM as usize / 1000 + 1);
+        let events = ended(loads.chain(after).map(load));
         assert_eq!(events.len(), 1);
-        assert_eq!((events[0].kind, events[0].worst), (Kind::Load, Some(97.0)));
-        assert_eq!((events[0].start, events[0].end), (1000, Some(4000)));
+        let worst = events[0].worst.unwrap();
+        assert!((97.0..100.0).contains(&worst), "{worst}");
+        assert_eq!((events[0].kind, events[0].start), (Kind::Load, 1000));
+        assert_eq!(events[0].end, Some(4000)); // with 61 it was not over yet
     }
 
     #[test]
