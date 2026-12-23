@@ -28,6 +28,9 @@ function page({ input = 220, output = 220, open = [], alive = true } = {}) {
     remote: false,
     localStorage: { getItem: () => null },
     matchMedia: () => ({ matches: false }),
+    innerWidth: 1600,
+    structuredClone,
+    applyLooks() {},
     location: { hash: "" },
     ...Object.fromEntries(
       [
@@ -38,10 +41,16 @@ function page({ input = 220, output = 220, open = [], alive = true } = {}) {
         "setInterval",
         "IntersectionObserver",
         "ResizeObserver",
+        "MutationObserver",
+        "getComputedStyle",
+        "performance",
+        "requestAnimationFrame",
+        "setTimeout",
       ].map((name) => [name, anything]),
     ),
   });
-  const names = "S, adopt, status, fresh, tellEvent, Ups, VIEWS, PART_FACTS, FACTS, TOLD";
+  const names =
+    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, Ups, VIEWS, LOOK_AT, PART_FACTS, FACTS, TOLD";
   const app = runInContext(`${scripts.map(read).join("")};({ ${names} })`, context);
   const reading = { input, fault: input, output, load: 10, hertz: 49.7, bits: 8 };
   app.adopt({
@@ -84,6 +93,48 @@ test("it says what is going on", () => {
   assert.equal(tone({ input: 0, output: 0, open: [going("outage")] }), "outage");
 });
 
+test("it says what the UPS does about it, and how much", () => {
+  const raised = page({ input: 194, output: 222, open: [going("low"), going("boost")] });
+  assert.equal(raised.status().title, "Tensión baja: el UPS la sube");
+  assert.match(raised.status().more, /suma 28 V, un 14 %/);
+  assert.equal(raised.FACTS.correction.value(), "+28 V");
+  const lowered = page({ input: 248, output: 216, open: [going("high"), going("trim")] });
+  assert.equal(lowered.status().title, "Tensión alta: el UPS la baja");
+  assert.equal(lowered.FACTS.correction.value(), "−32 V");
+  assert.equal(page().FACTS.correction.value(), "Ninguna");
+});
+
+test("a stretch of time adds up only what is inside of it", () => {
+  const { sumUp, sheetOf } = page(),
+    volts = [
+      [0, 300, 216, 220, 224],
+      [300, 100, 190, 196, 204, 218, 224, 232],
+      [600, 300, 218, 222, 226, 218, 222, 226],
+    ],
+    cut = { kind: "outage", start: 500_000, end: 700_000, worst: null };
+  const all = sumUp(volts, [cut], 0, 600_000);
+  assert.deepEqual({ ...all.low }, { v: 190, at: 300_000 });
+  assert.deepEqual([all.high.v, all.average, all.seconds, all.normal], [224, 214, 400, 300]);
+  assert.deepEqual([...all.out], [218, 232]);
+  assert.deepEqual({ ...all.of.outage }, { n: 1, ms: 100_000, most: 0 });
+  assert.equal(sumUp([], [], 0, 1).average, null);
+  // For the Excel of Argentina: semicolons, and commas in the decimals.
+  assert.match(sheetOf({ from: 0, to: 1e6, volts: [[0, 300, 216, 220.5, 224]] }), /;300;216;220,5;224\r\n/);
+});
+
+test("the five minutes that are going on add up as in the collector", () => {
+  const { S, hear } = page(),
+    start = Math.floor(Date.now() / 3e5) * 3e5;
+  const say = (ms, input, output) =>
+    hear({ ...S.now, config: S.now.config, at: start + ms, reading: { ...S.now.reading, input, output } });
+  S.volts = [];
+  say(0, 220, 220);
+  say(2000, 216, 246);
+  say(4000, 224, 220);
+  say(60_000, 200, 228); // after a gap, it counts for nothing in the average
+  assert.deepEqual([...S.volts[0]], [start / 1000, 4, 200, 220, 224, 220, 233, 246]);
+});
+
 test("an old reading is not shown as the one of now", () => {
   for (const what of [{ open: [going("silent")] }, { alive: false }]) {
     const { status, fresh, FACTS } = page(what);
@@ -104,7 +155,7 @@ test("an outage without an end is one that turned the PC off, unless it is the o
 });
 
 test("each part of the drawing that has a name is there and can be explained", () => {
-  const { Ups, VIEWS, PART_FACTS, FACTS, TOLD } = page();
+  const { Ups, VIEWS, LOOK_AT, PART_FACTS, FACTS, TOLD } = page();
   const { pieces } = Ups.model(["Alargue", "PC", "", ""]);
   const drawn = new Set(pieces.filter((p) => p.pin).map((p) => p.key));
   for (const { left, right } of Object.values(VIEWS)) {
@@ -114,5 +165,6 @@ test("each part of the drawing that has a name is there and can be explained", (
       assert.ok(FACTS[PART_FACTS[key]].what, `${key} is explained`);
     }
   }
+  for (const { hot } of Object.values(LOOK_AT)) assert.ok(!hot || drawn.has(hot), `${hot} can be looked at`);
   assert.ok(pieces.every((p) => p.label || p.solid.v.every(Number.isFinite)));
 });

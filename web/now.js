@@ -1,20 +1,15 @@
 /* ---------- the page of now ---------- */
-const ICONS = {
-  outage: "M11 1 4 11h5l-1 8 8-11h-5l1-7M2 2l16 16",
-  low: "M10 3v13M5 11l5 5 5-5",
-  high: "M10 17V4M5 9l5-5 5 5",
-  glitch: "M1 10h5l3-8 3 16 3-8h4",
-  off: "M10 2v7M5 5a7 7 0 1 0 10 0",
-  silent: "M3 3l14 14M7 5h6v5M5 8v3a5 5 0 0 0 7 4M10 16v3",
-};
 const TITLES = {
   outage: "Corte de luz",
   low: "Tensión baja",
   high: "Tensión alta",
   glitch: "Pico o caída breve",
+  boost: "El UPS subió la tensión",
+  trim: "El UPS bajó la tensión",
   off: "Tomas apagadas con luz",
   silent: "Sin datos del UPS",
 };
+const GOING_ON = { boost: "El UPS está subiendo la tensión", trim: "El UPS está bajando la tensión" };
 /** What happened, in one sentence. */
 function tellEvent(e) {
   const open = !e.end && isOpen(e.kind)?.start === e.start,
@@ -28,27 +23,92 @@ function tellEvent(e) {
     return e.end || open ? lasted + died : `La PC se apagó durante el corte.${died}`;
   }
   if (e.kind === "low" || e.kind === "high") return `Llegó a ${fmtV(e.worst)}. ${lasted}`;
+  if (e.kind === "boost") return `Le sumó hasta ${fmtV(e.worst)}. ${lasted}`;
+  if (e.kind === "trim") return `Le sacó hasta ${fmtV(e.worst)}. ${lasted}`;
   if (e.kind === "glitch") return `Llegó a ${fmtV(e.worst)} por un instante, según el UPS.`;
   return e.kind === "silent" ? `${lasted} No quiere decir que se haya cortado la luz.` : lasted;
 }
 function eventItem(e) {
-  const item = el(
+  const title = (isOpen(e.kind)?.start === e.start && GOING_ON[e.kind]) || TITLES[e.kind];
+  return el(
     "li",
-    {},
-    svg("svg", { viewBox: "0 0 20 20", "aria-hidden": "true" }, svg("path", { d: ICONS[e.kind] })),
-    el("div", {}, el("strong", {}, TITLES[e.kind]), el("p", {}, tellEvent(e))),
+    { data: { tone: e.kind } },
+    icon(e.kind),
+    el("div", {}, el("strong", {}, title), el("p", {}, tellEvent(e))),
     el("time", {}, when(e.start)),
   );
-  item.dataset.tone = e.kind;
-  return item;
 }
-/** Newest first, with what is still going on. */
-function allEvents() {
-  const open = S.now?.open ?? [],
-    known = new Set(open.map((e) => `${e.kind}${e.start}`));
-  return [...S.events.filter((e) => !known.has(`${e.kind}${e.start}`)), ...open].sort(
-    (a, b) => b.start - a.start,
+
+/* What comes in, what comes out, and the step that there is between them. */
+const RISES = { flat: "M0 30H120", up: "M0 50H34L86 10H120", down: "M0 10H34L86 50H120" };
+function renderLevels() {
+  const r = fresh(),
+    by = correction(),
+    outage = isOpen("outage");
+  const write = (id, volts) => {
+    setText($(id), volts == null ? "—" : nf0.format(volts));
+    const zone = volts >= 50 ? zoneOf(volts) : null;
+    setText($(`${id}-zone`), zone ? ZONE_NAMES[zone] : volts == null ? "" : "sin tensión");
+    $(id).closest(".level").dataset.zone = zone ?? (volts == null ? "quiet" : "outage");
+  };
+  write("volts", r?.input);
+  write("volts-out", r?.output);
+  const shape = by ? (by > 0 ? "up" : "down") : "flat";
+  if ($("rise-line").getAttribute("d") !== RISES[shape]) $("rise-line").setAttribute("d", RISES[shape]);
+  $("rise").dataset.does = !r ? "nothing" : outage ? (r.output >= 50 ? "battery" : "nothing") : shape;
+  setText($("rise-by"), by ? `${signed(by)} V` : "");
+  setText(
+    $("rise-say"),
+    !r
+      ? ""
+      : outage
+        ? r.output >= 50
+          ? "desde la batería"
+          : ""
+        : by
+          ? by > 0
+            ? "la sube"
+            : "la baja"
+          : r.output >= 50
+            ? "pasa igual"
+            : "",
   );
+}
+
+/** One figure of a list of them: its name, how much, and what else there is to say. */
+const tally = (name, figure, more = "", tone = null) =>
+  el("div", { data: tone ? { tone } : {} }, el("dt", {}, name), el("dd", {}, figure), el("dd", {}, more));
+let todayFor = "";
+function renderToday() {
+  const sum = sumUp(S.volts, allEvents(), midnight(), Date.now()),
+    { low, high, of } = sum;
+  const at = (one) => (one ? `Cerca de las ${clock(one.at)}` : "Todavía no hay mediciones"),
+    cuts = of.outage?.n ?? 0,
+    most = Math.max(of.boost?.most ?? 0, of.trim?.most ?? 0);
+  const cells = [
+    [
+      "Dentro de lo normal",
+      sum.seconds ? fmtShare(sum.normal / sum.seconds) : "—",
+      sum.seconds ? `de ${duration(sum.seconds * 1000)} medidos` : "",
+    ],
+    ["La más baja", fmtV(low?.v), at(low), low && zoneOf(low.v)],
+    ["La más alta", fmtV(high?.v), at(high), high && zoneOf(high.v)],
+    [
+      "El UPS corrigió",
+      sum.corrected ? duration(sum.corrected) : "Nada",
+      sum.corrected ? `Hasta ${fmtV(most)} de diferencia` : "Pasó como venía",
+    ],
+    [
+      "Cortes",
+      nf0.format(cuts),
+      cuts ? `${duration(of.outage.ms)} sin luz` : "Sin cortes hasta ahora",
+      cuts ? "outage" : null,
+    ],
+  ];
+  const wanted = JSON.stringify(cells);
+  if (todayFor === wanted) return;
+  todayFor = wanted;
+  $("today").replaceChildren(...cells.map((cell) => tally(...cell)));
 }
 
 const RULER = [150, 290]; // the volts at its ends
@@ -66,7 +126,7 @@ const ZONE_TOLD = {
   ],
   low: [
     "Baja",
-    "Los equipos siguen andando y el UPS puede subirla un escalón. Si pasa seguido, vale la pena reclamarle a la distribuidora: el historial te sirve de registro, aunque no reemplaza a su medición.",
+    "Los equipos siguen andando y el UPS la sube un escalón para las tomas negras. Si pasa seguido, vale la pena reclamarle a la distribuidora: el historial te sirve de registro, aunque no reemplaza a su medición.",
   ],
   normal: [
     "Normal",
@@ -92,18 +152,17 @@ function renderRuler() {
     const zones = ZONES.map((z) => {
       const share = z.to() - from;
       from = z.to();
-      const b = el(
+      return el(
         "button",
         {
           type: "button",
           style: { "--share": share, "--zone": `var(--${z.tone})` },
           title: z.name,
           "aria-label": z.name,
+          data: { zone: z.key },
         },
         z.name,
       );
-      b.dataset.zone = z.key;
-      return b;
     });
     const edges = [UPS_LOW, S.config.low, NOMINAL, S.config.high, UPS_HIGH].map((v) =>
       el("span", { className: "edge", style: { left: place(v) } }, `${v}`),
@@ -114,26 +173,34 @@ function renderRuler() {
         { className: "scale" },
         el("div", { className: "zones" }, ...zones),
         ...edges,
-        el("div", { className: "today", hidden: true }),
+        el("div", { className: "span-today", hidden: true }),
         el("div", { className: "here", hidden: true }, el("b")),
+        el("div", { className: "here out", hidden: true }, el("b")),
       ),
-      el("p", { id: "zone-told", className: "note", role: "status" }),
+      el(
+        "p",
+        { id: "zone-told", className: "note foot", role: "status" },
+        "La marca de abajo va de la más baja a la más alta de hoy.",
+      ),
     );
   }
-  const v = reading("input"),
-    t = today(),
-    here = box.querySelector(".here"),
-    span = box.querySelector(".today");
-  here.hidden = v == null || isOpen("silent") != null;
-  span.hidden = !t;
-  if (v != null) {
-    here.style.left = place(v);
-    setText(here.firstChild, `Ahora ${fmtV(v)}`);
+  const r = fresh(),
+    [here, out] = box.querySelectorAll(".here"),
+    today = box.querySelector(".span-today"),
+    { low, high } = sumUp(S.volts, [], midnight(), Date.now());
+  here.hidden = !r;
+  out.hidden = !correction();
+  if (r) {
+    here.style.left = place(r.input);
+    out.style.left = place(r.output);
+    setText(here.firstChild, `Entra ${fmtV(r.input)}`);
+    setText(out.firstChild, `Sale ${fmtV(r.output)}`);
   }
-  if (t) {
-    span.style.left = place(t[0]);
-    span.style.width = `calc(${place(t[1])} - ${place(t[0])})`;
-    span.title = `Hoy, de ${t[0]} a ${t[1]} V`;
+  today.hidden = !low;
+  if (low) {
+    today.style.left = place(low.v);
+    today.style.width = `calc(${place(high.v)} - ${place(low.v)})`;
+    today.title = `Hoy, ${between(low.v, high.v)}`;
   }
 }
 $("ruler").addEventListener("click", (e) => {
@@ -156,7 +223,7 @@ function renderBattery() {
       el("p", { className: "battery-said" }, "Todavía no se puede saber"),
       el(
         "p",
-        { className: "note" },
+        {},
         "Con luz, el UPS muestra la tensión del cargador y marca 100 % aunque la batería esté agotada. En el próximo corte, VoltScope va a medir cómo responde y te lo va a mostrar acá.",
       ),
     );
@@ -172,12 +239,12 @@ function renderBattery() {
   box.replaceChildren(
     el(
       "p",
-      { className: "battery-said", style: { color: spent ? "var(--outage)" : "var(--normal)" } },
+      { className: "battery-said", data: { tone: spent ? "outage" : "normal" } },
       spent ? "Está agotada: hay que cambiarla" : "Respondió bien en el último corte",
     ),
     el(
       "p",
-      { className: "note" },
+      {},
       `${when(last.start)}: pasó de ${fmtV1(first)} a ${fmtV1(lowest)} en ${duration(long)}${held != null ? `, y aguantó ${duration(held)} en total` : ""}.`,
     ),
     svg(
@@ -225,28 +292,40 @@ function renderLatest() {
   );
 }
 
-function renderNow() {
-  const { tone, title, more } = status(),
-    r = S.now?.reading,
-    blind = ["silent", "wait"].includes(tone);
+/** What shows on every page: the colour of everything, the figures at the top and the title. */
+function renderTop() {
+  const { tone } = status(),
+    r = fresh(),
+    by = correction();
   document.body.dataset.tone = tone;
-  setText($("volts"), blind || !r ? "—" : nf0.format(r.input));
-  setText($("verdict"), title);
-  setText($("verdict-more"), more);
-  const answers = S.alive && r && !blind;
-  document.body.dataset.answers = answers ? "yes" : "no";
+  document.body.dataset.answers = r ? "yes" : "no";
   setText(
     $("link-text"),
     !S.alive
       ? "VoltScope no contesta"
-      : answers
-        ? "El UPS contesta"
+      : r
+        ? "En vivo"
         : S.now?.connected
           ? "El UPS no contesta"
           : "UPS desconectado",
   );
-  document.title = answers ? `${nf0.format(r.input)} V, VoltScope` : "VoltScope";
+  const said = r
+    ? [nf0.format(r.input), by ? (by > 0 ? "boost" : "trim") : "next", `${nf0.format(r.output)} V`]
+    : [];
+  if ($("glance").dataset.for !== said.join()) {
+    $("glance").dataset.for = said.join();
+    $("glance").replaceChildren(...said.map((one, i) => (i === 1 ? icon(one) : el("b", {}, one))));
+  }
+  document.title = r ? `${nf0.format(r.input)} V, VoltScope` : "VoltScope";
+}
+function renderNow() {
+  renderTop();
   if ($("ahora").hidden) return;
+  const { title, more } = status();
+  setText($("verdict"), title);
+  setText($("verdict-more"), more);
+  renderLevels();
+  renderToday();
   renderCallouts();
   renderRuler();
   renderLatest();

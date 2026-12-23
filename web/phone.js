@@ -90,13 +90,7 @@ async function askDoor() {
   renderPhone();
 }
 async function setPhone(value) {
-  doorError = "";
-  try {
-    const answer = await fetch("/config", { method: "POST", body: `phone=${value}` });
-    if (!answer.ok) throw new Error(await answer.text());
-  } catch (e) {
-    doorError = e.message || "No se pudo guardar.";
-  }
+  doorError = await send("/config", `phone=${value}`);
   setTimeout(askDoor, 300); // the door takes a moment
 }
 async function allowPhones() {
@@ -263,5 +257,5 @@ function renderPhone() {
 }
 if (!remote)
   setInterval(() => {
-    if (!document.hidden && !$("ajustes").hidden && S.alive) askDoor();
+    if (!document.hidden && page === "ajustes" && S.alive) askDoor();
   }, 3000);

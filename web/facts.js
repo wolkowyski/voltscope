@@ -3,6 +3,7 @@ const TRUST = {
   firm: ["Firme", "Lo comprobamos con mediciones en este UPS."],
   rough: ["Orientativo", "Sirve como indicio, no como medida."],
   false: ["No es real", "Lo informa el UPS, pero no se corresponde con lo que pasa."],
+  spec: ["De su manual", "Es lo que promete el fabricante. No se puede medir desde la PC."],
 };
 const range = (i, unit, digits = 0) => {
   const r = S.now?.ranges[i];
@@ -18,14 +19,32 @@ const FACTS = {
     trust: "firm",
     value: () => fmtV(reading("input")),
     extremes: () => {
-      const t = today();
-      return t ? `Hoy, ${between(...t)}` : "";
+      const { low, high } = sumUp(S.volts, [], midnight(), Date.now());
+      return low ? `Hoy, ${between(low.v, high.v)}` : "";
     },
     brief: "Lo que llega de la pared.",
     what: "Es la tensión que llega de la calle a tu enchufe. En Argentina lo nominal son 220 V, pero nunca está quieta: que suba y baje unos volts durante el día es normal.",
     mind: () =>
       `Por debajo de ${S.config.low} V o por encima de ${S.config.high} V queda anotada como baja o alta. Entre 165 y 275 V el UPS puede seguir con la red; fuera de eso pasa a batería.`,
     why: "El UPS la mide dos veces cada 3 segundos, en pasos de 2 V. Sirve para saber si tu tensión anda mal, pero no reemplaza a un tester.",
+  },
+  correction: {
+    group: "out",
+    name: "Corrección del UPS",
+    trust: "firm",
+    value: () => {
+      const by = correction();
+      return !fresh() ? "—" : by ? `${signed(by)} V` : "Ninguna";
+    },
+    extremes: () => {
+      const { corrected } = sumUp([], allEvents(), midnight(), Date.now());
+      return corrected ? `Hoy, durante ${duration(corrected)}` : "Hoy no hizo falta";
+    },
+    brief: "Cuánto sube o baja la tensión para tus equipos.",
+    what: "Su transformador tiene un escalón para subir la tensión y otro para bajarla. Cuando la de la pared se aleja mucho de 220 V, lo usa para las tres tomas negras. No gasta batería.",
+    mind: () =>
+      "Que lo haga no es un problema: es su trabajo. Si lo hace durante horas, el problema está en la red, y el resto de tu casa recibe la tensión sin corregir.",
+    why: "Es la diferencia entre la salida y la entrada, y coincide con la señal que manda el UPS. En este equipo se midió que sube un 14 %: con 194 V, entrega 222 V. Bajarla todavía no se vio.",
   },
   hertz: {
     group: "wall",
@@ -65,7 +84,7 @@ const FACTS = {
     brief: "Lo que reciben las tres tomas negras.",
     what: "Es lo que les llega a los equipos enchufados en las tomas negras. Con luz es casi lo mismo que entra; si la tensión se aleja mucho, el transformador la corrige un escalón para arriba o para abajo.",
     mind: () =>
-      "En 0 V con luz quiere decir que el UPS apagó sus tomas: por un autotest, una orden, una sobrecarga o porque se apagó con el botón.",
+      "En 0 V con luz quiere decir que el UPS apagó sus tomas: por un autotest, una sobrecarga, el botón, o su «ahorro de energía», que las apaga a las 2 horas si consumís menos de 30 W. Viene desactivado.",
     why: "Coincidió con lo que pasaba en todas las pruebas: marcó 0 V cada vez que las tomas se quedaron sin tensión.",
   },
   load: {
@@ -79,6 +98,30 @@ const FACTS = {
     mind: () =>
       "El NEO 850 puede entregar 510 W. Si en un corte le pedís más, se apaga solo: al minuto con 110 % y a los 3 segundos con 130 %, según su manual.",
     why: "Salta de a escalones y se queda corto: un monitor solo marca 0 %, y dio 10 % tanto con 71 W como con 97 W. Para los watts sirve WattScope.",
+  },
+  power: {
+    group: "out",
+    name: "Potencia máxima",
+    trust: "spec",
+    value: () => "510 W",
+    extremes: () => "850 VA",
+    brief: "Lo que puede darles a tus equipos en un corte.",
+    what: "Son dos límites a la vez: 510 W de potencia real y 850 VA de potencia aparente, que es la tensión por la corriente. El que se alcanza primero es el que manda.",
+    mind: () =>
+      "Con una PC de escritorio, casi siempre manda el de los watts. Jugando, una con placa de video grande puede acercarse sola a los 510 W: los monitores se suman.",
+    why: "Sale del manual del NEO 850: 850 VA por un factor de potencia de 0,6.",
+  },
+  factor: {
+    group: "out",
+    name: "Factor de potencia",
+    trust: "spec",
+    value: () => "0,6",
+    extremes: () => "Del UPS, no de tus equipos",
+    brief: "Qué parte de los 850 VA son watts de verdad.",
+    what: "Dice cuántos watts reales puede entregar por cada VA: 850 VA por 0,6 son 510 W. Es una característica del UPS, así que no cambia.",
+    mind: () =>
+      "El de tus equipos es otro. Las fuentes de PC modernas rondan 0,95 o más, y por eso con ellas te quedás antes sin watts que sin VA.",
+    why: "El del UPS es el de su manual. El de tus equipos no se puede medir desde acá: haría falta conocer sus watts y su corriente exacta, y el UPS solo informa un porcentaje muy grueso.",
   },
   volts: {
     group: "battery",
@@ -108,13 +151,14 @@ const FACTS = {
     group: "state",
     name: "Estado",
     trust: "firm",
-    value: () => status().title,
+    value: () =>
+      ({ battery: "A batería", outage: "Sin salida", off: "Sin salida" })[status().tone] ??
+      (fresh() ? "Con luz" : "—"),
     extremes: () => "",
     brief: "Las ocho señales que manda el UPS.",
     what: "Cada lectura trae ocho señales de sí o no. VoltScope no se fía solo de ellas: también mira la tensión, porque con la batería agotada el UPS llegó a decir que había luz cuando no había.",
     mind: () => "",
-    why: "Son las del protocolo de Powercom.",
-    extra: bitList,
+    why: "Son las del protocolo de Powercom. Están todas al pie de la página de Datos.",
   },
   beeper: {
     group: "state",
@@ -237,11 +281,12 @@ const FACTS = {
   },
 };
 const GROUPS = {
-  wall: ["De la pared", ""],
-  out: ["Hacia tus equipos", ""],
-  battery: ["Batería", ""],
-  state: ["Cómo está el UPS", ""],
+  wall: ["outlet", "De la pared", "Lo que te entrega la distribuidora, antes de que el UPS haga nada."],
+  out: ["plug", "Hacia tus equipos", "Lo que sale por las tres tomas negras, y cuánto puede dar."],
+  battery: ["battery", "Batería", "Con luz dice poco. La verdad aparece en un corte."],
+  state: ["gauge", "Cómo está el UPS", "Si trabaja con la red, y si nos llegan sus datos."],
   false: [
+    "lies",
     "Lo que informa y no es cierto",
     "Están acá para que nadie se confíe: aparecen en otros programas como si fueran de verdad.",
   ],
@@ -260,57 +305,85 @@ const PART_FACTS = {
   board: "board",
 };
 
-const BITS = [
-  "Sin red",
-  "Batería baja",
-  "Corrigiendo la tensión",
-  "Falla del UPS",
-  "Tipo fuera de línea",
-  "Autotest en curso",
-  "Salida apagada por una orden",
-  "Alarma habilitada",
+/** The signals of the UPS from the first bit to the last, and what each one means when it is on. */
+const SIGNALS = [
+  ["Sin red", "No llega luz de la pared", "outage"],
+  ["Batería baja", "Está por quedarse sin carga", "outage"],
+  ["Corrige la tensión", "La está subiendo o bajando", "ink"],
+  ["Falla del UPS", "Hay que llevarlo a revisar", "outage"],
+  ["Fuera de línea", "El tipo de UPS que es, siempre prendida", "quiet"],
+  ["Autotest", "Está haciendo la prueba", "battery"],
+  ["Salida apagada", "Se la apagó con una orden", "outage"],
+  ["Alarma habilitada", "Va a pitar en un corte", "quiet"],
 ];
-function bitList() {
-  const bits = reading("bits");
-  return bits == null
-    ? null
-    : el(
-        "ul",
-        { className: "bits" },
-        ...BITS.map((name, i) => {
-          const on = (bits >> (7 - i)) & 1;
-          return el("li", { className: on ? "on" : "" }, name, el("b", {}, on ? "Sí" : "No"));
-        }),
-      );
+function renderSignals() {
+  const bits = reading("bits"),
+    box = $("signals");
+  if (!box.childElementCount)
+    box.append(
+      ...SIGNALS.map(([name, told, tone]) =>
+        el("li", { data: { tone } }, el("i"), el("strong", {}, name), el("b"), el("p", {}, told)),
+      ),
+    );
+  [...box.children].forEach((item, i) => {
+    const on = bits == null ? null : (bits >> (7 - i)) & 1;
+    item.dataset.on = on ? "yes" : "no";
+    setText(item.children[2], on == null ? "—" : on ? "Sí" : "No");
+  });
 }
+/** What the manual of the NEO 850 says. */
+const PLATE = [
+  ["Potencia aparente", "850 VA"],
+  ["Potencia real", "510 W"],
+  ["Factor de potencia", "0,6"],
+  ["Corriente máxima", "3,86 A"],
+  ["Trabaja con la red", "165 a 275 V"],
+  ["Frecuencia", "50 Hz ± 10 %"],
+  ["Batería", "12 V, 7,2 Ah"],
+  ["Se recarga en", "4 h, al 90 %"],
+  ["Autonomía", "9 a 11 min"],
+  ["Pasa a batería en", "2 a 4 ms"],
+  ["Corrige la tensión", "± 1 escalón"],
+  ["Aguanta de más", "110 %, 1 min"],
+];
 const trustMark = (trust) =>
   el("span", { className: `trust ${trust}`, title: TRUST[trust][1] }, TRUST[trust][0]);
 
 function renderFacts() {
   const box = $("facts");
   if (!box.childElementCount) {
+    $("plate").append(
+      ...PLATE.map(([name, figure]) => el("div", {}, el("dt", {}, name), el("dd", {}, figure))),
+    );
     box.append(
-      ...Object.entries(GROUPS).map(([id, [title, note]]) =>
+      ...Object.entries(GROUPS).map(([id, [drawing, title, note]]) =>
         el(
           "section",
-          { className: "group" },
-          el("h2", {}, title),
-          note ? el("p", { className: "note" }, note) : null,
-          ...Object.entries(FACTS)
-            .filter(([, f]) => f.group === id)
-            .map(([key, f]) => {
-              const row = el(
-                "button",
-                { type: "button", className: "fact" },
-                el("strong", {}, f.name),
-                el("span", { className: `value ${f.trust === "false" ? "false" : ""}` }),
-                el("span", { className: "extremes" }),
-                el("span", { className: "brief" }, f.brief),
-                trustMark(f.trust),
-              );
-              row.dataset.fact = key;
-              return row;
-            }),
+          { className: "sheet group" },
+          el(
+            "div",
+            { className: "group-name" },
+            icon(drawing),
+            el("h2", {}, title),
+            el("p", { className: "note" }, note),
+          ),
+          el(
+            "div",
+            { className: "facts" },
+            Object.entries(FACTS)
+              .filter(([, f]) => f.group === id)
+              .map(([key, f]) =>
+                el(
+                  "button",
+                  { type: "button", className: `fact ${f.trust}`, data: { fact: key } },
+                  el("strong", {}, f.name),
+                  el("span", { className: "value" }),
+                  el("span", { className: "brief" }, f.brief),
+                  el("span", { className: "extremes" }),
+                  trustMark(f.trust),
+                ),
+              ),
+          ),
         ),
       ),
     );
@@ -318,11 +391,12 @@ function renderFacts() {
   for (const row of box.querySelectorAll(".fact")) {
     const f = FACTS[row.dataset.fact];
     setText(row.children[1], f.value());
-    setText(row.children[2], f.extremes());
+    setText(row.children[3], f.extremes());
   }
+  renderSignals();
 }
 
-const sheet = $("sheet");
+const sheet = $("fact-sheet");
 let sheetFact = null;
 function renderSheet() {
   const f = FACTS[sheetFact],
@@ -337,7 +411,6 @@ function renderSheet() {
       ...part("Qué es", f.what),
       ...part("Cuándo prestarle atención", mind),
       ...part("Cuánto creerle", f.why),
-      f.extra?.() ?? null,
     ].filter(Boolean),
   );
 }

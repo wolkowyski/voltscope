@@ -16,6 +16,7 @@ use crate::{firewall, json, tray};
 /// define, and nothing can happen on the page while only some of them have arrived.
 const APP_JS: &str = concat!(
     include_str!("../web/base.js"),
+    include_str!("../web/sums.js"),
     include_str!("../web/ground.js"),
     include_str!("../web/solid.js"),
     include_str!("../web/ups.js"),
@@ -25,8 +26,9 @@ const APP_JS: &str = concat!(
     include_str!("../web/facts.js"),
     include_str!("../web/now.js"),
     include_str!("../web/history.js"),
-    include_str!("../web/settings.js"),
     include_str!("../web/phone.js"),
+    include_str!("../web/settings.js"),
+    include_str!("../web/hello.js"),
     include_str!("../web/live.js"),
 );
 /// Path, type and content of what the page is made of.
@@ -209,6 +211,14 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
             Ok(()) => answer(TEXT, ""),
             Err(why) => respond(&mut stream, "400 Bad Request", TEXT, why.as_bytes()),
         },
+        ("POST", "/notice") => {
+            hub.try_notice();
+            answer(TEXT, "")
+        }
+        ("POST", "/folder") => {
+            hub.show_folder();
+            answer(TEXT, "")
+        }
         ("GET", "/phone") => answer(JSON, &phone_json(port)),
         ("POST", "/phone/allow") => match firewall::ask(port + crate::PHONES) {
             Ok(()) => answer(TEXT, ""),
@@ -434,6 +444,8 @@ mod tests {
             "POST /config",
             "POST /autostart",
             "POST /phone/allow",
+            "POST /notice",
+            "POST /folder",
             "GET /phone",
         ] {
             assert!(

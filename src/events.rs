@@ -1,5 +1,5 @@
-//! Decides what is worth writing down: outages, voltage out of range, short glitches, and the times
-//! when the UPS did not answer, which are not outages.
+//! Decides what is worth writing down: outages, voltage out of range, what the UPS does to correct it,
+//! short glitches, and the times when the UPS did not answer, which are not outages.
 
 use crate::answer::{Battery, Reading};
 use crate::json;
@@ -13,6 +13,8 @@ const STEP: f64 = 2.0;
 const SURE: u32 = 2;
 /// How different the voltage of a glitch has to be from the usual one.
 const GLITCH: f64 = 10.0;
+/// How far the output has to be from the input for the UPS to be correcting it, if it does not say so.
+const CORRECTED: f64 = 10.0;
 /// Two kinds of answer can bring the same glitch, and the end of an outage looks like one.
 const SAME: u64 = 10_000;
 pub const SILENCE: u64 = 10_000;
@@ -25,17 +27,22 @@ pub enum Kind {
     Low,
     High,
     Glitch,
+    /// The UPS raises the voltage of its outlets, or lowers it.
+    Boost,
+    Trim,
     /// The UPS turned its outlets off with mains.
     Off,
     Silent,
 }
 
 impl Kind {
-    pub const ALL: [(&'static str, Self); 6] = [
+    pub const ALL: [(&'static str, Self); 8] = [
         ("outage", Self::Outage),
         ("low", Self::Low),
         ("high", Self::High),
         ("glitch", Self::Glitch),
+        ("boost", Self::Boost),
+        ("trim", Self::Trim),
         ("off", Self::Off),
         ("silent", Self::Silent),
     ];
@@ -56,7 +63,7 @@ pub struct Event {
     pub start: u64,
     /// None while it goes on, and for ever if the PC turned off during it.
     pub end: Option<u64>,
-    /// The voltage that was furthest from the usual one.
+    /// The voltage that was furthest from the usual one, or the most that the UPS added or took away.
     pub worst: Option<f64>,
     /// How long the outlets had power during an outage, if they lost it.
     pub held: Option<u64>,
@@ -142,21 +149,61 @@ pub struct Limits {
     pub high: f64,
 }
 
-/// Something that may be about to begin, or to end if it is none.
+/// Something that can go on, of one kind at a time, and what may be about to take its place.
+#[derive(Default)]
+struct Track {
+    open: Option<Event>,
+    next: Option<Candidate>,
+}
+
 struct Candidate {
     kind: Option<Kind>,
     since: u64,
     times: u32,
 }
 
+impl Track {
+    fn kind(&self) -> Option<Kind> {
+        self.open.as_ref().map(|e| e.kind)
+    }
+
+    /// A reading says that this is going on, or nothing. It counts after `sure` readings in a row.
+    /// Tells whether something ended.
+    fn read(&mut self, now: u64, kind: Option<Kind>, sure: u32, news: &mut Vec<Event>) -> bool {
+        if kind == self.kind() {
+            self.next = None;
+            return false;
+        }
+        let next = self.next.take().filter(|c| c.kind == kind);
+        let mut next = next.unwrap_or(Candidate {
+            kind,
+            since: now,
+            times: 0,
+        });
+        next.times += 1;
+        if next.times < sure {
+            self.next = Some(next);
+            return false;
+        }
+        let ended = self.open.take();
+        self.open = kind.map(|kind| Event::new(kind, next.since));
+        let any = ended.is_some();
+        news.extend(ended.map(|e| Event {
+            end: Some(next.since),
+            ..e
+        }));
+        news.extend(self.open.clone());
+        any
+    }
+}
+
 #[derive(Default)]
 pub struct Watch {
     /// An outage, or a voltage out of range.
-    mains: Option<Event>,
-    next: Option<Candidate>,
-    off: Option<Event>,
-    /// Readings in a row that say the opposite about the outlets.
-    switching: Option<(u64, u32)>,
+    mains: Track,
+    /// The UPS raising the voltage, or lowering it.
+    correction: Track,
+    off: Track,
     silent: Option<Event>,
     /// The last time that a glitch was seen, or that the mains came back to normal.
     last: Option<u64>,
@@ -165,7 +212,9 @@ pub struct Watch {
 impl Watch {
     /// What is happening now.
     pub fn open(&self) -> impl Iterator<Item = &Event> {
-        [&self.mains, &self.off, &self.silent].into_iter().flatten()
+        let [mains, correction, off] =
+            [&self.mains, &self.correction, &self.off].map(|track| &track.open);
+        [mains, correction, off, &self.silent].into_iter().flatten()
     }
 
     /// What began or ended with this reading. The ones that began have no end.
@@ -176,13 +225,30 @@ impl Watch {
             ..e
         }));
         self.read_mains(now, r, limits, &mut news);
-        self.read_outlets(now, r, &mut news);
+        // In an outage, what turned them off is the battery.
+        let outage = self.mains.kind() == Some(Kind::Outage);
+        let off = r.output < MAINS && r.input >= MAINS && !outage;
+        self.off
+            .read(now, off.then_some(Kind::Off), SURE, &mut news);
+        let correction = correction(r).filter(|_| !outage);
+        self.correction.read(now, correction, SURE, &mut news);
+        // Not with a reading that says that it is over.
+        let open = self.correction.open.as_mut();
+        if let Some(event) = open.filter(|e| Some(e.kind) == correction) {
+            let by = (r.output - r.input).abs();
+            event.worst = Some(event.worst.map_or(by, |worst| worst.max(by)));
+        }
         news
     }
 
     fn classify(&self, r: &Reading, limits: Limits) -> Option<Kind> {
-        let now = self.mains.as_ref().map(|e| e.kind);
-        let margin = |kind| if now == Some(kind) { STEP } else { 0.0 };
+        let margin = |kind| {
+            if self.mains.kind() == Some(kind) {
+                STEP
+            } else {
+                0.0
+            }
+        };
         if r.input < MAINS || r.bits & Reading::NO_MAINS != 0 {
             Some(Kind::Outage)
         } else if r.input < limits.low + margin(Kind::Low) {
@@ -196,50 +262,31 @@ impl Watch {
 
     fn read_mains(&mut self, now: u64, r: &Reading, limits: Limits, news: &mut Vec<Event>) {
         let kind = self.classify(r, limits);
-        if kind == self.mains.as_ref().map(|e| e.kind) {
-            self.next = None;
-            if kind.is_none() {
-                self.look_for_glitch(now, r, limits, news);
-            }
-        } else {
-            let next = self.next.take().filter(|c| c.kind == kind);
-            let mut next = next.unwrap_or(Candidate {
-                kind,
-                since: now,
-                times: 0,
-            });
-            next.times += 1;
-            if next.times < SURE && kind != Some(Kind::Outage) {
-                self.next = Some(next);
-                return;
-            }
-            if let Some(ended) = self.mains.take() {
-                self.last = Some(now);
-                news.push(Event {
-                    end: Some(next.since),
-                    ..ended
-                });
-            }
-            self.mains = kind.map(|kind| Event::new(kind, next.since));
-            news.extend(self.mains.clone());
+        if kind.is_none() && self.mains.open.is_none() {
+            self.look_for_glitch(now, r, limits, news);
         }
-        if let Some(event) = &mut self.mains {
-            let worst = event.worst.unwrap_or(r.input);
-            event.worst = match event.kind {
-                Kind::Low => Some(worst.min(r.input)),
-                Kind::High => Some(worst.max(r.input)),
-                _ => None,
-            };
-            if event.kind == Kind::Outage {
-                let long = now.saturating_sub(event.start); // the clock can be set back
-                if r.output < MAINS && event.held.is_none() {
-                    event.held = Some(long);
-                }
-                if let Battery::Volts(volts) = r.battery
-                    && event.curve.len() < CURVE
-                {
-                    event.curve.push((long, volts));
-                }
+        let sure = if kind == Some(Kind::Outage) { 1 } else { SURE };
+        if self.mains.read(now, kind, sure, news) {
+            self.last = Some(now);
+        }
+        let Some(event) = &mut self.mains.open else {
+            return;
+        };
+        let worst = event.worst.unwrap_or(r.input);
+        event.worst = match event.kind {
+            Kind::Low => Some(worst.min(r.input)),
+            Kind::High => Some(worst.max(r.input)),
+            _ => None,
+        };
+        if event.kind == Kind::Outage {
+            let long = now.saturating_sub(event.start); // the clock can be set back
+            if r.output < MAINS && event.held.is_none() {
+                event.held = Some(long);
+            }
+            if let Battery::Volts(volts) = r.battery
+                && event.curve.len() < CURVE
+            {
+                event.curve.push((long, volts));
             }
         }
     }
@@ -261,32 +308,6 @@ impl Watch {
         }
     }
 
-    fn read_outlets(&mut self, now: u64, r: &Reading, news: &mut Vec<Event>) {
-        // In an outage, what turned them off is the battery.
-        let outage = self.mains.as_ref().is_some_and(|e| e.kind == Kind::Outage);
-        let off = r.output < MAINS && r.input >= MAINS && !outage;
-        if off == self.off.is_some() {
-            self.switching = None;
-            return;
-        }
-        let (since, times) = self.switching.unwrap_or((now, 0));
-        if times + 1 < SURE {
-            self.switching = Some((since, times + 1));
-            return;
-        }
-        self.switching = None;
-        match self.off.take() {
-            Some(e) => news.push(Event {
-                end: Some(since),
-                ..e
-            }),
-            None => {
-                self.off = Some(Event::new(Kind::Off, since));
-                news.extend(self.off.clone());
-            }
-        }
-    }
-
     /// Nothing has been read since `last`. An outage goes on until somebody says that it ended; for
     /// the rest nobody knows, so it ends there.
     pub fn silence(&mut self, now: u64, last: u64) -> Vec<Event> {
@@ -302,11 +323,11 @@ impl Watch {
     /// Ends what is open, except for an outage: a voltage where it was seen for the last time, and a
     /// silence only now.
     pub fn finish(&mut self, last: u64, now: u64) -> Vec<Event> {
-        self.next = None;
-        self.switching = None;
-        let kept = self.mains.take_if(|e| e.kind == Kind::Outage);
-        let ended = [self.mains.take(), self.off.take(), self.silent.take()];
-        self.mains = kept;
+        let kept = self.mains.open.take_if(|e| e.kind == Kind::Outage);
+        let mains = std::mem::take(&mut self.mains).open;
+        self.mains.open = kept;
+        let correction = std::mem::take(&mut self.correction).open;
+        let off = std::mem::take(&mut self.off).open;
         let end = |e: Event| {
             let at = if e.kind == Kind::Silent { now } else { last };
             Event {
@@ -314,7 +335,20 @@ impl Watch {
                 ..e
             }
         };
+        let ended = [mains, correction, off, self.silent.take()];
         ended.into_iter().flatten().map(end).collect()
+    }
+}
+
+/// Its transformer has one step to raise the voltage and another one to lower it.
+fn correction(r: &Reading) -> Option<Kind> {
+    let (by, says) = (r.output - r.input, r.bits & Reading::CORRECTS != 0);
+    if r.input < MAINS || r.output < MAINS || by.abs() < if says { STEP } else { CORRECTED } {
+        None
+    } else if by > 0.0 {
+        Some(Kind::Boost)
+    } else {
+        Some(Kind::Trim)
     }
 }
 
@@ -478,6 +512,46 @@ mod tests {
     fn the_recorded_self_test_raises_no_alarm() {
         let csv = include_str!("../data/ordenes-2026-12-23/orden-autotest.csv");
         assert_eq!(play(csv), (vec![], vec![]));
+    }
+
+    #[test]
+    fn a_correction_keeps_the_most_that_it_did_and_ends_with_it() {
+        let to = |input, output| Reading {
+            output,
+            ..reading(input)
+        };
+        // A reading alone may be the output that has not caught up yet.
+        assert_eq!(
+            ended([to(220.0, 200.0), to(220.0, 220.0), to(220.0, 220.0)]),
+            []
+        );
+        let high = [to(252.0, 220.0), to(256.0, 222.0), to(230.0, 230.0)];
+        let events = ended(high.into_iter().chain([to(230.0, 230.0)]));
+        let trim = events.iter().find(|e| e.kind == Kind::Trim).unwrap();
+        assert_eq!(
+            (trim.start, trim.end, trim.worst),
+            (0, Some(2000), Some(34.0))
+        );
+        // The outage that comes after it is not the biggest of them.
+        let cut = [to(196.0, 224.0), to(196.0, 224.0), to(0.0, 220.0)];
+        let events = ended(cut.into_iter().chain([to(0.0, 220.0)]));
+        let boost = events.iter().find(|e| e.kind == Kind::Boost).unwrap();
+        assert_eq!(boost.worst, Some(28.0));
+        // The same voltage at both sides, whatever the signal says, is not a correction.
+        let says = Reading {
+            bits: Reading::CORRECTS,
+            ..to(220.0, 220.0)
+        };
+        assert_eq!(correction(&says), None);
+    }
+
+    #[test]
+    fn the_recorded_low_voltage_comes_out_raised() {
+        let (_, open) = play(include_str!("../data/elevador-2026-12-23.csv"));
+        let kinds: Vec<Kind> = open.iter().map(|e| e.kind).collect();
+        assert_eq!(kinds, [Kind::Low, Kind::Boost]);
+        assert_eq!(open[0].worst, Some(190.0));
+        assert!((28.0..=32.0).contains(&open[1].worst.unwrap()), "{open:?}");
     }
 
     #[test]

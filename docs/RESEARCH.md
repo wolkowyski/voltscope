@@ -65,13 +65,25 @@ El primer byte cuenta cuánto llegó de la respuesta: 47 es una completa. Con ot
 | Autotest | `0x15` | **Engañoso**: 5 = en curso, 1 = aprobado, aun con la batería muerta |
 | Carga de la batería | `0x0E` | **Engañosa con red**: 97 a 100 % con la batería muerta. A batería bajó de 96 a 0 % en 3 s |
 | Reemplazar batería | `0x0A` | **No avisó** con la batería muerta |
-| Elevador / reductor de tensión | `0x26` | Sin probar |
+| Elevador / reductor de tensión | respuesta original | **Buena, medida subiendo**: se prende el bit de corrección y la salida se separa de la entrada. Bajando, sin probar |
 | Alarma sonora | `0x13` | Buena: 2 = habilitada, 3 = silenciada |
 | Porcentaje de carga | `0x1F` | **Grueso y corto**: ver abajo |
 | Autonomía | `0x37` | **Falsa**: siempre 8 s × porcentaje de batería. Da 800 s con cualquier consumo |
 | Temperatura | `0x2C` | **No usar**: alterna entre 25 y 49, y ese 49 es la frecuencia mal copiada |
 | Marca y modelo | USB | «POWERCOM Co.,LTD», «HID UPS Battery». No dice que es un TRV ni cuántos VA tiene |
 | Fecha de batería, número de serie | `0x0D`, USB | **De fábrica**: otro modelo Powercom informa [los mismos](https://networkupstools.org/ddl/Powercom/RPT-600AP.html): 15-01-2014, `004-0D9F-000`, 800 s |
+
+### El elevador, medido
+
+El 23-12 a las 11:33 llegaban entre 190 y 204 V. Durante los 15 minutos que se grabaron, el UPS entregó siempre un 14 % más, con el bit de corrección prendido y sin pasar a batería (`data/elevador-2026-12-23.csv`, los primeros 100 segundos):
+
+| Entra | Sale | Diferencia |
+|---|---|---|
+| 190 V | 218 V | +28 V |
+| 194 V | 222 V | +28 V |
+| 198 V | 226 V | +28 V |
+
+Siguió subiéndola con 204 V, así que la suelta más arriba de lo que la toma. No se vio en qué tensión cambia, ni cuánto baja cuando es alta.
 
 ### El porcentaje de carga no alcanza para saber los watts
 

@@ -15,64 +15,96 @@ pub const STEP: u64 = 300;
 /// The longest that a reading counts for: with more, something was missing.
 const LONGEST: u64 = 5_000;
 
+/// Between which voltages it was, and the average.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Range {
+    pub low: f64,
+    pub average: f64,
+    pub high: f64,
+}
+
+impl Range {
+    fn of(volts: f64) -> Self {
+        Self {
+            low: volts,
+            average: volts,
+            high: volts,
+        }
+    }
+
+    /// `share`: how much of the time is the other one.
+    fn add(&mut self, other: &Self, share: f64) {
+        self.low = self.low.min(other.low);
+        self.high = self.high.max(other.high);
+        self.average += (other.average - self.average) * share;
+    }
+
+    fn text(&self) -> String {
+        let Self { low, average, high } = self;
+        format!("{low:.0},{average:.1},{high:.0}")
+    }
+
+    fn parse(fields: &[f64]) -> Option<Self> {
+        let &[low, average, high] = fields else {
+            return None;
+        };
+        (low <= high).then_some(Self { low, average, high })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stretch {
     /// Seconds since 1970, a multiple of `STEP`.
     pub start: u64,
-    pub low: f64,
-    pub high: f64,
-    /// How long it was measured, and the average during that time.
+    /// How long it was measured.
     pub seconds: f64,
-    pub average: f64,
+    pub input: Range,
+    /// The first versions did not keep it.
+    pub output: Option<Range>,
 }
 
 impl Stretch {
     fn add(&mut self, other: &Self) {
         let seconds = self.seconds + other.seconds;
-        if seconds > 0.0 {
-            let sum = self.average * self.seconds + other.average * other.seconds;
-            self.average = sum / seconds;
-        }
+        let share = if seconds > 0.0 {
+            other.seconds / seconds
+        } else {
+            0.0
+        };
         self.seconds = seconds;
-        self.low = self.low.min(other.low);
-        self.high = self.high.max(other.high);
+        self.input.add(&other.input, share);
+        match (&mut self.output, other.output) {
+            (Some(output), Some(other)) => output.add(&other, share),
+            (output, other) => *output = output.or(other),
+        }
     }
 
     fn text(&self) -> String {
-        let Self {
-            start,
-            low,
-            high,
-            seconds,
-            average,
-        } = self;
-        format!("{start},{seconds:.0},{low:.0},{average:.1},{high:.0}")
+        let output = self.output.map(|range| format!(",{}", range.text()));
+        let (input, output) = (self.input.text(), output.unwrap_or_default());
+        format!("{},{:.0},{input}{output}", self.start, self.seconds)
     }
 
     fn parse(line: &str) -> Option<Self> {
         let fields: Option<Vec<f64>> = line.split(',').map(|f| f.parse().ok()).collect();
-        let &[start, seconds, low, average, high] = &fields?[..] else {
-            return None;
-        };
-        let sane = start >= 0.0 && start % STEP as f64 == 0.0 && low <= high;
+        let fields = fields?;
+        let (&start, &seconds) = (fields.first()?, fields.get(1)?);
+        let output = fields.get(5..).filter(|rest| !rest.is_empty());
+        let sane = start >= 0.0 && start % STEP as f64 == 0.0;
         sane.then_some(Self {
             start: start as u64,
-            low,
-            high,
             seconds,
-            average,
+            input: Range::parse(fields.get(2..5)?)?,
+            output: match output {
+                Some(rest) => Some(Range::parse(rest)?),
+                None => None,
+            },
         })
     }
 
+    /// `[start, seconds, lowest, average, highest]`, and the same three of the output if they are known.
     fn json(&self) -> String {
-        let Self {
-            start,
-            low,
-            high,
-            average,
-            ..
-        } = self;
-        format!("[{start},{low:.0},{average:.1},{high:.0}]")
+        format!("[{}]", self.text())
     }
 }
 
@@ -142,9 +174,9 @@ impl History {
         }
     }
 
-    /// The input at a moment in milliseconds. Outages are events: with their zeros the averages would
-    /// mean nothing.
-    pub fn add(&mut self, now: u64, volts: f64) {
+    /// The input and the output at a moment in milliseconds. Outages are events: with their zeros the
+    /// averages would mean nothing.
+    pub fn add(&mut self, now: u64, input: f64, output: f64) {
         let start = now / 1000 / STEP * STEP;
         if self.current.is_some_and(|c| c.start != start) {
             self.flush();
@@ -158,10 +190,9 @@ impl History {
         self.last = now;
         let reading = Stretch {
             start,
-            low: volts,
-            high: volts,
             seconds,
-            average: volts,
+            input: Range::of(input),
+            output: Some(Range::of(output)),
         };
         match &mut self.current {
             Some(current) => current.add(&reading),
@@ -217,31 +248,38 @@ mod tests {
         let dir = folder("stretch");
         let mut history = History::load(dir.clone());
         for (second, volts) in [(0, 220.0), (2, 216.0), (4, 224.0)] {
-            history.add(second * 1000, volts);
+            history.add(second * 1000, volts, volts + 10.0);
         }
         history.flush();
         let mut again = History::load(dir.clone());
-        again.add(6_000, 230.0);
-        again.add(8_000, 230.0);
+        again.add(6_000, 230.0, 240.0);
+        again.add(8_000, 230.0, 240.0);
         again.flush();
-        let expected = Stretch {
-            start: 0,
-            low: 216.0,
-            high: 230.0,
-            seconds: 6.0,
-            average: 223.3,
-        };
-        assert_eq!(History::load(dir.clone()).volts.len(), 1);
-        let found = History::load(dir.clone()).volts[0];
-        assert!((found.average - expected.average).abs() < 0.1);
-        assert_eq!(
-            Stretch {
-                average: 223.3,
-                ..found
-            },
-            expected
-        );
+        let found = History::load(dir.clone()).volts;
+        assert_eq!((found.len(), found[0].start, found[0].seconds), (1, 0, 6.0));
+        for (range, more) in [(found[0].input, 0.0), (found[0].output.unwrap(), 10.0)] {
+            assert_eq!((range.low - more, range.high - more), (216.0, 230.0));
+            assert!((range.average - more - 223.3).abs() < 0.1, "{range:?}");
+        }
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn what_the_first_version_wrote_still_counts() {
+        let old = Stretch::parse("300,297,214,225.1,232").unwrap();
+        assert_eq!((old.input.average, old.output), (225.1, None));
+        assert_eq!(old.text(), "300,297,214,225.1,232");
+        let new = "600,3,194,196.0,198,220,222.0,224";
+        assert_eq!(Stretch::parse(new).unwrap().text(), new);
+        for bad in [
+            "",
+            "300,297,214,225.1",
+            "300,1,2,2,2,5",
+            "7,1,2,2,2",
+            "300,1,9,9,2",
+        ] {
+            assert_eq!(Stretch::parse(bad), None, "{bad:?}");
+        }
     }
 
     #[test]
@@ -249,7 +287,7 @@ mod tests {
         let dir = folder("clock");
         let mut history = History::load(dir.clone());
         for start in [600, 900, 300, 600] {
-            history.add(start * 1000, 220.0);
+            history.add(start * 1000, 220.0, 220.0);
         }
         history.flush();
         let starts: Vec<u64> = history.volts.iter().map(|s| s.start).collect();
@@ -262,7 +300,7 @@ mod tests {
         let dir = folder("gap");
         let mut history = History::load(dir.clone());
         for second in [0, 2, 60, 62] {
-            history.add(second * 1000, 220.0);
+            history.add(second * 1000, 220.0, 220.0);
         }
         assert_eq!(history.current.unwrap().seconds, 4.0);
         std::fs::remove_dir_all(dir).unwrap();

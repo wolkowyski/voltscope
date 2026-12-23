@@ -34,9 +34,11 @@ const PORTS: std::ops::Range<u16> = 8887..8897;
 /// The phones come in through another port, this much further: the usual one never leaves this PC.
 pub const PHONES: u16 = 10;
 
-/// `VOLTSCOPE_DATA` overrides the folder, mainly to try things without touching the real history.
+/// Overrides the folder of the data, to try things without touching the real history.
+const DATA: &str = "VOLTSCOPE_DATA";
+
 fn data_dir() -> PathBuf {
-    std::env::var_os("VOLTSCOPE_DATA").map_or_else(
+    std::env::var_os(DATA).map_or_else(
         || PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("voltscope"),
         PathBuf::from,
     )
@@ -83,8 +85,10 @@ fn main() {
             }
             return tray::run(hub, url, first_run);
         }
-        if http::ask(port, "/version").is_some_and(|name| name.starts_with(http::NAME)) {
-            // Already running: launching it again means the user wants to see it.
+        // Already running: launching it again means the user wants to see it. With other data it is
+        // another one, and it goes beside it.
+        let running = || http::ask(port, "/version").is_some_and(|v| v.starts_with(http::NAME));
+        if std::env::var_os(DATA).is_none() && running() {
             if !background {
                 browser::open(&url, browser::prefers_own_window());
             }

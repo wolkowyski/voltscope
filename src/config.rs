@@ -4,8 +4,9 @@ use std::fs::File;
 use std::io::Write;
 use std::path::Path;
 
-use crate::events::Limits;
+use crate::events::{Kind, Limits};
 use crate::json;
+use crate::notices::topic;
 use crate::win::random;
 
 const FILE: &str = "config.txt";
@@ -20,6 +21,8 @@ const HIGHEST: f64 = 274.0;
 const MIDDLE: f64 = 220.0;
 const LONGEST_NAME: usize = 24;
 pub const OUTLETS: usize = 4;
+/// What there are notices of. The name of each setting begins with `notice_`.
+pub const TOPICS: [&str; 4] = ["outage", "range", "correction", "silent"];
 const NEW_KEY: &str = "new";
 const KEY_LENGTH: usize = 16;
 /// 32 letters that are not mistaken for one another, in case the key has to be typed.
@@ -33,13 +36,17 @@ fn new_key() -> String {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub limits: Limits,
+    /// Any notice at all, and which ones, in the order of `TOPICS`.
     pub notices: bool,
+    pub topics: [bool; TOPICS.len()],
     /// The icon of the program next to the clock, instead of the volts.
     pub plain_icon: bool,
     /// What is plugged into each outlet: the one without battery, the one beside it, and the two below.
     pub outlets: [String; OUTLETS],
     /// The key that lets phones in. Without it, nothing outside this PC can connect.
     pub phone: Option<String>,
+    /// The welcome was seen already.
+    pub welcomed: bool,
 }
 
 impl Default for Config {
@@ -47,9 +54,11 @@ impl Default for Config {
         Self {
             limits: USUAL,
             notices: true,
+            topics: [true; TOPICS.len()],
             plain_icon: false,
             outlets: Default::default(),
             phone: None,
+            welcomed: false,
         }
     }
 }
@@ -74,6 +83,7 @@ impl Config {
             "high" => self.limits.high = volts()?,
             "notices" => self.notices = switch(value)?,
             "plain_icon" => self.plain_icon = switch(value)?,
+            "welcomed" => self.welcomed = switch(value)?,
             "outlets" => {
                 let names: Vec<&str> = value.split('|').map(str::trim).collect();
                 let short = |name: &&str| name.chars().count() <= LONGEST_NAME;
@@ -90,9 +100,20 @@ impl Config {
                 let valid = value.len() == KEY_LENGTH && value.bytes().all(letters);
                 self.phone = valid.then(|| value.into());
             }
-            _ => {} // from another version
+            _ => {
+                let topic = name.strip_prefix("notice_");
+                // Any other name is from another version.
+                if let Some(i) = TOPICS.iter().position(|name| Some(*name) == topic) {
+                    self.topics[i] = switch(value)?;
+                }
+            }
         }
         Ok(())
+    }
+
+    /// Whether the user wants to hear about it.
+    pub fn tells(&self, kind: Kind) -> bool {
+        self.notices && self.topics[topic(kind)]
     }
 
     /// The same with some changes, or why they cannot be.
@@ -117,16 +138,20 @@ impl Config {
         Ok(new)
     }
 
-    fn entries(&self) -> [(&'static str, String); 6] {
+    fn entries(&self) -> Vec<(String, String)> {
         let switch = |on| if on { "on" } else { "off" }.to_string();
-        [
-            ("low", self.limits.low.to_string()),
-            ("high", self.limits.high.to_string()),
-            ("notices", switch(self.notices)),
-            ("plain_icon", switch(self.plain_icon)),
-            ("outlets", self.outlets.join("|")),
-            ("phone", self.phone.clone().unwrap_or_default()),
-        ]
+        let mut all = vec![
+            ("low".into(), self.limits.low.to_string()),
+            ("high".into(), self.limits.high.to_string()),
+            ("notices".into(), switch(self.notices)),
+            ("plain_icon".into(), switch(self.plain_icon)),
+            ("outlets".into(), self.outlets.join("|")),
+            ("phone".into(), self.phone.clone().unwrap_or_default()),
+            ("welcomed".into(), switch(self.welcomed)),
+        ];
+        let topics = TOPICS.iter().zip(self.topics);
+        all.extend(topics.map(|(name, on)| (format!("notice_{name}"), switch(on))));
+        all
     }
 
     /// A line that makes no sense is left out, and the rest counts.
@@ -139,12 +164,13 @@ impl Config {
 
     /// Into another file that then takes its place: if the power goes halfway, the old one is whole.
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
-        let lines = self
-            .entries()
-            .map(|(name, value)| format!("{name}={value}\n"));
+        let lines = self.entries().into_iter();
+        let lines: String = lines
+            .map(|(name, value)| format!("{name}={value}\n"))
+            .collect();
         let new = dir.join(FILE).with_extension("new");
         let mut file = File::create(&new)?;
-        file.write_all(lines.concat().as_bytes())?;
+        file.write_all(lines.as_bytes())?;
         file.sync_all()?;
         std::fs::rename(new, dir.join(FILE))
     }
@@ -158,9 +184,10 @@ impl Config {
     }
 
     pub fn json(&self) -> String {
-        let entries = self
-            .entries()
-            .map(|(k, v)| format!("{}:{}", json::text(k), json::text(&v)));
+        let entries = self.entries().into_iter();
+        let entries: Vec<String> = entries
+            .map(|(k, v)| format!("{}:{}", json::text(&k), json::text(&v)))
+            .collect();
         format!("{{{}}}", entries.join(","))
     }
 }
@@ -173,10 +200,12 @@ mod tests {
     fn what_is_saved_comes_back() {
         let dir = std::env::temp_dir().join(format!("voltscope-config-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let changes = "low=205\nhigh=235\nnotices=off\noutlets=Alargue|PC|Monitor 1|";
+        let changes =
+            "low=205\nhigh=235\nnotice_range=off\nwelcomed=on\noutlets=Alargue|PC|Monitor 1|";
         let config = Config::default().with(changes).unwrap();
         config.save(&dir).unwrap();
         assert_eq!(Config::load(&dir), config);
+        assert_eq!(config.topics, [true, false, true, true]);
         // One bad line does not spoil the rest.
         std::fs::write(dir.join(FILE), "low=abc\nhigh=240\n").unwrap();
         assert_eq!(

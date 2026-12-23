@@ -1,6 +1,6 @@
 [package]
 name = "voltscope"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "La tensión que ve tu UPS en tiempo real: subas, bajas, cortes y cómo responde la batería."
 license = "MIT"

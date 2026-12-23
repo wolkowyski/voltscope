@@ -6,7 +6,7 @@ Cómo está hecho VoltScope y por qué. Las mediciones que lo respaldan están e
 
 Que se pueda responder, con la PC prendida:
 
-- ¿Qué tensión tengo ahora, y está bien?
+- ¿Qué tensión me llega ahora, cuál reciben mis equipos, y está bien?
 - ¿Cuándo hubo una suba, una baja o un corte, cuánto duró y hasta dónde llegó?
 - ¿El UPS está conectado y contesta?
 - En el último corte, ¿cuánto aguantó la batería?
@@ -63,6 +63,7 @@ UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events 
 |---|---|---|
 | Corte | Una respuesta con el bit «sin red» o menos de 50 V de entrada | Dos respuestas seguidas con red |
 | Tensión baja o alta | Dos respuestas seguidas fuera de los límites | Dos seguidas adentro, con 2 V de margen |
+| El UPS sube o baja la tensión | Dos respuestas seguidas con la salida a 10 V o más de la entrada, o a 2 V o más si además prende la señal de corrección. Sin contar los cortes | Dos seguidas sin eso |
 | Pico o caída breve | El valor de «falla» difiere 10 V o más de la entrada y está fuera de los límites | Es un instante. Mientras lo repita, es el mismo |
 | Tomas apagadas | Dos respuestas seguidas sin salida, con red y sin un corte en curso | Dos seguidas con salida |
 | Sin datos | 10 s sin una respuesta válida | La primera respuesta válida |
@@ -71,7 +72,7 @@ UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events 
 - Un corte sigue abierto aunque el UPS deje de contestar o se cierre el programa. Si la PC se apaga, al volver figura como «la PC se apagó durante el corte».
 - El pico breve todavía no se vio en un caso real: se muestra aclarando que lo informa el UPS.
 
-**Avisos.** Un corte o las tomas apagadas avisan enseguida; la tensión fuera de los límites, si dura más de 30 s; el UPS sin contestar, a los 2 minutos. Cada evento avisa una sola vez, y como mucho uno de cada tipo cada 10 minutos.
+**Avisos.** Un corte o las tomas apagadas avisan enseguida; una corrección, a los 10 s; la tensión fuera de los límites, a los 30 s; el UPS sin contestar, a los 2 minutos. Cada evento avisa una sola vez, y como mucho uno de cada tipo cada 10 minutos. El usuario elige de cuáles enterarse.
 
 ## Qué se guarda
 
@@ -79,15 +80,17 @@ En `%LOCALAPPDATA%\voltscope`, o en la carpeta que diga `VOLTSCOPE_DATA`:
 
 | Archivo | Cada línea |
 |---|---|
-| `history.csv` | Cinco minutos: comienzo, segundos medidos, mínima, promedio y máxima |
-| `events.csv` | Un evento: tipo, comienzo, fin, peor tensión, cuánto aguantaron las tomas y la curva de la batería |
+| `history.csv` | Cinco minutos: comienzo, segundos medidos, y la mínima, el promedio y la máxima de la entrada y de la salida. Las líneas de la 0.1 no tienen la salida, y siguen valiendo |
+| `events.csv` | Un evento: tipo, comienzo, fin, peor tensión o cuánto corrigió, cuánto aguantaron las tomas y la curva de la batería |
 | `config.txt` | Un ajuste: `nombre=valor` |
 
 Solo se agregan líneas. Un corte ocupa dos, la del comienzo y la del final, y al leer vale la última.
 
 ## La página
 
-**Un mapa donde la altura es la tensión.** El fondo tiene una curva de nivel cada 2 V, el paso con el que mide el UPS. Los colores son los de un mapa: agua para lo bajo, tierra para lo normal, roca para lo alto. El rojo es solo para los cortes y el amarillo solo para la batería.
+**Un mapa donde la altura es la tensión.** El fondo tiene una curva de nivel cada 2 V, el paso con el que mide el UPS. Los colores son los de un mapa: agua para lo bajo, tierra para lo normal, roca para lo alto. El rojo es solo para los cortes, el amarillo solo para la batería, y lo que hace el UPS por su cuenta va en tinta.
+
+El relieve fluye solo, y más rápido cuanto más se mueve la tensión. Todo lo que se mueve se frena cuando la página no está a la vista, y cada uno elige cuánto.
 
 No usa librerías ni se compila. Los scripts viajan juntos en un solo archivo, dentro del ejecutable.
 
@@ -96,12 +99,14 @@ No usa librerías ni se compila. Los scripts viajan juntos en un solo archivo, d
 | `index.html`, `style.css`, `boot.js` | Estructura, aspecto y tema |
 | `base.js` | Lo que usan los demás, y en qué estado está todo |
 | `live.js` | Las páginas y la conexión con el programa |
+| `sums.js` | Cuánto suma un rato: extremos, promedio, tiempo dentro de lo normal y eventos |
 | `now.js`, `chart.js`, `history.js`, `facts.js`, `settings.js`, `phone.js` | Cada parte de la página |
+| `hello.js` | La bienvenida, con su propio dibujo del UPS mientras se la ve |
 | `ground.js` | El relieve del fondo |
 | `solid.js`, `ups.js`, `engine.js`, `scene.js` | El dibujo en 3D: las formas, el UPS, WebGL y cómo se maneja |
 | `pair.html`, `pair.js` | Lo que ve un celular hasta que muestra su clave |
 
-El UPS está hecho a partir de las fotos y medidas del fabricante. Por dentro, el tipo y el tamaño de las partes son reales, pero no su lugar exacto, y la página lo dice.
+El UPS está hecho a partir de las fotos y medidas del fabricante. Se ilumina como en un estudio: refleja lámparas que no se ven, y la sombra de los rincones sale de dividir el modelo en celdas de 5 mm, que solo se calculan cuando cambia. Por dentro, el tipo y el tamaño de las partes son reales, pero no su lugar exacto, y la página lo dice.
 
 La página se entera de cada cambio por una conexión que queda abierta (`/live`). Si pasan 25 segundos sin novedades, dice que VoltScope no contesta y deja de mostrar el último valor como si fuera de ahora.
 

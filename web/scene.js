@@ -38,18 +38,16 @@ const scene = {
   pitch: VIEWS.back.pitch,
   ghost: 0,
   hot: null,
-  names: "",
   pins: new Map(),
-  time: 0,
   goal: null,
-  shown: 0,
 };
-const phone = matchMedia("(max-width: 860px)");
+let sparkTime = 0; // how far the electricity went, for every drawing
+const narrow = matchMedia("(max-width: 860px)");
 
 /** What each part says next to its name. */
 const TOLD = {
-  wall: () => ["Entra de la pared", fresh() ? fmtV(fresh().input) : "—"],
-  outlets: () => ["Sale a tus equipos", fresh() ? fmtV(fresh().output) : "—"],
+  wall: () => ["Entra de la pared", fmtV(fresh()?.input)],
+  outlets: () => ["Sale a tus equipos", fmtV(fresh()?.output)],
   surge: () => [
     S.config?.outlets.split("|")[0] || "Toma sin batería",
     fresh() ? (fresh().input >= 50 ? "Con luz" : "Sin luz") : "—",
@@ -69,7 +67,13 @@ const TOLD = {
   ],
   button: () => ["Encendido y autotest", "Ojo al tocarlo"],
   battery: () => ["Batería", fmtV1(fresh() && S.now.volts)],
-  transformer: () => ["Transformador", "Corrige la tensión"],
+  transformer: () => {
+    const r = fresh(),
+      by = correction();
+    if (!r) return ["Transformador", "—"];
+    if (isOpen("outage")) return ["Transformador", r.output >= 50 ? "Trabajando" : "En reposo"];
+    return ["Transformador", by ? `${by > 0 ? "Suma" : "Saca"} ${fmtV(Math.abs(by))}` : "En reposo"];
+  },
   board: () => [
     "Inversor",
     !fresh() ? "—" : !isOpen("outage") ? "En espera" : fresh().output >= 50 ? "Trabajando" : "Sin batería",
@@ -84,38 +88,50 @@ function flows() {
   const names = S.config.outlets.split("|"),
     outage = !!isOpen("outage"),
     on = r.output >= 50,
-    colour = outage ? "battery" : zoneOf(r.input);
+    comes = outage ? "battery" : zoneOf(r.input),
+    goes = outage ? "battery" : zoneOf(r.output);
   const feeds = on ? [1, 2, 3].flatMap((i) => [`feed${i}`, ...(names[i] ? [`out${i}`] : [])]) : [];
-  if (outage) return on ? ["drain", ...feeds].map((path) => [path, colour]) : [];
+  const out = feeds.map((path) => [path, goes]);
+  if (outage) return on ? [["drain", "battery"], ...out] : [];
+  // What it corrects goes through the transformer, and comes out with another height.
+  const through = correction()
+    ? [
+        ["core", comes],
+        ["lift", goes],
+      ]
+    : [["inlet", comes]];
   return [
-    ["wall", colour],
-    ["inlet", colour],
-    ["surge", colour],
+    ["wall", comes],
+    ...through,
+    ["surge", comes],
     ["charge", "battery"],
-    ...(names[0] ? [["out0", colour]] : []),
-    ...feeds.map((path) => [path, colour]),
+    ...(names[0] ? [["out0", comes]] : []),
+    ...out,
   ];
 }
-const LONG = { wall: 7, inlet: 3, surge: 3, charge: 2, drain: 2 },
-  HIDDEN = /^(inlet|surge|charge|drain|feed)/;
-function sparks() {
-  const colours = new Map(),
-    pick = (name) => {
-      if (!colours.has(name)) colours.set(name, Solids.linear(colourOf(name)));
-      return colours.get(name);
-    };
+const LONG = { wall: 7, inlet: 3, core: 2, lift: 5, surge: 3, charge: 2, drain: 2 },
+  HIDDEN = /^(inlet|core|lift|surge|charge|drain|feed)/;
+/** The colours of the page as the engine wants them, looked up once for each picture. */
+function dyesNow() {
+  const known = new Map();
+  return (name) => {
+    if (!known.has(name)) known.set(name, Solids.linear(colourOf(name)));
+    return known.get(name);
+  };
+}
+function sparks(ghost, dye) {
   return flows()
-    .filter(([path]) => scene.ghost > 0.3 || !HIDDEN.test(path))
+    .filter(([path]) => ghost > 0.3 || !HIDDEN.test(path))
     .flatMap(([path, colour]) => {
       const n = LONG[path] ?? (path.startsWith("out") ? 6 : 3);
       return Array.from({ length: n }, (_, i) => {
-        const t = (((i / n + (scene.time * 0.9) / n) % 1) + 1) % 1,
+        const t = (((i / n + (sparkTime * 0.9) / n) % 1) + 1) % 1,
           edge = Math.min(t, 1 - t) * n * 1.4;
         const at = Ups.along(path, t),
           near = Math.min(Math.max((250 - Math.hypot(at[0] - 50, at[2] - 151)) / 70, 0), 1); // they go away with their cable
         return [
           at,
-          pick(colour),
+          dye(colour),
           path === "charge" ? 12 : 17,
           Math.min(edge, 1) * near * (path === "charge" ? 0.6 : 0.95),
         ];
@@ -123,33 +139,49 @@ function sparks() {
     });
 }
 
-function draw() {
-  if (!scene.drawing || !S.config) return;
-  if (scene.names !== S.config.outlets) {
-    scene.names = S.config.outlets;
-    scene.drawing.build(Ups.model(scene.names.split("|")));
+/** What makes the model another one. */
+const modelNow = () => `${S.config.outlets}|${!!S.now?.connected}`;
+/** Builds the model again, if it is another one, and draws it as things are now. */
+function drawUps(drawing, { yaw, pitch, ghost, hot, area, focus }) {
+  const wanted = modelNow();
+  if (drawing.made !== wanted) {
+    drawing.made = wanted;
+    drawing.build(Ups.model(S.config.outlets.split("|"), !!S.now?.connected));
   }
-  const { tone } = status(),
+  const dye = dyesNow(),
+    { tone } = status(),
     r = S.now?.reading,
     outage = isOpen("outage"),
-    colour = Solids.linear(colourOf(document.body.dataset.tone === "wait" ? "quiet" : TONES[tone]));
-  const powered = (i) => r && tone !== "silent" && (i ? r.output >= 50 : r.input >= 50 && !outage),
-    light = document.documentElement.dataset.theme === "light";
-  const known = !["silent", "wait"].includes(tone);
-  scene.drawing.draw({
-    yaw: scene.yaw,
-    pitch: scene.pitch,
-    ghost: scene.ghost,
-    hot: scene.hot,
-    light,
-    area: phone.matches ? [0.04, 0.02, 0.96, 0.98] : [0.24, 0, 0.8, 0.84],
-    tint: Solids.linear(colourOf(TONES[tone])),
+    known = !["silent", "wait"].includes(tone),
+    comes = dye(known ? TONES[tone] : "quiet"),
+    goes = known && !outage && r ? dye(zoneOf(r.output)) : comes;
+  const powered = (i) => r && known && (i ? r.output >= 50 : r.input >= 50 && !outage),
+    lit = known && r?.output >= 50,
+    shine = correction() ? 0.17 + 0.07 * Math.sin(sparkTime * 3) : 0;
+  const all = sparks(ghost, dye);
+  if (lit && ghost < 0.5) all.push([Ups.LED, comes, 26, 0.75]);
+  drawing.draw({
+    yaw,
+    pitch,
+    ghost,
+    hot,
+    area,
+    focus,
+    light: document.documentElement.dataset.theme === "light",
+    tint: comes,
     dyes: (p) =>
       p.live
-        ? [colour, powered(p.outlet) ? 0.85 : 0]
-        : [colour, p.key === "led" && known && r?.output >= 50 ? 1 : 0.12],
-    battery: [Solids.linear(colourOf("battery")), outage ? 0.6 : 0.05],
-    sparks: sparks(),
+        ? [p.outlet ? goes : comes, powered(p.outlet) ? 0.85 : 0]
+        : [comes, p.key === "led" && lit ? 1 : 0.12],
+    tints: { battery: [dye("battery"), outage ? 0.6 : 0], transformer: [goes, shine] },
+    sparks: all,
+  });
+}
+function draw() {
+  if (!scene.drawing || !S.config) return;
+  drawUps(scene.drawing, {
+    ...scene,
+    area: narrow.matches ? [0.04, 0.02, 0.96, 0.98] : [0.27, 0.12, 0.85, 0.9],
   });
 }
 const TONES = {
@@ -175,9 +207,11 @@ function renderCallouts() {
         ["right", right],
       ].flatMap(([side, keys]) =>
         keys.map((key) => {
-          const item = el("li", { className: side }, el("button", { type: "button" }, el("span"), el("b")));
-          item.dataset.part = key;
-          item.firstChild.dataset.fact = PART_FACTS[key];
+          const item = el(
+            "li",
+            { className: side, data: { part: key } },
+            el("button", { type: "button", data: { fact: PART_FACTS[key] } }, el("span"), el("b")),
+          );
           item.addEventListener("pointerenter", () => choose(key));
           item.addEventListener("pointerleave", () => choose(null));
           return item;
@@ -185,10 +219,9 @@ function renderCallouts() {
       ),
     );
     leaders.replaceChildren(
-      ...[...left, ...right].map((key) => {
-        const g = svg("g", { "data-part": key }, svg("path"), svg("circle", { r: 3.5 }));
-        return g;
-      }),
+      ...[...left, ...right].map((key) =>
+        svg("g", { "data-part": key }, svg("path"), svg("circle", { r: 4 })),
+      ),
     );
   }
   for (const item of callouts.children) {
@@ -199,13 +232,15 @@ function renderCallouts() {
 }
 /** Puts each name at the height of its part, without one over another. */
 function placeCallouts() {
-  if (!scene.drawing || phone.matches) {
+  if (!scene.drawing || narrow.matches) {
     for (const item of callouts.children) item.removeAttribute("style");
     return;
   }
   const { clientWidth: W, clientHeight: H } = stage,
-    gutter = parseFloat(getComputedStyle(stage.querySelector(".reading")).left),
-    top = { left: stage.querySelector(".reading").offsetHeight + 60, right: 70 };
+    k = rem(),
+    reading = stage.querySelector(".reading"),
+    gutter = parseFloat(getComputedStyle(reading).left),
+    top = { left: reading.offsetTop + reading.offsetHeight + 56 * k, right: 70 * k };
   for (const side of ["left", "right"]) {
     const items = [...callouts.children]
       .filter((item) => item.className.includes(side))
@@ -214,8 +249,8 @@ function placeCallouts() {
         return { item, x: x * W, y: y * H };
       })
       .sort((a, b) => a.y - b.y);
-    const room = 68,
-      last = H - 96;
+    const room = 66 * k,
+      last = H - 104 * k;
     let from = top[side];
     items.forEach((it, i) => {
       it.at = Math.min(Math.max(it.y, from), last - (items.length - 1 - i) * room);
@@ -225,17 +260,16 @@ function placeCallouts() {
       item.style.top = `${at}px`;
       item.style[side] = `${gutter}px`;
       const width = item.firstChild.offsetWidth,
-        start = side === "left" ? gutter + width + 14 : W - gutter - width - 14,
-        bend = side === "left" ? Math.min(start + 46, x - 12) : Math.max(start - 46, x + 12);
-      const g = leaders.querySelector(`[data-part="${item.dataset.part}"]`),
-        seen = isSeen(item.dataset.part);
+        start = side === "left" ? gutter + width + 14 * k : W - gutter - width - 14 * k,
+        bend = side === "left" ? Math.min(start + 46 * k, x - 12) : Math.max(start - 46 * k, x + 12);
+      const g = leaders.querySelector(`[data-part="${item.dataset.part}"]`);
       g.firstChild.setAttribute(
         "d",
         `M${start.toFixed(1)} ${at.toFixed(1)}H${bend.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`,
       );
       g.lastChild.setAttribute("cx", x.toFixed(1));
       g.lastChild.setAttribute("cy", y.toFixed(1));
-      g.classList.toggle("behind", !seen);
+      g.classList.toggle("behind", !isSeen(item.dataset.part));
     }
   }
 }
@@ -265,7 +299,7 @@ const eased = (k) => 1 - (1 - k) ** 3;
 function settle({ yaw, pitch, ghost }, ms = 900) {
   const from = { yaw: scene.yaw, pitch: scene.pitch, ghost: scene.ghost },
     turn = ((((yaw - from.yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
-  if (!motionOn()) {
+  if (reducedMotion.matches) {
     Object.assign(scene, { yaw, pitch, ghost, goal: null });
     redraw();
     return;
@@ -344,50 +378,40 @@ function redraw() {
   draw();
   placeCallouts();
 }
+
+/* ---------- one clock for what moves ---------- */
+// It stops when nobody is looking: what watches the electricity should not waste it.
+let awake = false,
+  lastFrame = 0,
+  onScreen = true;
+const watching = () => motionOn() && looking() && onScreen && !$("ahora").hidden;
 /** What is true now, for when nothing moves. */
 function drawStill() {
   redraw();
   ground.paint(0);
 }
-
-/* ---------- one clock for what moves ---------- */
-// It stops when nobody is looking: what watches the electricity should not waste it.
-const FRAME_MS = 1000 / 30,
-  SLOW_MS = 1000 / 12;
-let awake = false,
-  lastFrame = 0,
-  onScreen = true;
-const watching = () => !document.hidden && motionOn() && !$("ahora").hidden && onScreen;
 function frame(now) {
-  if (!scene.goal && !(watching() && document.hasFocus())) {
+  if (!scene.goal && !watching()) {
     awake = false;
-    if (!$("ahora").hidden) drawStill();
+    if (!$("ahora").hidden) redraw();
     return;
   }
-  const passed = now - lastFrame,
-    wait = scene.goal ? 0 : FRAME_MS - 4;
-  if (passed >= wait) {
-    const seconds = Math.min(passed, 200) / 1000;
-    lastFrame = now;
-    scene.time += seconds;
-    if (scene.goal) {
-      move(now);
-      redraw();
-    } else draw();
-    scene.shown += passed;
-    if (scene.shown >= SLOW_MS) {
-      ground.paint(Math.min(scene.shown, 400) / 1000);
-      scene.shown = 0;
-    }
+  sparkTime += Math.min(now - lastFrame, 200) / 1000;
+  lastFrame = now;
+  if (scene.goal) {
+    move(now);
+    redraw();
+    requestAnimationFrame(frame);
+  } else {
+    draw();
+    paced(Math.min(Math.max(flowRate, 24), 60), frame);
   }
-  requestAnimationFrame(frame);
 }
 function wake() {
-  if (!awake) {
-    awake = true;
-    lastFrame = performance.now();
-    requestAnimationFrame(frame);
-  }
+  if (awake) return;
+  awake = true;
+  lastFrame = performance.now();
+  requestAnimationFrame(frame);
 }
 for (const [target, name] of [
   [window, "focus"],
@@ -411,7 +435,7 @@ function startScene() {
   for (const p of Ups.model(["", "", "", ""]).pieces)
     if (p.pin && p.key && (!scene.pins.has(p.key) || p.outlet === 1)) scene.pins.set(p.key, p.pin);
   scene.drawing.onback = () => {
-    scene.names = null;
+    scene.drawing.made = null;
     redraw();
   };
   new ResizeObserver(() => {
@@ -419,12 +443,14 @@ function startScene() {
   }).observe(stage);
   new MutationObserver(() => {
     if (S.config) drawStill();
-  }).observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  }).observe(document.documentElement, { attributeFilter: ["data-theme", "data-size"] });
 }
 /** The first time, it turns from its front to its outlets. */
+let entered3d = false;
 function enterScene() {
+  if (entered3d || !scene.drawing) return;
+  entered3d = true;
   setText($("view-note"), VIEWS.back.note);
-  if (!scene.drawing) return;
   if (motionOn()) Object.assign(scene, { yaw: -2.1, pitch: 0.34 });
   settle(VIEWS.back, 1700);
   redraw();

@@ -30,6 +30,8 @@ pub struct Reading {
 
 impl Reading {
     pub const NO_MAINS: u8 = 1 << 7;
+    /// Its transformer is raising or lowering the voltage.
+    pub const CORRECTS: u8 = 1 << 5;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -77,15 +77,19 @@ pub fn open(url: &str, own: bool) {
         app.arg(format!("--app={url}")).stdout(Stdio::null());
         app.spawn().ok()
     });
-    if app.is_some() {
-        return;
+    if app.is_none() {
+        show(url);
     }
-    let (verb, url) = (wide("open"), wide(url));
+}
+
+/// Opens an address or a folder with what Windows uses for it.
+pub fn show(what: &str) {
+    let (verb, what) = (wide("open"), wide(what));
     unsafe {
         ShellExecuteW(
             null_mut(),
             verb.as_ptr(),
-            url.as_ptr(),
+            what.as_ptr(),
             null(),
             null(),
             SW_SHOWNORMAL,

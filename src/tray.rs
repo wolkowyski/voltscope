@@ -165,17 +165,23 @@ fn new_icon(volts: Option<f64>) -> Option<HICON> {
 
 /// What is happening, in one line.
 fn line(now_is: &Summary) -> String {
-    let Some(volts) = now_is.input.filter(|_| now_is.answers) else {
+    let Some(r) = now_is.reading.filter(|_| now_is.answers) else {
         return "El UPS no contesta".into();
     };
+    let volts = r.input;
+    let after = if now_is.corrects {
+        format!(". Salen {:.0} V", r.output)
+    } else {
+        String::new()
+    };
     let Some(event) = &now_is.open else {
-        return format!("{volts:.0} V, tensión normal");
+        return format!("{volts:.0} V, tensión normal{after}");
     };
     let long = duration(now().saturating_sub(event.start));
     match event.kind {
         Kind::Outage => format!("Sin luz hace {long}"),
-        Kind::Low => format!("{volts:.0} V, baja hace {long}"),
-        Kind::High => format!("{volts:.0} V, alta hace {long}"),
+        Kind::Low => format!("{volts:.0} V, baja hace {long}{after}"),
+        Kind::High => format!("{volts:.0} V, alta hace {long}{after}"),
         _ => format!("{volts:.0} V, tomas apagadas hace {long}"),
     }
 }
@@ -223,7 +229,8 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             let mut data = icon_data(window, NIF_TIP | NIF_SHOWTIP);
             let now = tray.hub.summary();
             copy(&mut data.szTip, &line(&now));
-            let shown = now.input.filter(|_| !tray.hub.config().plain_icon);
+            let input = now.reading.map(|r| r.input);
+            let shown = input.filter(|_| !tray.hub.config().plain_icon);
             if let Some(icon) = new_icon(shown) {
                 data.uFlags |= NIF_ICON;
                 data.hIcon = icon;

@@ -1,137 +1,350 @@
 /* ---------- the history ---------- */
-let days = Number(localStorage.getItem("voltscope.days")) || 14,
+let scale = kept("scale", "day"), // how much time is seen at once
   shownKind = "all",
-  older = [];
+  past = null; // what is on the page: its limits, its five minutes and what they add up to
+const at = new Date(); // a moment inside of the time that is seen
 const KINDS = {
   all: "Todo",
   outage: "Cortes",
   low: "Bajas",
   high: "Subas",
+  help: "Correcciones",
   glitch: "Picos",
   silent: "Sin datos",
 };
+const isKind = (e) =>
+  shownKind === "all" || e.kind === shownKind || (shownKind === "help" && ["boost", "trim"].includes(e.kind));
+
+/** From the first moment of the day, week, month or year of a date, to the first one of the next. `move`: how many further. */
+function periodOf(date, move = 0) {
+  const from = new Date(date);
+  from.setHours(0, 0, 0, 0);
+  const next = (d, n) => {
+    if (scale === "day") d.setDate(d.getDate() + n);
+    if (scale === "week") d.setDate(d.getDate() + 7 * n);
+    if (scale === "month") d.setMonth(d.getMonth() + n);
+    if (scale === "year") d.setFullYear(d.getFullYear() + n);
+    return d;
+  };
+  if (scale === "week") from.setDate(from.getDate() - ((from.getDay() + 6) % 7));
+  if (scale === "month") from.setDate(1);
+  if (scale === "year") from.setMonth(0, 1);
+  next(from, move);
+  return [from.getTime(), next(new Date(from), 1).getTime()];
+}
+const long = (ms, options) => new Date(ms).toLocaleDateString("es-AR", options);
+function periodName([from, to]) {
+  if (scale === "day") return capital(long(from, { weekday: "long", day: "numeric", month: "long" }));
+  if (scale === "week")
+    return `Del ${long(from, { day: "numeric", month: "long" })} al ${long(to - 1, { day: "numeric", month: "long" })}`;
+  return capital(long(from, scale === "month" ? { month: "long", year: "numeric" } : { year: "numeric" }));
+}
+/** The day, the month or whatever it is, when it is the one of now. */
+const CURRENT = { day: "Hoy", week: "Esta semana", month: "Este mes", year: "Este año" };
 
 async function loadHistory() {
-  const from = new Date();
-  from.setHours(0, 0, 0, 0);
-  from.setDate(from.getDate() - days + 1);
+  const [from, to] = periodOf(at);
+  let volts;
   try {
-    older = await (await fetch(`/volts?since=${Math.floor(from / 1000)}`)).json();
+    volts = await (await fetch(`/volts?since=${Math.floor(from / 1000)}`)).json();
   } catch {
-    return;
-  } // the page already says that it does not answer
-  renderHistory(from);
-}
-function renderHistory(from) {
-  for (const b of $("days-span").children) b.setAttribute("aria-pressed", Number(b.dataset.days) === days);
-  const byDay = new Map();
-  for (const [t, low, , high] of older) {
-    const key = new Date(t * 1000).toDateString(),
-      d = byDay.get(key) ?? [low, high];
-    byDay.set(key, [Math.min(d[0], low), Math.max(d[1], high)]);
+    return; // the page already says that it does not answer
   }
-  const all = Array.from({ length: days }, (_, i) => {
-    const d = new Date(from);
-    d.setDate(d.getDate() + i);
-    return d;
-  });
-  const values = [...byDay.values()],
-    { low, high } = S.config,
-    bottom = Math.min(low, ...values.map((d) => d[0])) - 8,
-    top = Math.max(high, ...values.map((d) => d[1])) + 8;
-  const up = (v) => 12 + ((v - bottom) / (top - bottom)) * 88; // the lowest part is for the dates
-  // The colours change where the limits are, wherever the bar begins.
-  const paint = ([a, b]) => {
-    const at = (v) => `${Math.min(Math.max((v - a) / Math.max(b - a, 1), 0), 1) * 100}%`;
-    return `linear-gradient(to top, var(--low) ${at(low)}, var(--normal) ${at(low)} ${at(high)}, var(--high) ${at(high)})`;
-  };
-  $("days").replaceChildren(
-    ...[high, NOMINAL, low].map((v) =>
-      el("div", { className: "level", style: { bottom: `${up(v)}%` } }, el("b", {}, `${v} V`)),
-    ),
-    ...all.map((d, i) => {
-      const range = byDay.get(d.toDateString()),
-        cuts = S.events.filter((e) => e.kind === "outage" && sameDay(e.start, d)).length,
-        name = d.toLocaleDateString("es-AR", { day: "numeric", month: "long" });
-      const said = `${name}: ${range ? `de ${range[0]} a ${range[1]} V` : "sin mediciones"}${cuts ? `, ${cuts} ${cuts === 1 ? "corte" : "cortes"}` : ""}`;
-      const every = Math.ceil(days / (innerWidth < 700 ? 5 : 14));
-      return el(
-        "div",
-        { className: "day", tabIndex: 0, title: said, role: "img", "aria-label": said },
-        range
-          ? el("i", {
-              style: {
-                bottom: `${up(range[0])}%`,
-                height: `${up(range[1]) - up(range[0])}%`,
-                "--bar": paint(range),
-              },
-            })
-          : null,
-        cuts ? el("em") : null,
-        (all.length - 1 - i) % every ? null : el("span", {}, `${d.getDate()}/${d.getMonth() + 1}`),
-      );
-    }),
-  );
-  const since = from.getTime(),
-    inside = allEvents().filter((e) => e.start >= since),
-    count = (kind) => inside.filter((e) => e.kind === kind).length,
-    say = (n, one, many) => (n ? `${n} ${n === 1 ? one : many}` : null);
-  const parts = [
-    say(count("outage"), "corte", "cortes"),
-    say(count("low"), "baja", "bajas"),
-    say(count("high"), "suba", "subas"),
-    say(count("glitch"), "pico breve", "picos breves"),
-  ].filter(Boolean);
-  const whole = values.length
-    ? `La tensión anduvo ${between(Math.min(...values.map((d) => d[0])), Math.max(...values.map((d) => d[1])))}`
-    : "Todavía no hay mediciones";
+  const inside = volts.filter(([t]) => t * 1000 < to);
+  past = { from, to, volts: inside, sum: sumUp(inside, allEvents(), from, to) };
+  renderHistory();
+}
+function renderHistory() {
+  const { from, to, volts, sum } = past,
+    now = to > Date.now();
+  setText($("period"), periodName([from, to]));
+  $("later").disabled = now;
+  mark($("scales"), "scale", scale);
+  setText($("past-title"), scale === "day" ? "La tensión a lo largo del día" : "Entre qué valores anduvo");
   setText(
-    $("history-sum"),
-    values.length
-      ? `En los últimos ${days} días, ${parts.length ? `hubo ${new Intl.ListFormat("es").format(parts)}.` : "no hubo cortes ni tensión fuera de lo normal."} ${whole}.`
-      : `${whole}. Dejá VoltScope abierto y el historial se arma solo.`,
+    $("past-note"),
+    scale === "day"
+      ? "Cada punto son 5 minutos."
+      : `Cada barra es un ${scale === "year" ? "mes" : "día"}. Tocá una para verlo.`,
   );
+  $("past-day").hidden = scale !== "day";
+  $("past-bars").hidden = $("hours-sheet").hidden = scale === "day";
+  if (scale === "day") plotPast();
+  else {
+    drawBars($("past-bars"), columnsOf(from, to, volts));
+    renderHours(volts);
+  }
+  renderTicket(sum, now ? CURRENT[scale] : periodName([from, to]));
   renderEvents();
 }
-function renderEvents() {
-  for (const b of $("kinds").children) b.setAttribute("aria-pressed", b.dataset.kind === shownKind);
-  const events = allEvents().filter((e) => shownKind === "all" || e.kind === shownKind),
-    MOST = 200;
-  $("events").replaceChildren(
-    ...events.slice(0, MOST).map(eventItem),
-    ...(events.length
-      ? []
-      : [
+const plotPast = profile($("past-chart"), $("past-tip"), () =>
+  past && !$("past-day").hidden
+    ? {
+        from: past.from,
+        to: past.to,
+        points: asPoints(past.volts),
+        gap: 7e5,
+        step: innerWidth < 700 ? 21600 : 10800,
+      }
+    : null,
+);
+
+/* ---------- bars ---------- */
+/** One for each day of a week or a month, or for each month of a year. */
+function columnsOf(from, to, volts) {
+  const all = [];
+  for (let start = new Date(from); start < to;) {
+    const next = new Date(start);
+    if (scale === "year") next.setMonth(next.getMonth() + 1);
+    else next.setDate(next.getDate() + 1);
+    const [a, b] = [start.getTime(), next.getTime()],
+      sum = sumUp(volts, allEvents(), a, b);
+    all.push({
+      sum,
+      name: long(
+        a,
+        scale === "year"
+          ? { month: "short" }
+          : scale === "week"
+            ? { weekday: "short", day: "numeric" }
+            : { day: "numeric" },
+      ),
+      whole: long(
+        a,
+        scale === "year" ? { month: "long" } : { weekday: "long", day: "numeric", month: "long" },
+      ),
+      go: a <= Date.now() ? () => goTo(scale === "year" ? "month" : "day", a) : null,
+    });
+    start = next;
+  }
+  return all;
+}
+/**
+ * Bars from the lowest to the highest voltage, over the lines of the limits. `columns`: `{ name, whole, sum, go }`, the
+ * short name, the whole one, what it adds up to and what to do when it is touched.
+ */
+function drawBars(box, columns) {
+  const { low, high } = S.config,
+    seen = columns.filter((c) => c.sum.low),
+    bottom = Math.min(low, ...seen.map((c) => c.sum.low.v)) - 6,
+    top = Math.max(high, ...seen.map((c) => c.sum.high.v)) + 6;
+  const up = (v) => ((v - bottom) / (top - bottom)) * 100,
+    every = Math.ceil(columns.length / (innerWidth < 700 ? 8 : 31));
+  // The colours change where the limits are, wherever the bar begins.
+  const paint = (a, b) => {
+    const place = (v) => `${Math.min(Math.max((v - a) / Math.max(b - a, 1), 0), 1) * 100}%`;
+    return `linear-gradient(to top, var(--low) ${place(low)}, var(--normal) ${place(low)} ${place(high)}, var(--high) ${place(high)})`;
+  };
+  box.replaceChildren(
+    el(
+      "div",
+      { className: "bars-field" },
+      ...[high, NOMINAL, low].map((v) =>
+        el("div", { className: "bar-level", style: { bottom: `${up(v)}%` } }, el("b", {}, `${v} V`)),
+      ),
+      ...columns.map(({ name, whole, sum, go }, i) => {
+        const cuts = sum.of.outage?.n ?? 0,
+          range = sum.low && [sum.low.v, sum.high.v];
+        const said = `${capital(whole)}: ${range ? `de ${range[0]} a ${range[1]} V, promedio ${nf0.format(sum.average ?? range[0])}` : "sin mediciones"}${cuts ? `, ${count(cuts, "corte", "cortes")}` : ""}`;
+        const column = el(
+          go ? "button" : "div",
+          {
+            className: "bar",
+            title: said,
+            "aria-label": said,
+            type: go ? "button" : null,
+            role: go ? null : "img",
+          },
           el(
-            "li",
-            { className: "empty" },
-            shownKind === "all" ? "Todavía no pasó nada para anotar." : "No hay ninguno de estos.",
+            "span",
+            { className: "bar-place" },
+            range
+              ? el("i", {
+                  style: {
+                    bottom: `${up(range[0])}%`,
+                    height: `${up(range[1]) - up(range[0])}%`,
+                    "--bar": paint(...range),
+                  },
+                })
+              : null,
+            range ? el("u", { style: { bottom: `${up(sum.average ?? range[0])}%` } }) : null,
+            cuts ? el("em") : null,
           ),
-        ]),
-    ...(events.length > MOST
-      ? [el("li", { className: "empty" }, `Y ${events.length - MOST} más viejos, en events.csv.`)]
-      : []),
+          el("span", { className: "bar-name" }, i % every ? "" : name),
+        );
+        if (go) column.addEventListener("click", go);
+        return column;
+      }),
+    ),
   );
 }
-$("kinds").append(
-  ...Object.entries(KINDS).map(([kind, name]) => {
-    const b = el("button", { type: "button" }, name);
-    b.dataset.kind = kind;
-    return b;
-  }),
-);
-$("days-span").addEventListener("click", (e) => {
-  const chosen = Number(e.target.dataset?.days);
-  if (chosen) {
-    days = chosen;
-    localStorage.setItem("voltscope.days", days);
-    loadHistory();
+/** How each hour of the day is, over all the days that are seen. */
+function renderHours(volts) {
+  const byHour = Array.from({ length: 24 }, () => []);
+  for (const one of volts) byHour[new Date(one[0] * 1000).getHours()].push(one);
+  const columns = byHour.map((own, h) => ({
+    name: `${h} h`,
+    whole: `de ${h} a ${h + 1} h`,
+    sum: { ...sumUp(own, [], 0, Infinity), of: {} },
+    go: null,
+  }));
+  drawBars($("hours"), columns);
+  const known = columns.filter((c) => c.sum.average);
+  if (known.length < 6) {
+    setText($("hours-note"), "Hacen falta más horas de mediciones para comparar.");
+    return;
   }
+  const by = (better) => known.reduce((a, b) => (better(b.sum.average, a.sum.average) ? b : a));
+  const lowest = by((a, b) => a < b),
+    highest = by((a, b) => a > b);
+  setText(
+    $("hours-note"),
+    `La más baja, en promedio, es ${lowest.whole}, con ${fmtV(lowest.sum.average)}. La más alta, ${highest.whole}, con ${fmtV(highest.sum.average)}.`,
+  );
+}
+
+/* ---------- the ticket ---------- */
+function renderTicket(sum, title) {
+  const { of, low, high } = sum,
+    share = sum.seconds ? sum.normal / sum.seconds : null,
+    day = scale === "day";
+  setText($("ticket-title"), title);
+  setText($("ticket-big"), share == null ? "—" : fmtShare(share));
+  setText(
+    $("ticket-note"),
+    share == null
+      ? "Sin mediciones. VoltScope tiene que estar abierto para que el historial se arme."
+      : `del tiempo dentro de lo normal, de ${S.config.low} a ${S.config.high} V.`,
+  );
+  const moment = (one) => (day ? clock(one.at) : when(one.at)),
+    times = (one, name, names, none) => (one ? [count(one.n, name, names), duration(one.ms)] : [none, ""]);
+  const row = (name, figure, more = "", tone = null) =>
+    el("div", { data: tone ? { tone } : {} }, el("dt", {}, name), el("dd", {}, figure), el("dd", {}, more));
+  $("ticket").replaceChildren(
+    ...(low
+      ? [
+          row("Promedio", fmtV(sum.average)),
+          row("La más baja", fmtV(low.v), moment(low), zoneOf(low.v)),
+          row("La más alta", fmtV(high.v), moment(high), zoneOf(high.v)),
+          ...(sum.out
+            ? [row("Salió hacia tus equipos", `${nf0.format(sum.out[0])} a ${fmtV(sum.out[1])}`)]
+            : []),
+        ]
+      : []),
+    row("Cortes de luz", ...times(of.outage, "corte", "cortes", "Ninguno"), of.outage ? "outage" : null),
+    row("Tensión baja", ...times(of.low, "vez", "veces", "Nunca")),
+    row("Tensión alta", ...times(of.high, "vez", "veces", "Nunca")),
+    ...(of.glitch ? [row("Picos breves", nf0.format(of.glitch.n))] : []),
+    row(
+      "El UPS la subió",
+      of.boost ? duration(of.boost.ms) : "Nada",
+      of.boost ? `Hasta ${fmtV(of.boost.most)}` : "",
+    ),
+    row(
+      "El UPS la bajó",
+      of.trim ? duration(of.trim.ms) : "Nada",
+      of.trim ? `Hasta ${fmtV(of.trim.most)}` : "",
+    ),
+    row(
+      "Sin datos",
+      of.silent ? duration(of.silent.ms) : "Nada",
+      of.silent ? count(of.silent.n, "vez", "veces") : "",
+    ),
+    row("Tiempo medido", sum.seconds ? duration(sum.seconds * 1000) : "—"),
+  );
+}
+
+/* ---------- what happened ---------- */
+function renderEvents() {
+  if (!past) return;
+  mark($("kinds"), "kind", shownKind);
+  const inside = allEvents().filter((e) => isKind(e) && e.start < past.to && (e.end ?? e.start) >= past.from),
+    MOST = 200;
+  const empty = (text) => el("li", { className: "empty" }, text);
+  $("events").replaceChildren(
+    ...inside.slice(0, MOST).map(eventItem),
+    ...(inside.length
+      ? []
+      : [empty(shownKind === "all" ? "No pasó nada para anotar." : "No hubo ninguno de estos.")]),
+    ...(inside.length > MOST ? [empty(`Y ${inside.length - MOST} más, en la descarga para Excel.`)] : []),
+  );
+}
+
+/* ---------- taking it away ---------- */
+/** As the Excel of Argentina reads it: semicolons between columns and commas in the decimals. */
+function sheetOf({ from, to, volts }) {
+  const cell = (v) =>
+    v == null ? "" : typeof v === "number" ? String(v).replace(".", ",") : `"${v.replaceAll('"', '""')}"`;
+  const stamp = (ms) =>
+    `${long(ms, { day: "2-digit", month: "2-digit", year: "numeric" })} ${clock(ms, true)}`;
+  const rows = [
+    [
+      "Desde",
+      "Segundos medidos",
+      "Entrada mínima (V)",
+      "Entrada promedio (V)",
+      "Entrada máxima (V)",
+      "Salida mínima (V)",
+      "Salida promedio (V)",
+      "Salida máxima (V)",
+    ],
+    ...volts.map(([start, ...rest]) => [stamp(start * 1000), ...rest]),
+    [],
+    ["Evento", "Desde", "Hasta", "Duración (s)", "Llegó a, o corrigió (V)"],
+    ...allEvents()
+      .filter((e) => e.start < to && (e.end ?? e.start) >= from)
+      .reverse()
+      .map((e) => [
+        TITLES[e.kind],
+        stamp(e.start),
+        e.end ? stamp(e.end) : "",
+        e.end ? Math.round((e.end - e.start) / 1000) : null,
+        e.worst,
+      ]),
+  ];
+  return `\ufeff${rows.map((row) => row.map(cell).join(";")).join("\r\n")}`;
+}
+$("download").addEventListener("click", () => {
+  if (!past) return;
+  const link = el("a", {
+    href: URL.createObjectURL(new Blob([sheetOf(past)], { type: "text/csv" })),
+    download: `voltscope ${periodName([past.from, past.to])}.csv`,
+  });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });
+$("print").addEventListener("click", () => print());
+// Paper is always light, and what is on a canvas has to be drawn again for it.
+addEventListener("beforeprint", () => {
+  document.documentElement.dataset.theme = "light";
+  plotPast();
+});
+addEventListener("afterprint", () => {
+  applyLooks();
+  plotPast();
+});
+
+/* ---------- moving around ---------- */
+function goTo(next, date) {
+  scale = next;
+  keep("scale", scale);
+  at.setTime(date);
+  loadHistory();
+}
+$("earlier").append(icon("back"));
+$("later").append(icon("next"));
+$("earlier").addEventListener("click", () => goTo(scale, periodOf(at, -1)[0]));
+$("later").addEventListener("click", () => goTo(scale, Math.min(periodOf(at, 1)[0], Date.now())));
+$("scales").addEventListener("click", (e) => {
+  const chosen = e.target.dataset?.scale;
+  if (chosen) goTo(chosen, at.getTime());
+});
+$("kinds").append(
+  ...Object.entries(KINDS).map(([kind, name]) => el("button", { type: "button", data: { kind } }, name)),
+);
 $("kinds").addEventListener("click", (e) => {
   const chosen = e.target.dataset?.kind;
-  if (chosen) {
-    shownKind = chosen;
-    renderEvents();
-  }
+  if (!chosen) return;
+  shownKind = chosen;
+  renderEvents();
 });

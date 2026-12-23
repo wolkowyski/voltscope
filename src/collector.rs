@@ -39,8 +39,8 @@ struct Inner {
     watch: Watch,
     notices: Notices,
     to_tell: VecDeque<Notice>,
-    /// The input of the last hour.
-    recent: VecDeque<(u64, f64)>,
+    /// The input and the output of the last hour.
+    recent: VecDeque<(u64, f64, f64)>,
     reading: Option<Reading>,
     volts: Option<f64>,
     charge: Option<f64>,
@@ -68,8 +68,10 @@ pub struct Hub {
 
 /// What the icon says.
 pub struct Summary {
-    pub input: Option<f64>,
+    pub reading: Option<Reading>,
     pub open: Option<Event>,
+    /// The UPS is raising the voltage, or lowering it.
+    pub corrects: bool,
     pub answers: bool,
 }
 
@@ -169,6 +171,18 @@ impl Hub {
         });
     }
 
+    /// So that the user sees what they look like.
+    pub fn try_notice(&self) {
+        self.lock().to_tell.push_back(Notice {
+            title: "Así avisa VoltScope".into(),
+            text: "Si se corta la luz o la tensión anda mal, te enterás acá.".into(),
+        });
+    }
+
+    pub fn show_folder(&self) {
+        crate::browser::show(&self.dir.to_string_lossy());
+    }
+
     pub fn next_notice(&self) -> Option<Notice> {
         self.lock().to_tell.pop_front()
     }
@@ -189,11 +203,13 @@ impl Hub {
 
     pub fn summary(&self) -> Summary {
         let inner = self.lock();
-        let open = inner.watch.open().next().cloned();
+        let correction = |e: &&Event| matches!(e.kind, Kind::Boost | Kind::Trim);
+        let open = inner.watch.open().find(|e| !correction(e)).cloned();
         let answers = !inner.watch.open().any(|e| e.kind == Kind::Silent);
         Summary {
-            input: inner.reading.filter(|_| answers).map(|r| r.input),
+            reading: inner.reading.filter(|_| answers),
             open,
+            corrects: inner.watch.open().any(|e| correction(&e)),
             answers: answers && inner.reading.is_some(),
         }
     }
@@ -208,7 +224,8 @@ impl Hub {
     /// Everything that a page needs to begin. `phone`: it is not on this PC.
     pub fn state_json(&self, phone: bool) -> String {
         let inner = self.lock();
-        let recent = inner.recent.iter().map(|(t, v)| format!("[{t},{v:.0}]"));
+        let point = |(t, input, output): &(u64, f64, f64)| format!("[{t},{input:.0},{output:.0}]");
+        let recent = inner.recent.iter().map(point);
         format!(
             r#"{{"version":"{}","now":{},"recent":{},"volts":{},"events":{}}}"#,
             env!("CARGO_PKG_VERSION"),
@@ -271,11 +288,11 @@ impl Inner {
                 let (low, high) = range.unwrap_or((new, new));
                 *range = Some((low.min(new), high.max(new)));
             }
-            self.history.add(now, reading.input);
+            self.history.add(now, reading.input, reading.output);
         }
         self.last = now;
-        self.recent.push_back((now, reading.input));
-        while self.recent.front().is_some_and(|(t, _)| t + RECENT < now) {
+        self.recent.push_back((now, reading.input, reading.output));
+        while self.recent.front().is_some_and(|(t, ..)| t + RECENT < now) {
             self.recent.pop_front();
         }
         self.tell(now);
@@ -283,8 +300,8 @@ impl Inner {
 
     fn note(&mut self, news: Vec<Event>) {
         for event in news {
-            if let Some(notice) = self.notices.ended(&event).filter(|_| self.config.notices) {
-                self.to_tell.push_back(notice);
+            if self.config.tells(event.kind) {
+                self.to_tell.extend(self.notices.ended(&event));
             }
             self.history.note(event);
             self.noted += 1;
@@ -292,13 +309,10 @@ impl Inner {
     }
 
     fn tell(&mut self, now: u64) {
-        if self.config.notices {
-            let (notices, watch) = (&mut self.notices, &self.watch);
-            let new = watch
-                .open()
-                .filter_map(|event| notices.going_on(now, event));
-            self.to_tell.extend(new);
-        }
+        let (notices, reading) = (&mut self.notices, self.reading.as_ref());
+        let wanted = self.watch.open().filter(|e| self.config.tells(e.kind));
+        let new = wanted.filter_map(|event| notices.going_on(now, event, reading));
+        self.to_tell.extend(new);
     }
 
     /// What changes, and the settings: they can be changed from the icon or from another page.

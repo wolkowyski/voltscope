@@ -1,4 +1,9 @@
-/** Draws a model with WebGL 2, with its light, its shadows and the electricity that runs along it. */
+/**
+ * Draws a model with WebGL 2, with its light, its shadows and the electricity that runs along it.
+ *
+ * What gives the corners their shade is the model as cells, which are only worked out when it changes: a
+ * picture just looks up how full they are.
+ */
 const Engine = (() => {
   const { add, sub, dot, cross, unit, mul, times, Solid } = Solids;
   const STILL = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
@@ -6,49 +11,100 @@ const Engine = (() => {
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in float e;
 uniform mat4 view, sun; uniform vec4 sprite; uniform vec3 across, upwards; out vec3 at, normal; out vec4 tone, shade; out float led;
 void main() { vec3 w = sprite.w > 0. ? sprite.xyz + (across * p.x + upwards * p.y) * sprite.w : p; at = w; normal = n; tone = c; led = e; shade = sun * vec4(w + n * 1.6, 1); /* a little out of the surface, so that it does not shade itself */ gl_Position = view * vec4(w, 1); }`;
+  // As in a photo studio in the dark: its lamps are what the plastic and the metal reflect.
   const FRAGMENT = `#version 300 es
-precision highp float; precision highp sampler2DShadow;
+precision highp float; precision highp sampler2DShadow; precision highp sampler3D;
 in vec3 at, normal; in vec4 tone, shade; in float led; out vec4 color;
-const int GHOST = 1, LABEL = 2, FLOOR = 3, GLOW = 4;
-uniform vec3 eye, dye; uniform float alpha, dim, bright; uniform int mode, lampCount; uniform vec4 pick, tint; uniform sampler2DShadow map; uniform sampler2D text; uniform vec2 ground;
+const int GHOST = 1, LABEL = 2, FLOOR = 3, GLOW = 4; const vec3 SUN = vec3(-.3188, .7743, .5466);
+uniform vec3 eye, dye, low, span; uniform float alpha, bright; uniform int mode, lampCount; uniform vec4 pick, tint; uniform sampler2DShadow map; uniform sampler2D text; uniform sampler3D cells; uniform vec2 ground;
 uniform vec4 lamps[8]; uniform vec3 dyes[8];
-float grain(vec3 p) { p = fract(floor(p * 2.2) * .3183 + .1); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
-float shadow(vec3 n, vec3 l) { vec3 s = shade.xyz / shade.w * .5 + .5; s.z -= .0014 + .004 * (1. - max(dot(n, l), 0.)); float v = 0.; for (int i = 0; i < 9; i++) v += texture(map, s + vec3(vec2(i % 3 - 1, i / 3 - 1) / 1100., 0)); return v / 9.; }
+float grain(vec3 p) { p = fract(floor(p * 2.4) * .3183 + .1); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
+float shadow(vec3 n) { vec3 s = shade.xyz / shade.w * .5 + .5; s.z -= .0012 + .004 * (1. - max(dot(n, SUN), 0.)); float v = 0.; for (int i = 0; i < 16; i++) v += texture(map, s + vec3((vec2(i % 4, i / 4) - 1.5) / 1300., 0)); return v / 16.; }
 vec3 lampAt(int i, vec3 n, float soft) { vec3 d = lamps[i].xyz - at; float q = dot(d, d); return dyes[i] * lamps[i].w * (max(dot(n, normalize(d)), 0.) * .8 + .2) * 420. / (q + soft); }
+float full(vec3 p, float far) { vec3 q = (p - low) / span, e = abs(q - .5); return textureLod(cells, q, far).r * smoothstep(.5, .46, max(e.x, max(e.y, e.z))); }
+/* How much of the room is seen from here that way, looking up what is in between. */
+float open(vec3 way) { return exp(-1.2 * (full(at + way * 8., 0.) * .45 + full(at + way * 19., 1.) * .6 + full(at + way * 42., 2.) * .7 + full(at + way * 85., 3.) * .5)); }
+float panel(vec2 p, vec2 size, float soft) { vec2 q = smoothstep(size + soft, size - soft, abs(p)); return q.x * q.y; }
+/* A big soft light over it, a tall one at each side and a dim one behind. The rougher the surface, the more they blur. */
+vec3 studio(vec3 d, float rough) {
+  vec3 p = at - vec3(ground.x, 0, ground.y); float soft = mix(14., 620., rough * rough);
+  vec3 c = mix(vec3(.018, .021, .024), vec3(.085, .095, .105), d.y * .5 + .5);
+  if (d.y > .01) c += vec3(3., 2.95, 2.8) * panel(p.xz + d.xz * (820. - p.y) / d.y - vec2(-70., 120.), vec2(330., 150.), soft);
+  if (abs(d.x) > .01) { float side = sign(d.x); c += (side > 0. ? vec3(1.05, 1.15, 1.25) : vec3(1.0, .95, .88)) * panel(p.zy + d.zy * (side * 860. - p.x) / d.x - vec2(160., 260.), vec2(80., 340.), soft); }
+  if (abs(d.z) > .01) c += vec3(.36, .38, .4) * panel(p.xy + d.xy * (sign(d.z) * 1250. - p.z) / d.z - vec2(-260., 420.), vec2(560., 260.), soft + 80.);
+  return c;
+}
+/* How much of a light a surface throws towards the eye. */
+vec3 shine(vec3 n, vec3 v, vec3 l, float rough, vec3 f0) {
+  vec3 h = normalize(l + v); float a = rough * rough, a2 = a * a, nh = max(dot(n, h), 0.), lh = max(dot(l, h), 0.), d = nh * nh * (a2 - 1.) + 1.;
+  return f0 * a2 / (4. * d * d * max(lh * lh, .1) * (rough + .5));
+}
+/* How a camera turns light into a picture: what is very bright loses its colour little by little. */
+vec3 develop(vec3 x) { x *= .9; return pow(clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0., 1.), vec3(1. / 2.2)); }
 void main() {
-  vec3 l = normalize(vec3(-.35, .85, .6));
-  if (mode == LABEL) { float t = texture(text, tone.xy).a * alpha * (1. - dim); color = vec4(vec3(.86, .88, .87) * t, t); return; }
+  if (mode == LABEL) { color = texture(text, tone.xy) * alpha; return; }
   if (mode == GLOW) { float r = length(tone.xy), g = exp(-r * r * 26.) + .34 * exp(-r * r * 5.); g *= smoothstep(1., .5, r) * alpha; color = bright > 1. ? vec4(pow(dye, vec3(1. / 2.2)) * min(g * 1.4, 1.), min(g * 1.4, 1.)) : vec4(dye * g, 0); return; }
   if (mode == FLOOR) {
     vec3 spill = vec3(0); for (int i = 0; i < lampCount; i++) spill += lampAt(i, vec3(0, 1, 0), 900.);
     float r = length((at.xz - ground) / vec2(330., 330.)), fade = smoothstep(1., .3, r);
-    // Under it, where hardly any light arrives, on top of the shadow of the sun.
-    vec2 q = max(abs(at.xz - vec2(50., 139.)) - vec2(44., 132.), 0.); float under = exp(-length(q) / 16.) * .55;
-    color = vec4((1. - exp(-spill * .5)) * fade * bright, max((1. - shadow(vec3(0, 1, 0), l)) * .42, under) * fade); return;
+    // It stands on the map: the contour lines go around it.
+    vec2 q = max(abs(at.xz - vec2(50., 139.)) - vec2(50., 139.), 0.); float far = length(q) / 17., w = fwidth(far), line = smoothstep(w * 1.5, w * .4, abs(fract(far + .5) - .5)) * step(.5, far) * smoothstep(9., 1., far);
+    float dark = 1. - open(vec3(0, 1, 0)) * mix(.5, 1., shadow(vec3(0, 1, 0)));
+    color = vec4((1. - exp(-spill * .5)) * fade * bright, max(dark * .62, 0.) * fade) + vec4(tint.rgb, bright > 1. ? 1. : 0.) * line * .16 * fade; return;
   }
   vec3 v = normalize(eye - at), n = normalize(normal); if (dot(n, v) < 0.) n = -n;
-  vec3 base = mix(tone.rgb, tint.rgb * (.35 + .65 * dot(tone.rgb, vec3(3.))), tint.a); float gloss = tone.a;
-  if (gloss < .6) n = normalize(n + (vec3(grain(at), grain(at + 7.), grain(at + 13.)) - .5) * .05); // plastic is never quite smooth
-  vec3 l2 = normalize(vec3(.8, .25, .35)), l3 = normalize(vec3(-.5, .1, -.9)), h = normalize(l + v);
-  float metal = smoothstep(.6, .95, gloss), sharp = mix(14., 150., gloss), rim = pow(1. - max(dot(n, v), 0.), 3.5);
-  if (mode == GHOST) { float spark = pow(max(dot(n, h), 0.), 60.), a = alpha * (.05 + rim * .55 + spark * .5); color = vec4(vec3(.62, .72, .72) * a, a); return; }
-  float lit = shadow(n, l);
-  vec3 sky = mix(vec3(.10, .105, .11), vec3(.58, .62, .64), n.y * .5 + .5) * bright, glint = mix(vec3(.055), base * 1.5 + .08, metal);
-  vec3 c = base * (1. - metal * .5) * (sky + vec3(3., 2.9, 2.7) * max(dot(n, l), 0.) * lit + vec3(.7, .8, .86) * max(dot(n, l2), 0.) + vec3(.5) * max(dot(n, l3), 0.));
-  c += glint * (pow(max(dot(n, h), 0.), sharp) * lit * mix(.9, 3.4, gloss) + (pow(max(dot(n, normalize(l2 + v)), 0.), sharp * .5) + pow(max(dot(n, normalize(l3 + v)), 0.), sharp * .5)) * .7) + rim * vec3(.10, .125, .13) * (.5 + gloss) * bright;
+  if (mode == GHOST) { vec3 r = reflect(-v, n); float rim = pow(1. - max(dot(n, v), 0.), 3.5), a = alpha * (.045 + rim * .5); color = vec4(vec3(.6, .7, .7) * a + studio(r, .2) * alpha * .05, a); return; }
+  vec3 base = tone.rgb / (1. + tone.rgb * 1.6); base = mix(base, tint.rgb * (.3 + .7 * dot(base, vec3(2.))), tint.a); float gloss = tone.a;
+  if (gloss < .6) n = normalize(n + (vec3(grain(at), grain(at + 7.), grain(at + 13.)) - .5) * .07); // plastic is never quite smooth
+  float facing = max(dot(n, v), .001), graze = pow(1. - facing, 5.), metal = smoothstep(.6, .9, gloss), rough = mix(.8, .2, gloss);
+  vec3 r = reflect(-v, n), body = base * (1. - metal), f0 = mix(vec3(.045) * min(gloss * 2.4, 1.), min(base * 1.5 + .06, 1.), metal); // what is deep and rough hardly shines
+  float free = open(n);
+  vec3 sun = vec3(2.1, 2.02, 1.9) * shadow(n) * max(dot(n, SUN), 0.);
+  vec3 c = body * (sun + (mix(vec3(.16, .17, .18), vec3(.72, .75, .78), n.y * .5 + .5) + vec3(1.7, 1.78, 1.85) * max(dot(n, normalize(v + vec3(-.25, .35, 0))), 0.)) * free * bright);
+  c += shine(n, v, SUN, max(rough, .3), f0) * sun;
+  c += (f0 + (max(vec3(1. - rough), f0) - f0) * graze) * studio(r, rough) * open(r);
   for (int i = 0; i < lampCount; i++) c += lampAt(i, n, 260.) * (base + .03);
-  if (led > .5) c = mix(base * .3, dye * 1.7 + dot(dye, vec3(.12)), alpha);
-  c += pick.rgb * (pow(1. - max(dot(n, v), 0.), 1.5) * 1.2 + .14) * pick.a;
-  c = 1. - exp(-c * 1.45 * (1. - dim));
+  if (led > .5) c = mix(base * .3, dye * 2.6 + dot(dye, vec3(.16)), alpha);
+  c += pick.rgb * (pow(1. - facing, 2.2) * .85 + .035) * pick.a;
   // The cables go away little by little.
-  float solid = smoothstep(255., 165., length(at.xz - ground));
-  color = vec4(pow(c, vec3(1. / 2.2)), 1) * solid;
+  color = vec4(develop(c), 1) * smoothstep(255., 165., length(at.xz - ground));
 }`;
   const FLAT = "#version 300 es\nprecision highp float; void main() {}";
-  const SHADOW = 2048,
+  const SHADOW = 3072,
     FOCUS = 3.6,
     NEAR = 100,
     FAR = 4000;
+
+  const CELL = 5,
+    RIM = 4; // its cells in millimetres, and how many are left empty around it
+  /** How full each cell is. `see`: without its case, with what is inside. */
+  function cellsOf({ pieces }, see) {
+    const from = [-14, -6, -10],
+      to = [126, 146, 336],
+      low = from.map((v) => v - RIM * CELL),
+      size = to.map((v, k) => Math.ceil((v - low[k]) / CELL) + RIM),
+      [w, h] = size,
+      full = new Float32Array(size[0] * size[1] * size[2]);
+    const places = (b, k) => {
+      const p = (b[k] - low[k]) / CELL,
+        q = (b[k + 3] - low[k]) / CELL,
+        all = [];
+      // A thin plate also stops the light: it counts four times what it takes up.
+      for (let i = Math.max(Math.floor(p), 0); i < Math.min(q, size[k]); i++)
+        all.push([i, Math.min((Math.min(q, i + 1) - Math.max(p, i)) * 4, 1)]);
+      return all;
+    };
+    for (const p of pieces) {
+      if (!p.solid || (see ? p.shell : p.inside)) continue;
+      for (const b of p.solid.boxes) {
+        const [xs, ys, zs] = [0, 1, 2].map((k) => places(b, k));
+        for (const [z, c] of zs)
+          for (const [y, d] of ys)
+            for (const [x, e] of xs) full[x + w * (y + h * z)] += c * d * e * (b[6] ?? 1);
+      }
+    }
+    return { low, size, bytes: Uint8Array.from(full, (v) => Math.min(v, 1) * 255) };
+  }
 
   /** Null if this browser cannot do it, or would do it with the processor. */
   function start(canvas) {
@@ -163,7 +219,7 @@ void main() {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, map, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      shadows = { map, target };
+      shadows = { map, target, cells: gl.createTexture() };
       live = [];
     }
     try {
@@ -173,8 +229,23 @@ void main() {
       return null;
     }
 
-    /** A text as a texture, with the shape of its place. */
-    function written({ text, corners, weight }) {
+    /** Puts the cells where the shader looks them up. */
+    function shade(see) {
+      const { low, size, bytes } = cellsOf(scene, see);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_3D, shadows.cells);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, ...size, 0, gl.RED, gl.UNSIGNED_BYTE, bytes);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      gl.generateMipmap(gl.TEXTURE_3D);
+      for (const name of ["WRAP_S", "WRAP_T", "WRAP_R"])
+        gl.texParameteri(gl.TEXTURE_3D, gl[`TEXTURE_${name}`], gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      Object.assign(shadows, { low, span: size.map((v) => v * CELL) });
+    }
+
+    /** A text as a texture, with the shape of its place. `dye`: its colours from the top down. */
+    function written({ text, corners, weight, dye = ["#dcdfdd"] }) {
       const paper = document.createElement("canvas"),
         pen = paper.getContext("2d"),
         size = (a, b) => Math.hypot(...sub(corners[a], corners[b]));
@@ -186,11 +257,16 @@ void main() {
       font(Math.min(paper.height, (paper.height * 0.98 * paper.width) / pen.measureText(text).width));
       pen.textBaseline = "middle";
       pen.textAlign = "center";
+      const ink = pen.createLinearGradient(0, paper.height * 0.12, 0, paper.height * 0.88);
+      dye.forEach((color, i) => ink.addColorStop(i / Math.max(dye.length - 1, 1), color));
+      pen.fillStyle = ink;
       pen.fillText(text, paper.width / 2, paper.height * 0.54);
       const texture = gl.createTexture();
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paper);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       return texture;
@@ -237,10 +313,11 @@ void main() {
     }
 
     /**
-     * `look`: `{ yaw, pitch, area: [left, top, right, bottom], ghost, hot, tint, light, dyes, battery, sparks }`.
-     * The area is in fractions of the canvas. `ghost`: how much its case lets see, 0 to 1. `hot`: the key of the part
-     * that is chosen. `light`: the page is as light as paper. `dyes(piece)`: `[colour, how much]` of what shines.
-     * `battery`: `[colour, how much]`. `sparks`: `[place, colour, size, how much]` of each bit of electricity.
+     * `look`: `{ yaw, pitch, area: [left, top, right, bottom], focus, ghost, hot, tint, light, dyes, tints, sparks }`.
+     * The area is in fractions of the canvas. `focus`: `{ at, near }`, a place and how close to it, 0 to 1. `ghost`: how
+     * much its case lets see, 0 to 1. `hot`: the key of the part that is chosen. `light`: the page is as light as paper.
+     * `dyes(piece)`: `[colour, how much]` of what shines. `tints`: the same for the parts that are painted, by their key.
+     * `sparks`: `[place, colour, size, how much]` of each bit of electricity.
      */
     function draw(look) {
       if (!scene || gl.isContextLost()) return;
@@ -255,9 +332,10 @@ void main() {
       const [l, t, r, b] = look.area,
         aspect = W / H,
         { right, up, out } = seenFrom(look.yaw, look.pitch);
-      const far = distance(aspect * (r - l), b - t);
-      eye = add(scene.middle, out, far);
-      aim = scene.middle;
+      const { at: place = scene.middle, near = 0 } = look.focus ?? {};
+      const far = distance(aspect * (r - l), b - t) * (1 - near * 0.52);
+      aim = scene.middle.map((v, i) => v + (place[i] - v) * near);
+      eye = add(aim, out, far);
       const lens = new Float32Array([
         FOCUS / aspect,
         0,
@@ -331,6 +409,7 @@ void main() {
         gl.uniform4f(flat.at("sprite"), 0, 0, 0, 0);
         for (const p of scene.pieces) if (p.solid && (see ? !p.shell : !p.inside)) send(p.drawn);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        shade(see);
       }
       main.use();
       gl.viewport(0, 0, W, H);
@@ -349,9 +428,13 @@ void main() {
       gl.uniform4f(u("sprite"), 0, 0, 0, 0);
       gl.uniform1i(u("map"), 0);
       gl.uniform1i(u("text"), 1);
+      gl.uniform1i(u("cells"), 2);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_3D, shadows.cells);
+      gl.uniform3fv(u("low"), shadows.low);
+      gl.uniform3fv(u("span"), shadows.span);
       gl.uniform2f(u("ground"), scene.middle[0], scene.middle[2]);
       gl.uniform1f(u("bright"), look.light ? 1.25 : 0.8);
-      gl.uniform1f(u("dim"), 0);
       gl.uniform4f(u("tint"), 0, 0, 0, 0);
       const seen = look.sparks.filter((s) => s[3] > 0.02),
         lamps = seen.filter((_, i) => i % Math.ceil(seen.length / 8 || 1) === 0).slice(0, 8);
@@ -372,7 +455,8 @@ void main() {
         hot(p);
         const [colour, on] = look.dyes(p);
         gl.uniform3fv(u("dye"), colour);
-        gl.uniform4f(u("tint"), ...(p.tinted ? [...look.battery[0], look.battery[1]] : [0, 0, 0, 0]));
+        const [paint, much] = (p.tinted && look.tints[p.key]) || [[0, 0, 0], 0];
+        gl.uniform4f(u("tint"), ...paint, much);
         mode(0, on);
         send(p.drawn);
       }
@@ -380,6 +464,7 @@ void main() {
       gl.depthMask(false);
       if (eye[1] > 0) {
         mode(3);
+        gl.uniform4f(u("tint"), ...look.tint, 0);
         send(floor);
       }
       gl.activeTexture(gl.TEXTURE1);

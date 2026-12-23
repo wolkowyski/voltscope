@@ -30,7 +30,32 @@ const Solids = (() => {
     );
 
   /* ---------- solids ---------- */
-  /** Triangles of a part, and the boxes they take up: `[x, y, z, x2, y2, z2]`. */
+  /** The outline of a rectangle with its corners rounded, as `[x, y, nx, ny]`: each point and where it looks. */
+  const rounded = (x, y, w, h, r, sides = 5) =>
+    [
+      [x + w - r, y + h - r],
+      [x + r, y + h - r],
+      [x + r, y + r],
+      [x + w - r, y + r],
+    ].flatMap(([cx, cy], corner) =>
+      times(sides + 1, (i) => {
+        const a = ((corner + i / sides) * Math.PI) / 2;
+        return [cx + Math.cos(a) * r, cy + Math.sin(a) * r, Math.cos(a), Math.sin(a)];
+      }),
+    );
+  /** The outline of any shape with corners, `[x, y]` around it. */
+  const angular = (points) =>
+    points.flatMap(([x, y], i) => {
+      const [X, Y] = points[(i + 1) % points.length],
+        l = Math.hypot(X - x, Y - y),
+        n = [(Y - y) / l, (x - X) / l];
+      return [
+        [x, y, ...n],
+        [X, Y, ...n],
+      ];
+    });
+
+  /** Triangles of a part, and the boxes they take up: `[x, y, z, x2, y2, z2, how full]`. */
   class Solid {
     constructor() {
       this.v = [];
@@ -98,6 +123,75 @@ const Solids = (() => {
             n = unit(k.map((v) => (v ? 1 : -1)));
           for (const a of [0, 1, 2]) this.p(at(k, a), n);
         }
+      return this;
+    }
+    /** A flat shape that grows along z, from a place to another, with its last edge rounded by `r`. */
+    slab(shape, from, to, r = 1, steps = 3) {
+      const way = Math.sign(to - from),
+        rows = [
+          [from, 0, 0],
+          ...times(steps + 1, (k) => {
+            const a = ((k / steps) * Math.PI) / 2;
+            return [to - way * r * (1 - Math.sin(a)), r * (1 - Math.cos(a)), a];
+          }),
+        ];
+      const at = ([z, inset, a], [x, y, nx, ny]) => [
+        [x - nx * inset, y - ny * inset, z],
+        [nx * Math.cos(a), ny * Math.cos(a), way * Math.sin(a)],
+      ];
+      for (let i = 0; i < shape.length; i++) {
+        const [p, q] = [shape[i], shape[(i + 1) % shape.length]];
+        for (let k = 0; k < rows.length - 1; k++) {
+          const [a, b, c, d] = [at(rows[k], p), at(rows[k], q), at(rows[k + 1], q), at(rows[k + 1], p)];
+          for (const corner of [a, b, c, a, c, d]) this.p(...corner);
+        }
+      }
+      const middle = [0, 1].map((k) => shape.reduce((sum, s) => sum + s[k], 0) / shape.length),
+        top = shape.map((s) => at(rows.at(-1), s)[0]);
+      top.forEach((p, i) => {
+        for (const corner of [[...middle, to], p, top[(i + 1) % top.length]]) this.p(corner, [0, 0, way]);
+      });
+      const [xs, ys] = [0, 1].map((k) => shape.map((s) => s[k]));
+      this.boxes.push([
+        Math.min(...xs),
+        Math.min(...ys),
+        Math.min(from, to),
+        Math.max(...xs),
+        Math.max(...ys),
+        Math.max(from, to),
+      ]);
+      return this;
+    }
+    /** What a lathe makes along an axis: `profile` has its radius at each distance from `c`. */
+    turned(c, axis, profile, sides = 28) {
+      const [i, j] = [(axis + 1) % 3, (axis + 2) % 3];
+      const at = (k, s) => {
+        const [r, h] = profile[k],
+          [r1, h1] = profile[Math.max(k - 1, 0)],
+          [r2, h2] = profile[Math.min(k + 1, profile.length - 1)],
+          l = Math.hypot(r2 - r1, h2 - h1) || 1,
+          a = (s / sides) * Math.PI * 2,
+          p = [...c],
+          n = [0, 0, 0];
+        p[axis] += h;
+        p[i] += Math.cos(a) * r;
+        p[j] += Math.sin(a) * r;
+        n[axis] = (r1 - r2) / l;
+        n[i] = (Math.cos(a) * (h2 - h1)) / l;
+        n[j] = (Math.sin(a) * (h2 - h1)) / l;
+        return [p, n];
+      };
+      for (let k = 0; k < profile.length - 1; k++)
+        for (let s = 0; s < sides; s++) {
+          const [A, B, C, D] = [at(k, s), at(k, s + 1), at(k + 1, s + 1), at(k + 1, s)];
+          for (const q of [A, B, C, A, C, D]) this.p(...q);
+        }
+      const wide = Math.max(...profile.map((p) => p[0])),
+        [low, high] = [Math.min(...profile.map((p) => p[1])), Math.max(...profile.map((p) => p[1]))];
+      this.boxes.push([
+        ...c.map((v, k) => (k === axis ? v + low : v - wide)),
+        ...c.map((v, k) => (k === axis ? v + high : v + wide)),
+      ]);
       return this;
     }
     /** A disc with thickness along an axis; `inner` makes it a ring. */
@@ -172,6 +266,7 @@ const Solids = (() => {
             this.boxes.push([
               ...p.map((q, i) => Math.min(q, before[i]) - r),
               ...p.map((q, i) => Math.max(q, before[i]) + r),
+              0.2, // thin and round: hardly any light is lost beside it
             ]);
           }
           [last, before] = [ring, p];
@@ -179,13 +274,13 @@ const Solids = (() => {
       return this;
     }
     /** A flat bar that lies on a wall that looks at `z`, turned by `angle`. */
-    bar(cx, cy, z, long, thick, angle) {
+    bar(cx, cy, z, long, thick, angle, towards = 1) {
       const [c, s] = [Math.cos(angle) / 2, Math.sin(angle) / 2],
         at = (a, b) => [cx + a * long * c - b * thick * s, cy + a * long * s + b * thick * c, z];
-      return this.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), [0, 0, 1]);
+      return this.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), [0, 0, towards]);
     }
-    /** A surface through a grid of points, `at(i, j)`, whose light follows its shape. */
-    skin(n, m, at, flip = 1) {
+    /** A surface through a grid of points, `at(i, j)`, whose light follows its shape. `deep`: how dark each point is, 0 to 1. */
+    skin(n, m, at, flip = 1, deep = null) {
       const points = times(n, (i) => times(m, (j) => at(i, j)));
       const normal = (i, j) => {
         const a = points[Math.min(i + 1, n - 1)][j],
@@ -194,7 +289,8 @@ const Solids = (() => {
           d = points[i][Math.max(j - 1, 0)];
         return unit(cross(sub(a, b), sub(c, d)).map((v) => v * flip));
       };
-      const normals = times(n, (i) => times(m, (j) => normal(i, j)));
+      const normals = times(n, (i) => times(m, (j) => normal(i, j))),
+        [color, gloss] = [this.c, this.g];
       for (let i = 0; i < n - 1; i++)
         for (let j = 0; j < m - 1; j++)
           for (const [a, b] of [
@@ -204,11 +300,15 @@ const Solids = (() => {
             [i, j],
             [i + 1, j + 1],
             [i, j + 1],
-          ])
+          ]) {
+            const left = 1 - (deep?.(a, b) ?? 0);
+            [this.c, this.g] = [color.map((v) => v * left), gloss * left];
             this.p(points[a][b], normals[a][b]);
+          }
+      [this.c, this.g] = [color, gloss];
       return this;
     }
   }
 
-  return { add, sub, dot, cross, unit, mul, linear, times, smooth, bezier, Solid };
+  return { add, sub, dot, cross, unit, mul, linear, times, smooth, bezier, rounded, angular, Solid };
 })();

@@ -10,6 +10,7 @@ Lo que contestó un TRV NEO 850 real el 23-12-2026. Las hizo [`tools/ups_probe.p
 | `enlace-tras-reinicio.csv` | Unos minutos normales después de reiniciar la PC | No |
 | `corte-breve.csv` | Un corte con la PC en el UPS. La PC se apagó en el acto: solo quedó lo de antes | No |
 | `corte-monitor.csv` | Un corte con un solo monitor en el UPS. La batería aguantó 7 segundos | Sí |
+| `elevador-2026-12-23.csv` | Entran entre 190 y 196 V y el UPS la sube 28 V, sin pasar a batería | Sí |
 
 ## `ordenes-2026-12-23/`
 
