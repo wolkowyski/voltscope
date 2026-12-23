@@ -7,10 +7,10 @@
 **What voltage reaches your UPS, what it gives to your devices and how much you are using.**
 
 ![Windows 11](https://img.shields.io/badge/Windows-11-1c67b0?style=flat-square)
-![Rust 2024](https://img.shields.io/badge/Rust-2024-bf4d12?style=flat-square)
+[![Latest version](https://img.shields.io/github/v/release/wolkowyski/voltscope?style=flat-square&label=version&color=bf4d12)](https://github.com/wolkowyski/voltscope/releases/latest)
 [![MIT license](https://img.shields.io/badge/license-MIT-1f7a4d?style=flat-square)](LICENSE)
 
-[Español](README.md) &nbsp;|&nbsp; [How to use it](#how-to-use-it) &nbsp;|&nbsp; [What it shows](#what-it-shows) &nbsp;|&nbsp; [How much to believe](#how-much-to-believe-each-figure)
+[Español](README.md) &nbsp;|&nbsp; [**Download**](https://github.com/wolkowyski/voltscope/releases/latest) &nbsp;|&nbsp; [How to use it](#how-to-use-it) &nbsp;|&nbsp; [What it shows](#what-it-shows) &nbsp;|&nbsp; [How much to believe](#how-much-to-believe-each-figure)
 
 </div>
 
@@ -41,19 +41,15 @@ The pictures use sample data, and show the page in Spanish. The **EN** button at
 
 ## How to use it
 
-You need 64-bit Windows 11 and [Rust](https://rustup.rs/).
+You need 64-bit Windows 11 and a [compatible UPS](#where-it-works) connected over USB.
 
-```powershell
-git clone https://github.com/wolkowyski/voltscope
-cd voltscope
-cargo build --release
-```
-
-1. Copy `target\release\voltscope.exe` to wherever you want to keep it.
-2. Open it from the Explorer. The page opens, and an icon with the volts of now stays next to the clock.
+1. Download `voltscope.exe` from the [latest version](https://github.com/wolkowyski/voltscope/releases/latest) and keep it wherever you want. It is a single file, with no installer and no administrator rights.
+2. Open it. The page opens, and an icon with the volts of now stays next to the clock. It is not signed, so Windows may show a SmartScreen warning the first time.
 3. The first time, a welcome takes you to what the UPS cannot know: what is in each outlet, what you pay for the kWh, whether it starts with Windows, and the phone. Everything can be skipped.
 
 It is worth turning on **Start with Windows** in *Settings*: the history only builds while VoltScope is open.
+
+To update it, close it from the icon and replace the file with the new one. Your data is in another folder and stays.
 
 If it does not find the UPS, `voltscope diagnose` shows what it answers for 7 seconds.
 
@@ -135,7 +131,12 @@ It is the same page, only to look. It comes turned off: turn it on in *Settings*
 
 ## Development
 
+With [Rust](https://rustup.rs/) installed:
+
 ```powershell
+git clone https://github.com/wolkowyski/voltscope
+cd voltscope
+cargo build --release            # it ends up in target\release\voltscope.exe
 cargo test                       # reading, events, history and server
 node --test web/page.test.js     # what the page says; it installs nothing
 ```

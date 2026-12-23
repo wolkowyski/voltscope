@@ -1,9 +1,8 @@
 name: CI
 
-# Not with every change: before a version, by hand, or when somebody else proposes something.
+# Not with every change: before a version comes out (release.yml), by hand, or when somebody else proposes something.
 on:
-  push:
-    tags: ["v*"]
+  workflow_call:
   pull_request:
   workflow_dispatch:
 
