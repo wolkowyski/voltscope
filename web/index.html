@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <title>VoltScope</title>
+    <link rel="icon" href="/icon.png" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/boot.js"></script>
+    <script src="/app.js" defer></script>
+  </head>
+  <body data-tone="wait">
+    <canvas id="ground" aria-hidden="true"></canvas>
+    <header class="top">
+      <a class="brand" href="#/ahora"><img src="/icon.png" alt="" width="28" height="28" />VoltScope</a>
+      <nav aria-label="Páginas">
+        <a href="#/ahora">Ahora</a><a href="#/historial">Historial</a><a href="#/datos">Datos</a
+        ><a href="#/ajustes">Ajustes</a>
+      </nav>
+      <button id="link" class="link" type="button" data-fact="usb">
+        <span class="dot"></span><span id="link-text">Conectando</span>
+      </button>
+    </header>
+
+    <main>
+      <section id="ahora" class="page">
+        <div class="stage" id="stage">
+          <canvas
+            id="view"
+            tabindex="0"
+            role="img"
+            aria-label="Dibujo en tres dimensiones del UPS. Se gira arrastrando o con las flechas."
+          ></canvas>
+          <svg id="leaders" aria-hidden="true"></svg>
+          <div class="reading">
+            <h1>
+              <button type="button" data-fact="input" class="figure">
+                <svg class="peak" viewBox="0 0 20 18" aria-hidden="true">
+                  <path d="M10 1 19 17H1Z" />
+                  <circle cx="10" cy="11.6" r="1.6" /></svg
+                ><span id="volts">—</span><span class="unit">V</span>
+              </button>
+            </h1>
+            <p id="verdict" class="verdict" role="status">Buscando el UPS</p>
+            <p id="verdict-more" class="more"></p>
+          </div>
+          <ul id="callouts" class="callouts"></ul>
+          <div class="stage-foot">
+            <div class="choice" id="views" role="group" aria-label="Desde dónde se ve">
+              <button type="button" data-view="back" aria-pressed="true">Tomas</button
+              ><button type="button" data-view="front">Frente</button
+              ><button type="button" data-view="inside">Por dentro</button>
+            </div>
+            <p class="note" id="view-note"></p>
+          </div>
+        </div>
+
+        <section class="ruler" aria-labelledby="ruler-title">
+          <div class="head">
+            <h2 id="ruler-title">Dónde estás parado</h2>
+            <p class="note">La escala completa de tu UPS. Tocá una zona para saber qué significa.</p>
+          </div>
+          <div id="ruler"></div>
+        </section>
+
+        <section class="profile" aria-labelledby="profile-title">
+          <div class="head">
+            <h2 id="profile-title">Perfil de tensión</h2>
+            <div class="choice" id="spans" role="group" aria-label="Cuánto tiempo se ve">
+              <button type="button" data-span="300">5 min</button
+              ><button type="button" data-span="3600">1 hora</button
+              ><button type="button" data-span="86400">24 horas</button>
+            </div>
+          </div>
+          <div class="chart">
+            <canvas id="chart" role="img"></canvas>
+            <div id="chart-tip" class="tip" hidden></div>
+          </div>
+          <p class="note" id="chart-note"></p>
+        </section>
+
+        <div class="pair">
+          <section aria-labelledby="latest-title">
+            <div class="head">
+              <h2 id="latest-title">Lo último que pasó</h2>
+              <a class="text-link" href="#/historial">Ver el historial</a>
+            </div>
+            <ol id="latest" class="events"></ol>
+          </section>
+          <section aria-labelledby="battery-title">
+            <div class="head">
+              <h2 id="battery-title">Cómo está la batería</h2>
+              <button type="button" class="text-link" data-fact="volts">Cómo se sabe</button>
+            </div>
+            <div id="battery"></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="historial" class="page" hidden>
+        <div class="page-head">
+          <h1>Historial</h1>
+          <p id="history-sum" class="lead"></p>
+        </div>
+        <section aria-labelledby="days-title">
+          <div class="head">
+            <h2 id="days-title">Entre qué valores anduvo cada día</h2>
+            <div class="choice" id="days-span" role="group" aria-label="Cuántos días">
+              <button type="button" data-days="14">14 días</button
+              ><button type="button" data-days="30">30 días</button
+              ><button type="button" data-days="90">90 días</button>
+            </div>
+          </div>
+          <div id="days" class="days"></div>
+        </section>
+        <section aria-labelledby="events-title">
+          <div class="head">
+            <h2 id="events-title">Todo lo que pasó</h2>
+            <div class="choice" id="kinds" role="group" aria-label="Qué mostrar"></div>
+          </div>
+          <ol id="events" class="events"></ol>
+        </section>
+      </section>
+
+      <section id="datos" class="page" hidden>
+        <div class="page-head">
+          <h1>Datos</h1>
+          <p class="lead">
+            Todo lo que se puede leer de tu UPS, qué quiere decir cada cosa y cuánto le podés creer. Tocá
+            cualquiera para ver más.
+          </p>
+        </div>
+        <div id="facts"></div>
+      </section>
+
+      <section id="ajustes" class="page" hidden>
+        <div class="page-head">
+          <h1>Ajustes</h1>
+          <p class="lead there-only">Desde acá solo se cambia la apariencia. Lo demás, desde la PC.</p>
+        </div>
+        <form id="settings" class="here-only" novalidate>
+          <fieldset>
+            <legend>Qué hay enchufado</legend>
+            <p class="note">
+              El UPS no sabe qué tiene conectado. Escribilo y aparece en el dibujo. Dejá vacías las tomas
+              libres.
+            </p>
+            <div class="plate">
+              <label class="socket white"
+                ><span>Blanca, sin batería</span><input name="outlet0" maxlength="24" autocomplete="off"
+              /></label>
+              <label class="socket"
+                ><span>Negra de arriba</span><input name="outlet1" maxlength="24" autocomplete="off"
+              /></label>
+              <label class="socket"
+                ><span>Negra de abajo, izquierda</span
+                ><input name="outlet2" maxlength="24" autocomplete="off"
+              /></label>
+              <label class="socket"
+                ><span>Negra de abajo, derecha</span><input name="outlet3" maxlength="24" autocomplete="off"
+              /></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Qué tensión es normal</legend>
+            <p class="note">
+              Viene en 220 V ± 8 %, el desvío desde el que el ENRE empieza a penalizar a Edenor y Edesur. En
+              otras provincias puede ser distinto.
+            </p>
+            <div class="limits">
+              <label
+                >Mínima
+                <span class="with-unit"
+                  ><input name="low" type="number" min="166" max="219" step="1" inputmode="numeric" /> V</span
+                ></label
+              ><label
+                >Máxima
+                <span class="with-unit"
+                  ><input name="high" type="number" min="221" max="274" step="1" inputmode="numeric" />
+                  V</span
+                ></label
+              >
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>En Windows</legend>
+            <label class="switch"
+              ><input type="checkbox" name="notices" /><span
+                >Avisarme de cortes y tensión anormal<small
+                  >Un corte avisa enseguida. Una baja o una suba, si dura más de 30 segundos.</small
+                ></span
+              ></label
+            >
+            <label class="switch"
+              ><input type="checkbox" name="figure" /><span>Mostrar los volts al lado del reloj</span></label
+            >
+            <label class="switch"
+              ><input type="checkbox" name="autostart" /><span
+                >Iniciar con Windows<small>Queda midiendo sin abrir la página.</small></span
+              ></label
+            >
+          </fieldset>
+          <p class="save">
+            <button type="submit" class="main">Guardar</button><output id="saved" role="status"></output>
+          </p>
+        </form>
+        <fieldset id="phone" class="here-only">
+          <legend>En tu celular</legend>
+          <div id="phone-box"></div>
+        </fieldset>
+        <form id="looks">
+          <fieldset>
+            <legend>Apariencia</legend>
+            <div class="row">
+              <span id="theme-label">Tema</span>
+              <div class="choice" id="theme" role="group" aria-labelledby="theme-label">
+                <button type="button" data-theme-choice="auto">Como Windows</button
+                ><button type="button" data-theme-choice="light">Claro</button
+                ><button type="button" data-theme-choice="dark">Oscuro</button>
+              </div>
+            </div>
+            <label class="row"
+              >Relieve del fondo <input type="range" name="relief" min="0" max="2" step="0.1"
+            /></label>
+            <label class="switch"
+              ><input type="checkbox" name="motion" /><span
+                >Animaciones<small>Se frenan solas cuando no estás mirando la página.</small></span
+              ></label
+            >
+            <p class="note">
+              El fondo es un mapa: cada curva de nivel son 2 V, el paso con el que mide tu UPS. Si la tensión
+              sube, el terreno sube.
+            </p>
+          </fieldset>
+        </form>
+      </section>
+    </main>
+
+    <dialog id="sheet" aria-labelledby="sheet-title">
+      <form method="dialog">
+        <button class="close" aria-label="Cerrar">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4 16 16M16 4 4 16" /></svg>
+        </button>
+      </form>
+      <div id="sheet-body"></div>
+    </dialog>
+    <noscript>VoltScope necesita JavaScript para mostrar los datos.</noscript>
+  </body>
+</html>

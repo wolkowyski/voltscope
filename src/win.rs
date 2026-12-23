@@ -1,0 +1,116 @@
+//! Small helpers shared by the modules that talk to Windows.
+
+use windows_sys::Win32::Security::Cryptography::{
+    BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
+};
+use windows_sys::Win32::System::Registry::{
+    HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey,
+    RegEnumValueW, RegGetValueW, RegOpenKeyExW,
+};
+use windows_sys::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
+
+pub fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Decodes a NUL-terminated (or full) UTF-16 buffer.
+pub fn from_wide(buf: &[u16]) -> String {
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..len]).trim().to_owned()
+}
+
+/// Reads a number from the registry of the user.
+pub fn registry_number(key: &str, value: &str) -> Option<u32> {
+    let (key, value) = (wide(key), wide(value));
+    let (mut number, mut size) = (0u32, size_of::<u32>() as u32);
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&raw mut number).cast(),
+            &mut size,
+        )
+    };
+    (rc == 0).then_some(number)
+}
+
+/// Reads a string value from the registry.
+pub fn registry_string(root: HKEY, key: &str, value: &str) -> Option<String> {
+    let (key, value) = (wide(key), wide(value));
+    let mut buf = [0u16; 1024];
+    let mut size = std::mem::size_of_val(&buf) as u32;
+    let rc = unsafe {
+        RegGetValueW(
+            root,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    (rc == 0).then(|| from_wide(&buf))
+}
+
+/// Every string value under a key of the registry.
+pub fn registry_strings(root: HKEY, key: &str) -> Vec<String> {
+    const NO_MORE_ITEMS: u32 = 259;
+    let mut handle = std::ptr::null_mut();
+    if unsafe { RegOpenKeyExW(root, wide(key).as_ptr(), 0, KEY_READ, &mut handle) } != 0 {
+        return Vec::new();
+    }
+    let (mut name, mut data) = ([0u16; 1024], vec![0u16; 16 * 1024]);
+    let mut found = Vec::new();
+    for index in 0.. {
+        let (mut name_length, mut size) = (name.len() as u32, size_of_val(&data[..]) as u32);
+        let mut kind = 0;
+        let rc = unsafe {
+            RegEnumValueW(
+                handle,
+                index,
+                name.as_mut_ptr(),
+                &mut name_length,
+                std::ptr::null(),
+                &mut kind,
+                data.as_mut_ptr().cast(),
+                &mut size,
+            )
+        };
+        if rc == NO_MORE_ITEMS {
+            break;
+        }
+        // One that does not fit is skipped: it is not one of the short ones that are read here.
+        if rc == 0 && kind == REG_SZ {
+            found.push(from_wide(&data[..size as usize / 2]));
+        }
+    }
+    unsafe { RegCloseKey(handle) };
+    found
+}
+
+/// Milliseconds that the PC has been awake since it started. It does not count the time asleep, and
+/// setting the clock does not change it.
+pub fn awake() -> u64 {
+    let mut tenths = 0; // of a microsecond
+    unsafe { QueryUnbiasedInterruptTime(&mut tenths) };
+    tenths / 10_000
+}
+
+/// Bytes that nobody can guess.
+pub fn random<const N: usize>() -> [u8; N] {
+    let mut bytes = [0; N];
+    let status = unsafe {
+        BCryptGenRandom(
+            std::ptr::null_mut(),
+            bytes.as_mut_ptr(),
+            N as u32,
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+        )
+    };
+    assert_eq!(status, 0, "Windows gave no random bytes");
+    bytes
+}

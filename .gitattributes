@@ -1,0 +1,4 @@
+# The same line endings everywhere: the page travels inside the .exe as it is here.
+* text=auto eol=lf
+# Kept exactly as they were recorded.
+/data/**/*.csv -text

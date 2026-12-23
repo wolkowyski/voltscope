@@ -1,0 +1,133 @@
+# Arquitectura
+
+Cómo está hecho VoltScope y por qué. Las mediciones que lo respaldan están en [RESEARCH.md](RESEARCH.md).
+
+## Objetivo
+
+Que se pueda responder, con la PC prendida:
+
+- ¿Qué tensión tengo ahora, y está bien?
+- ¿Cuándo hubo una suba, una baja o un corte, cuánto duró y hasta dónde llegó?
+- ¿El UPS está conectado y contesta?
+- En el último corte, ¿cuánto aguantó la batería?
+
+## Principios
+
+| Principio | Qué implica |
+|---|---|
+| No puede hacer daño | Abre el UPS con permiso de lectura solamente. No hay ninguna orden en el código |
+| Nada inventado | Un dato que el UPS informa mal se muestra tachado, con el porqué. Un rato sin datos es un hueco, nunca 0 V |
+| Aguanta un corte | El principio de un corte llega al disco en el acto. Una línea a medio escribir no arruina la siguiente, y los ajustes se reemplazan enteros o no se tocan |
+| Liviano | Un ejecutable y una sola dependencia, `windows-sys`. La página frena las animaciones cuando no se la mira |
+| Local | Sin internet, cuentas ni telemetría. Escucha solo en `127.0.0.1` hasta que el usuario active el celular |
+
+Es un programa aparte de [WattScope](https://github.com/wolkowyski/wattscope), aunque comparten receta. Los módulos comunes se copiaron, quitando lo que acá no se usa: una biblioteca compartida obligaría a cambiar los dos a la vez.
+
+## Vista general
+
+```
+                 ┌──────────────── voltscope.exe ────────────────┐
+UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events ─► history │ ──► disco
+                 │                      │                          │
+                 │                      ├─► notices ─► tray, badge │ ──► ícono y avisos
+                 │                      └─► http                   │ ──► página, en la PC o el celular
+                 └─────────────────────────────────────────────────┘
+```
+
+| Módulo | Qué hace |
+|---|---|
+| `main` | Arranque, puerto, una sola instancia y `voltscope diagnose` |
+| `ups` | Encontrar el UPS, abrirlo y traer cada respuesta |
+| `answer` | Entender la respuesta y descartar las dañadas |
+| `collector` | Preguntarle todo el tiempo, juntar todo y avisarle a la página |
+| `events` | Decidir qué es una suba, una baja, un corte o un hueco sin datos. No toca Windows |
+| `history` | El historial y los eventos, en disco |
+| `notices` | Cuándo avisar, y qué decir |
+| `config` | Lo que eligió el usuario |
+| `http` | La página y sus datos: la puerta de esta PC y la del celular |
+| `firewall` | Si Windows deja entrar al celular, y pedir el permiso |
+| `tray`, `badge` | El ícono, su menú, y los volts dibujados en él |
+| `browser`, `win`, `json` | Abrir la página y ayudas chicas |
+
+## Lectura
+
+- Cada respuesta del UPS queda legible unos 0,4 s. Consultando cada 0,5 s se perdió una de cada tres.
+- Por eso se mira **un solo reporte cinco veces por segundo**, el que dice si la respuesta está completa, y recién ahí se lee el resto. Son unas 10 consultas por segundo.
+- Una respuesta vale si está completa, tiene el formato exacto y no cambió mientras se leía. Todo lo demás se descarta.
+- No se usan los campos HID para decidir: dieron 165 % de carga y sobrecarga sin que fuera cierto, y «con red» cuando no había.
+- **Si la PC durmió, no es que el UPS estuvo callado.** Se sabe comparando el reloj con el tiempo que la PC estuvo despierta. Un USB que tarda en contestar no se confunde con una siesta.
+
+## Qué cuenta como evento
+
+| Evento | Empieza | Termina |
+|---|---|---|
+| Corte | Una respuesta con el bit «sin red» o menos de 50 V de entrada | Dos respuestas seguidas con red |
+| Tensión baja o alta | Dos respuestas seguidas fuera de los límites | Dos seguidas adentro, con 2 V de margen |
+| Pico o caída breve | El valor de «falla» difiere 10 V o más de la entrada y está fuera de los límites | Es un instante. Mientras lo repita, es el mismo |
+| Tomas apagadas | Dos respuestas seguidas sin salida, con red y sin un corte en curso | Dos seguidas con salida |
+| Sin datos | 10 s sin una respuesta válida | La primera respuesta válida |
+
+- **202 a 238 V** es 220 V ± 8 %. Es donde el ENRE empieza a penalizar a Edenor y Edesur ([Resolución 538/2025, anexo 1](https://servicios.infoleg.gob.ar/infolegInternet/anexos/415000-419999/415729/res538-1.pdf)), sobre promedios de 15 minutos. En otras provincias puede ser distinto, así que se puede cambiar.
+- Un corte sigue abierto aunque el UPS deje de contestar o se cierre el programa. Si la PC se apaga, al volver figura como «la PC se apagó durante el corte».
+- El pico breve todavía no se vio en un caso real: se muestra aclarando que lo informa el UPS.
+
+**Avisos.** Un corte o las tomas apagadas avisan enseguida; la tensión fuera de los límites, si dura más de 30 s; el UPS sin contestar, a los 2 minutos. Cada evento avisa una sola vez, y como mucho uno de cada tipo cada 10 minutos.
+
+## Qué se guarda
+
+En `%LOCALAPPDATA%\voltscope`, o en la carpeta que diga `VOLTSCOPE_DATA`:
+
+| Archivo | Cada línea |
+|---|---|
+| `history.csv` | Cinco minutos: comienzo, segundos medidos, mínima, promedio y máxima |
+| `events.csv` | Un evento: tipo, comienzo, fin, peor tensión, cuánto aguantaron las tomas y la curva de la batería |
+| `config.txt` | Un ajuste: `nombre=valor` |
+
+Solo se agregan líneas. Un corte ocupa dos, la del comienzo y la del final, y al leer vale la última.
+
+## La página
+
+**Un mapa donde la altura es la tensión.** El fondo tiene una curva de nivel cada 2 V, el paso con el que mide el UPS. Los colores son los de un mapa: agua para lo bajo, tierra para lo normal, roca para lo alto. El rojo es solo para los cortes y el amarillo solo para la batería.
+
+No usa librerías ni se compila. Los scripts viajan juntos en un solo archivo, dentro del ejecutable.
+
+| Archivo | Qué hace |
+|---|---|
+| `index.html`, `style.css`, `boot.js` | Estructura, aspecto y tema |
+| `base.js` | Lo que usan los demás, y en qué estado está todo |
+| `live.js` | Las páginas y la conexión con el programa |
+| `now.js`, `chart.js`, `history.js`, `facts.js`, `settings.js`, `phone.js` | Cada parte de la página |
+| `ground.js` | El relieve del fondo |
+| `solid.js`, `ups.js`, `engine.js`, `scene.js` | El dibujo en 3D: las formas, el UPS, WebGL y cómo se maneja |
+| `pair.html`, `pair.js` | Lo que ve un celular hasta que muestra su clave |
+
+El UPS está hecho a partir de las fotos y medidas del fabricante. Por dentro, el tipo y el tamaño de las partes son reales, pero no su lugar exacto, y la página lo dice.
+
+La página se entera de cada cambio por una conexión que queda abierta (`/live`). Si pasan 25 segundos sin novedades, dice que VoltScope no contesta y deja de mostrar el último valor como si fuera de ahora.
+
+## Las dos puertas
+
+| | Esta PC | Celular |
+|---|---|---|
+| Dónde escucha | `127.0.0.1`, puertos 8887 a 8896 | Toda la red, puertos 8897 a 8906, solo si el usuario lo activa |
+| Quién entra | Páginas propias: revisa `Host` y `Origin` para que otro sitio abierto en el navegador no pueda | Direcciones de la red de la casa o de Tailscale, con la clave |
+| Qué puede | Todo | Mirar. No cambia ajustes ni recibe la clave |
+
+La clave tiene 80 bits y va en el código QR después del `#`, la parte de la dirección que el navegador no manda. Después queda en una cookie que ningún script puede leer. Cambiarla o desactivar el acceso corta en el momento a quien esté mirando.
+
+El permiso del firewall lo pide Windows, una sola vez: vale para este programa, ese puerto y las redes privadas. VoltScope nunca corre como administrador.
+
+## Lo que sigue
+
+| Qué | Necesita |
+|---|---|
+| Un día entero sin desconexiones | El cable USB nuevo. Si sigue igual, el problema es la placa USB del UPS |
+| Autonomía y salud de la batería propias, y apagar la PC antes que Windows | La batería nueva |
+| Órdenes al UPS, como silenciar la alarma | La batería nueva, y resolver el regreso programado |
+| Los watts reales, desde WattScope | — |
+
+## Riesgos conocidos
+
+- **El USB.** Con el cable actual se cae cada uno o dos minutos por momentos. El programa lo tolera, pero quedan huecos.
+- **Un pico muy corto** depende de que el UPS lo guarde, como dice su protocolo. Falta comprobarlo.
+- **Mide lo que ve el UPS**, en pasos de 2 V.

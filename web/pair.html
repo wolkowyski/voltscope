@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VoltScope</title>
+    <link rel="icon" href="/icon.png" />
+    <style>
+      /* What a phone sees until it shows its key. Same ink and paper as the page. */
+      :root {
+        color-scheme: light dark;
+        --sheet: light-dark(#e6ece9, #0d181c);
+        --ink: light-dark(#12262c, #e2ecea);
+        --ink-2: light-dark(#4b5f66, #9db0b3);
+        --outage: light-dark(#b01637, #ff5d78);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        min-height: 100svh;
+        margin: 0;
+        padding: 24px;
+        display: grid;
+        place-content: center;
+        background: var(--sheet);
+        color: var(--ink);
+        font:
+          17px/1.45 "Bahnschrift",
+          "DIN Alternate",
+          system-ui,
+          sans-serif;
+      }
+      main {
+        display: grid;
+        gap: 16px;
+        max-width: 380px;
+      }
+      img {
+        width: 64px;
+        height: 64px;
+      }
+      h1,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 28px;
+        line-height: 1.15;
+        font-weight: 600;
+      }
+      p {
+        color: var(--ink-2);
+      }
+      form {
+        display: grid;
+        gap: 8px;
+      }
+      input,
+      button {
+        width: 100%;
+        height: 52px;
+        padding: 0 14px;
+        font: inherit;
+        border: 1px solid var(--ink-2);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--ink);
+      }
+      input {
+        letter-spacing: 0.08em;
+      }
+      button {
+        border: 0;
+        background: var(--ink);
+        color: var(--sheet);
+        font-weight: 600;
+      }
+      button:disabled {
+        opacity: 0.5;
+      }
+      :focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+      }
+      #say {
+        min-height: 1.45em;
+        color: var(--outage);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icon.png" alt="" />
+      <h1>Falta la clave</h1>
+      <p>
+        En la PC, abrí VoltScope, andá a Ajustes, «En tu celular», y escaneá el código. También podés escribir
+        la clave que aparece debajo.
+      </p>
+      <form id="form" novalidate>
+        <label for="key">Clave</label>
+        <input id="key" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="say" />
+        <button id="enter">Entrar</button>
+        <p id="say" role="alert"></p>
+      </form>
+    </main>
+    <script src="/pair.js"></script>
+  </body>
+</html>

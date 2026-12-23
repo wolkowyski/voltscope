@@ -1,0 +1,182 @@
+# Investigación: UPS TRV NEO 850 por USB
+
+Relevamiento del 23-12-2026 sobre un solo equipo, sin tocar drivers. Lo que se hizo con esto está en [ARCHITECTURE.md](ARCHITECTURE.md), y las grabaciones, en [`data/`](../data/README.md). Las órdenes al UPS se probaron con la PC enchufada directo a la pared. Cada dato dice si está **medido**, **deducido** o **sin probar**.
+
+## Resumen
+
+- El UPS se puede leer directo desde un programa común: con el driver que Windows instala solo, sin administrador y sin UPSMON. Mientras el enlace USB está sano, no falla ninguna consulta (medido).
+- UPSMON da «Connection Error» porque su servicio, `UPSMONProService`, está deshabilitado. La ventana solo muestra lo que ese servicio lee.
+- Los «USB rotos» no parecen rotos. El que falla de a ratos es el enlace del UPS: su cable, su conector o su propia placa USB.
+- Varios datos que informa el UPS son falsos o fijos: autonomía, temperatura, fecha de batería y número de serie. El porcentaje de carga es muy grueso.
+- Jugando, la PC usa casi todo lo que el UPS puede entregar (510 W).
+- **La batería está muerta y el UPS no lo avisa.** En un corte real apagó la PC al instante, y hasta medio segundo antes informaba 100 % de carga, 13,7 V y ninguna alerta de reemplazo.
+- El autotest tampoco sirve para saberlo: con la batería muerta dio «aprobado».
+- Cualquier programa puede silenciar la alarma, pedir el autotest y apagar la salida, sin administrador. El regreso programado todavía no es confiable. VoltScope no manda ninguna orden.
+- Hasta cambiar la batería, el UPS solo estabiliza la tensión. No cubre ni un microcorte. Por eso VoltScope empieza por la tensión.
+
+## Equipo
+
+| Parte | Dato |
+|---|---|
+| UPS | TRV NEO 850: 850 VA, factor de potencia 0,6, o sea **510 W**. Batería de 12 V y 7,2 Ah según el manual (7,5 Ah según la tienda) |
+| Electrónica | Powercom, `VID 0D9F` / `PID 0004`. TRV le pone la marca |
+| Drivers | `HidUsb` + `HidBatt`, los de Microsoft |
+| Puerto actual | `Port_#0008.Hub_#0004`, controlador USB del chipset |
+| Batería | Más de 3 años según el usuario; el UPS tiene más de 5. Con unos 100 W conectados no aguanta nada |
+| Tomas con batería | La PC y dos monitores (el día del relevamiento, uno solo) |
+| Toma sin batería | Un alargue con tiras RGB, parlantes y extras |
+| PC | Ryzen 5 7600, RTX 3090, B650 Gaming X AX, fuente de 1000 W, Windows 11 26200 |
+
+## Cómo se comunica
+
+Es un dispositivo HID de la clase «Power Device». Se abre su ruta, se pide un reporte con `HidD_GetFeature` y contesta en 4 ms. Pueden leer varios programas a la vez (medido con dos).
+
+No se puede esperar a que avise: `HidBatt` rechaza `ReadFile` (error 1), así que hay que preguntarle.
+
+Hay documentación oficial de Powercom: el [protocolo USB](https://www.upspowercom.com/pcm-download/USB-Protocol1.pdf), con el significado de cada reporte de este `VID`/`PID`, y el [protocolo serie](https://www.upspowercom.com/pcm-download/UPS-Protocol.pdf), que es el que habla el inversor por dentro.
+
+El conector USB del UPS es de baja velocidad (1,5 Mbit/s) y su chip se alimenta **de la PC, por el mismo cable**. Un cable malo le corta datos y energía a la vez.
+
+Ese chip le pregunta al inversor `Q1`, `DQ1` y `F` por turno, y traduce las respuestas a HID. Los reportes `0xA0` a `0xA7` dejan ver la última respuesta original del inversor:
+
+```
+(222.0 222.0 220.0 010 49.7 13.8 25.0 00001000     entrada, falla, salida, carga %, Hz, batería V, temp., estado
+(222.0 222.0 222.0 010 49.7 0100 49.7 00001000     la misma, con la carga de la batería en vez de los volts
+#220.0 004 12.00 50.0                              valores nominales
+```
+
+El ciclo completo tarda 3,05 s, con dos mediciones por ciclo. Cada una queda legible unos 0,4 s: consultando cada 0,5 s se perdió una de cada tres, y cada 0,2 s casi ninguna.
+
+**Los microcortes no se pierden, según el protocolo.** En un UPS off-line, el segundo valor («falla») guarda la tensión del pico o la caída que pasó entre dos consultas, y se borra en la siguiente. Por eso hay que leer cada respuesta: la que se saltea no vuelve. Falta verlo en un evento real.
+
+El último campo son ocho bits: sin red, batería baja, elevador o reductor activo, falla del UPS, tipo off-line, autotest en curso, apagado en curso y alarma habilitada.
+
+El primer byte cuenta cuánto llegó de la respuesta: 47 es una completa. Con otro valor hay restos de la anterior, y aparecen números que nunca existieron (`13.0` V, `018.0` V). La sonda descarta esas lecturas.
+
+## Qué datos sirven
+
+| Dato | De dónde | Confianza |
+|---|---|---|
+| Con red / a batería, batería baja | respuesta original | Buena: la tensión de entrada pasa a 0 en la primera medición. **No usar los campos HID solos**: al agotarse la batería dijeron «con red» sin haber red |
+| Sobrecarga | `0x0A`, `0x26` | Sin probar. Dio una falsa alarma en el autotest |
+| Tensión de entrada y salida | respuesta original | Buena, en pasos de 2 V |
+| Frecuencia | respuesta original | 49,7 Hz fijos en toda la prueba. El HID la corta en 49 |
+| Tensión de batería | respuesta original | Mide el cargador, 13,7 a 13,9 V. Con red **no dice si la batería está sana**; a batería cae enseguida y ahí sí |
+| Autotest | `0x15` | **Engañoso**: 5 = en curso, 1 = aprobado, aun con la batería muerta |
+| Carga de la batería | `0x0E` | **Engañosa con red**: 97 a 100 % con la batería muerta. A batería bajó de 96 a 0 % en 3 s |
+| Reemplazar batería | `0x0A` | **No avisó** con la batería muerta |
+| Elevador / reductor de tensión | `0x26` | Sin probar |
+| Alarma sonora | `0x13` | Buena: 2 = habilitada, 3 = silenciada |
+| Porcentaje de carga | `0x1F` | **Grueso y corto**: ver abajo |
+| Autonomía | `0x37` | **Falsa**: siempre 8 s × porcentaje de batería. Da 800 s con cualquier consumo |
+| Temperatura | `0x2C` | **No usar**: alterna entre 25 y 49, y ese 49 es la frecuencia mal copiada |
+| Marca y modelo | USB | «POWERCOM Co.,LTD», «HID UPS Battery». No dice que es un TRV ni cuántos VA tiene |
+| Fecha de batería, número de serie | `0x0D`, USB | **De fábrica**: otro modelo Powercom informa [los mismos](https://networkupstools.org/ddl/Powercom/RPT-600AP.html): 15-01-2014, `004-0D9F-000`, 800 s |
+
+### El porcentaje de carga no alcanza para saber los watts
+
+| CPU + placa de video | Informa el UPS |
+|---|---|
+| 50 W | 5 a 8 % |
+| 71 W | 10 % |
+| 97 W | 10 % |
+
+Según el protocolo es un porcentaje de la **corriente** máxima, no de los watts. El UPS declara 4 A, así que el 10 % son unos 88 VA: menos que el procesador y la placa de video solos en la última fila, y no se movió entre 71 y 97 W. Sirve como indicio y para avisar sobrecarga; los watts salen mejor de WattScope. Falta medir con cargas altas.
+
+## El problema del USB
+
+**Qué se cambió con Gemini.** El 05-06-2026 a las 00:47 se instaló con Zadig el driver `libusb-win32` en lugar del de Windows. Con ese driver el UPS deja de ser una batería y ni Windows ni UPSMON lo ven. Se desinstaló a las 00:58 y hoy no queda en uso.
+
+**Los puertos.** El error «Device Descriptor Request Failed» apareció en cinco puertos de dos controladores distintos. Los otros cuatro después anduvieron con otros dispositivos, y el quinto es el que ahora usa el UPS:
+
+| Puerto | Último fallo | Después anduvo con |
+|---|---|---|
+| CPU, 1 | 29-08 19:37 | Auriculares, hoy |
+| CPU, 2 | 29-08 19:20 | Pendrive, hoy |
+| Chipset, 9 | 29-08 19:43 | Almacenamiento USB, 15-12 |
+| Chipset, 10 | 15-09 23:09 | Pendrive SanDisk, hoy |
+| Chipset, 8 | **22-12 22:40** | El UPS, hoy desde las 04:52 |
+
+Windows no identifica qué dispositivo falló, pero dos fallos coinciden con el registro de UPSMON: el del puerto 9 en el mismo segundo que su «Connection Error» (19:43:57), y el del puerto 1 con tres segundos de diferencia. Por eso lo más probable es el cable o la interfaz del UPS. En NUT hay un reporte de otro Powercom que también [se desconecta de a ratos](https://networkupstools.org/ddl/Powercom/RPT-600AP.html).
+
+**Caída grabada en vivo** (`data/caida-usb-2026-12-23.csv`). El 23-12, con el UPS siempre con red, el enlace se cayó dos veces en dos minutos y volvió solo:
+
+| Hora | Qué pasó |
+|---|---|
+| 05:24:16 | Primeros errores de lectura, y respuestas con bytes en cero |
+| 05:24:22 | Windows pierde el UPS |
+| 05:24:26 | **Se reinician todos los USB del chipset**, también el Bluetooth y el controlador de luces, que son internos. Vuelven en un segundo |
+| 05:25:49 | Otra vez errores de lectura. A las 05:25:51 se pierde el UPS y a las 05:25:52 vuelve |
+
+Un enlace fallado puede cortar entonces a los demás dispositivos del mismo controlador, pendrives incluidos. Se volvió a caer a las 05:28:03 y a las 05:29:10. En la primera no había ninguna grabación corriendo y el usuario confirmó que no tocó nada, así que ninguna de las dos cosas es la causa. Quedan el cable, el conector y la placa USB del UPS. Por eso VoltScope descarta las respuestas dañadas aunque Windows las dé por buenas.
+
+**Quedaron restos:**
+
+- Un certificado raíz autofirmado, `USB\VID_0D9F&PID_0004 (libwdi autogenerated)`, en los almacenes de confianza de Windows. No hace falta y conviene sacarlo.
+- La carpeta `%USERPROFILE%\usb_driver`, con el instalador de ese driver. No ejecutarlo.
+
+## UPSMON Pro
+
+`Display.exe` es la ventana y `UPSMONProSer.exe` el servicio que habla con el UPS, también con `HidD_GetFeature`. Se pasan los datos por archivos en `C:\Users\Public\UPSMON-Pro`. El último dato es del 31-08. Reinstalarlo hoy no volvió a habilitar el servicio, y reiniciar tampoco lo va a hacer. No se pudo saber quién lo deshabilitó: el registro de Windows empieza el 03-09.
+
+## Riesgos de protección hoy
+
+1. **La batería no da tiempo a nada.** Cualquier corte, por corto que sea, apaga la PC. Por ahora el UPS no protege de eso.
+2. **Windows ya apaga la PC en orden cuando el UPS llega a batería crítica**, sin UPSMON. Está configurado para hibernar y, como la hibernación está desactivada, la apaga (medido, ver abajo). Con la batería actual no llega a tiempo si la PC cuelga del UPS.
+3. **Jugando queda muy justo.** WattScope registró promedios de 5 minutos de hasta 437 a 498 W en el enchufe el 23-12 a la 00:59. Según el manual, el UPS se apaga a los 60 s con 110 % de carga y a los 3 s con 130 %.
+4. **Un corte jugando da mucho menos que los 9 a 11 minutos del manual**, que son para una PC de oficina con un monitor de 17" y una batería en buen estado.
+
+## Órdenes al UPS
+
+Probadas el 23-12 con la PC en la pared y un monitor en el UPS (`data/ordenes-2026-12-23/`). Se mandan con `HidD_SetFeature` y no piden administrador. Antes de cada una se confirmó que la PC no colgaba del UPS: con el procesador cargado, el UPS siguió informando 0 %.
+
+| Orden | Cómo | Resultado |
+|---|---|---|
+| Alarma sonora | `0x13`, cualquier valor | **Funciona.** Alterna entre habilitada y silenciada en menos de 2 s. Se probaron 0 y 1, y los dos alternan: hay que leer antes de mandar |
+| Autotest | `0x15` = 1 | **Funciona, pero no sirve de diagnóstico.** Duró menos de 3 s de los 10 previstos y terminó en «aprobado» |
+| Apagar la salida | `0x0F` = 1 | **Funciona.** Corta a los 12 s, tres de tres. La tensión de salida pasa a 0 y se prende el bit de apagado |
+| Volver a encender | `0x0F` = 0 | Volvió a los 32 s, dos de dos, aunque en el medio se mandaron otras órdenes |
+| Regreso programado | `0x10`, minutos | **Sin resolver.** Guarda cuatro dígitos, uno por byte. Con `01 00 00 00`, un minuto, volvió sola a los 85 s, y otra vez a los 90 s; con `00 01 00 00` y `00 00 00 01` no volvió en el tiempo esperado |
+| Apagado inminente | `0x27` | No se probó: no está documentado qué hace |
+
+**Falsas alarmas.** Al pasar a batería y volver, la comunicación interna del UPS se ensucia. Durante unos 4 s el HID informó 165 % de carga, sobrecarga y batería para reemplazar, todo falso. La respuesta original llegó visiblemente rota y se pudo descartar. Por eso VoltScope decide con esa respuesta y no con los campos HID. Windows también se confundió: anotó dos cambios de alimentación, y uno fue al volver la salida, sin ningún corte.
+
+**Seguridad.** Cualquier programa del usuario puede apagar la salida. VoltScope abre el UPS solo para leer, así que no puede.
+
+El monitor enchufado se informó siempre como 0 %: los consumos chicos no se ven.
+
+El protocolo serie tiene más: watts, historial de cortes, fecha de batería. El chip USB no las pregunta, y no hay ningún reporte para pedírselas.
+
+## Los dos cortes grabados
+
+### Con la PC en el UPS
+
+A las 05:30:05 se desenchufó el UPS de la pared con la PC conectada y en reposo. La PC se apagó en el acto y no llegó a grabarse ningún dato a batería (`data/corte-breve.csv`). Windows y los discos quedaron bien. **No repetir con la PC enchufada a este UPS** hasta cambiar la batería.
+
+### Con la PC en la pared
+
+Solo un monitor suspendido en el UPS (`data/corte-monitor.csv`). Es la primera vez que se graba el UPS a batería:
+
+| Segundo | Entrada | Batería | Qué pasó |
+|---|---|---|---|
+| 0 | 0 V | 96 %, 13,6 V | Se corta la luz. Se prende el bit «sin red» |
+| 3 | 0 V | 0 %, 10,3 V | La batería se hunde. Suena el pitido continuo, que no se puede silenciar |
+| 6 | 0 V | 0 % | Bit de batería baja |
+| 7 | 0 V | 0 %, 10,3 V | El UPS corta la salida |
+| 7,5 | | | **Windows apaga la PC**: evento 524 («Critical Battery Trigger Met») y 1074 |
+
+- El apagado fue ordenado y lo pidió Windows, no la sonda, que solo lee, ni UPSMON, que está deshabilitado.
+- **Mientras el USB esté conectado, si el UPS se queda sin batería Windows apaga la PC**, aunque la PC no cuelgue del UPS.
+- Un corte se detecta en 1 o 2 segundos.
+- La caída de tensión en los primeros segundos a batería es la manera de medir su salud. Con red no se puede saber.
+
+## Cómo repetir las pruebas
+
+La PC va directo a la pared. Al UPS se le deja solo el USB y una carga chica, como una lámpara o un cargador. Así se puede hacer el autotest y probar las órdenes. Para cortar la luz, antes hay que poner la acción de batería crítica de Windows en «no hacer nada», y después volver a dejarla como estaba.
+
+## Falta saber
+
+- Cómo se programa bien el regreso de la salida.
+- Si el cable nuevo termina con las desconexiones. Si no, el problema es la placa USB del UPS.
+- Si el valor de «falla» guarda un microcorte.
+- Cuánto se aleja su porcentaje de carga con consumos altos.

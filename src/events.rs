@@ -1,0 +1,522 @@
+//! Decides what is worth writing down: outages, voltage out of range, short glitches, and the times
+//! when the UPS did not answer, which are not outages.
+
+use crate::answer::{Battery, Reading};
+use crate::json;
+
+/// Below this there is no mains, whatever the flags say: with its battery spent, the UPS reported 0 V
+/// and mains at the same time.
+const MAINS: f64 = 50.0;
+/// The steps of the UPS. Coming back needs one more, so that a voltage on the edge is one event.
+const STEP: f64 = 2.0;
+/// Readings in a row that something needs to begin or to end. An outage begins with the first one.
+const SURE: u32 = 2;
+/// How different the voltage of a glitch has to be from the usual one.
+const GLITCH: f64 = 10.0;
+/// Two kinds of answer can bring the same glitch, and the end of an outage looks like one.
+const SAME: u64 = 10_000;
+pub const SILENCE: u64 = 10_000;
+/// Points of the battery that an outage keeps: twenty minutes of them.
+const CURVE: usize = 400;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Outage,
+    Low,
+    High,
+    Glitch,
+    /// The UPS turned its outlets off with mains.
+    Off,
+    Silent,
+}
+
+impl Kind {
+    pub const ALL: [(&'static str, Self); 6] = [
+        ("outage", Self::Outage),
+        ("low", Self::Low),
+        ("high", Self::High),
+        ("glitch", Self::Glitch),
+        ("off", Self::Off),
+        ("silent", Self::Silent),
+    ];
+
+    pub fn id(self) -> &'static str {
+        Self::ALL.iter().find(|(_, kind)| *kind == self).unwrap().0
+    }
+
+    fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.iter().find(|(name, _)| *name == id).map(|e| e.1)
+    }
+}
+
+/// Times in milliseconds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Event {
+    pub kind: Kind,
+    pub start: u64,
+    /// None while it goes on, and for ever if the PC turned off during it.
+    pub end: Option<u64>,
+    /// The voltage that was furthest from the usual one.
+    pub worst: Option<f64>,
+    /// How long the outlets had power during an outage, if they lost it.
+    pub held: Option<u64>,
+    /// The battery during an outage: how long since it began, and its volts.
+    pub curve: Vec<(u64, f64)>,
+}
+
+impl Event {
+    fn new(kind: Kind, start: u64) -> Self {
+        Self {
+            kind,
+            start,
+            end: None,
+            worst: None,
+            held: None,
+            curve: Vec::new(),
+        }
+    }
+
+    /// One line of the file.
+    pub fn text(&self) -> String {
+        let or_empty = |v: Option<String>| v.unwrap_or_default();
+        let curve: Vec<String> = self
+            .curve
+            .iter()
+            .map(|(t, v)| format!("{t}:{v:.1}"))
+            .collect();
+        [
+            self.kind.id().into(),
+            self.start.to_string(),
+            or_empty(self.end.map(|v| v.to_string())),
+            or_empty(self.worst.map(|v| format!("{v:.1}"))),
+            or_empty(self.held.map(|v| v.to_string())),
+            curve.join(" "),
+        ]
+        .join(",")
+    }
+
+    pub fn parse(line: &str) -> Option<Self> {
+        let fields: Vec<&str> = line.split(',').collect();
+        let &[kind, start, end, worst, held, curve] = &fields[..] else {
+            return None;
+        };
+        fn optional<T: std::str::FromStr>(text: &str) -> Option<Option<T>> {
+            if text.is_empty() {
+                Some(None)
+            } else {
+                text.parse().ok().map(Some)
+            }
+        }
+        let point = |text: &str| {
+            let (t, v) = text.split_once(':')?;
+            Some((t.parse().ok()?, v.parse().ok()?))
+        };
+        Some(Self {
+            kind: Kind::from_id(kind)?,
+            start: start.parse().ok()?,
+            end: optional(end)?,
+            worst: optional(worst)?,
+            held: optional(held)?,
+            curve: curve.split_whitespace().map(point).collect::<Option<_>>()?,
+        })
+    }
+
+    pub fn json(&self) -> String {
+        let curve = self.curve.iter().map(|(t, v)| format!("[{t},{v:.1}]"));
+        format!(
+            r#"{{"kind":"{}","start":{},"end":{},"worst":{},"held":{},"curve":{}}}"#,
+            self.kind.id(),
+            self.start,
+            json::number(self.end.map(|v| v as f64), 0),
+            json::number(self.worst, 1),
+            json::number(self.held.map(|v| v as f64), 0),
+            json::list(curve)
+        )
+    }
+}
+
+/// The voltage that counts as normal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Limits {
+    pub low: f64,
+    pub high: f64,
+}
+
+/// Something that may be about to begin, or to end if it is none.
+struct Candidate {
+    kind: Option<Kind>,
+    since: u64,
+    times: u32,
+}
+
+#[derive(Default)]
+pub struct Watch {
+    /// An outage, or a voltage out of range.
+    mains: Option<Event>,
+    next: Option<Candidate>,
+    off: Option<Event>,
+    /// Readings in a row that say the opposite about the outlets.
+    switching: Option<(u64, u32)>,
+    silent: Option<Event>,
+    /// The last time that a glitch was seen, or that the mains came back to normal.
+    last: Option<u64>,
+}
+
+impl Watch {
+    /// What is happening now.
+    pub fn open(&self) -> impl Iterator<Item = &Event> {
+        [&self.mains, &self.off, &self.silent].into_iter().flatten()
+    }
+
+    /// What began or ended with this reading. The ones that began have no end.
+    pub fn read(&mut self, now: u64, r: &Reading, limits: Limits) -> Vec<Event> {
+        let mut news = Vec::new();
+        news.extend(self.silent.take().map(|e| Event {
+            end: Some(now),
+            ..e
+        }));
+        self.read_mains(now, r, limits, &mut news);
+        self.read_outlets(now, r, &mut news);
+        news
+    }
+
+    fn classify(&self, r: &Reading, limits: Limits) -> Option<Kind> {
+        let now = self.mains.as_ref().map(|e| e.kind);
+        let margin = |kind| if now == Some(kind) { STEP } else { 0.0 };
+        if r.input < MAINS || r.bits & Reading::NO_MAINS != 0 {
+            Some(Kind::Outage)
+        } else if r.input < limits.low + margin(Kind::Low) {
+            Some(Kind::Low)
+        } else if r.input > limits.high - margin(Kind::High) {
+            Some(Kind::High)
+        } else {
+            None
+        }
+    }
+
+    fn read_mains(&mut self, now: u64, r: &Reading, limits: Limits, news: &mut Vec<Event>) {
+        let kind = self.classify(r, limits);
+        if kind == self.mains.as_ref().map(|e| e.kind) {
+            self.next = None;
+            if kind.is_none() {
+                self.look_for_glitch(now, r, limits, news);
+            }
+        } else {
+            let next = self.next.take().filter(|c| c.kind == kind);
+            let mut next = next.unwrap_or(Candidate {
+                kind,
+                since: now,
+                times: 0,
+            });
+            next.times += 1;
+            if next.times < SURE && kind != Some(Kind::Outage) {
+                self.next = Some(next);
+                return;
+            }
+            if let Some(ended) = self.mains.take() {
+                self.last = Some(now);
+                news.push(Event {
+                    end: Some(next.since),
+                    ..ended
+                });
+            }
+            self.mains = kind.map(|kind| Event::new(kind, next.since));
+            news.extend(self.mains.clone());
+        }
+        if let Some(event) = &mut self.mains {
+            let worst = event.worst.unwrap_or(r.input);
+            event.worst = match event.kind {
+                Kind::Low => Some(worst.min(r.input)),
+                Kind::High => Some(worst.max(r.input)),
+                _ => None,
+            };
+            if event.kind == Kind::Outage {
+                let long = now.saturating_sub(event.start); // the clock can be set back
+                if r.output < MAINS && event.held.is_none() {
+                    event.held = Some(long);
+                }
+                if let Battery::Volts(volts) = r.battery
+                    && event.curve.len() < CURVE
+                {
+                    event.curve.push((long, volts));
+                }
+            }
+        }
+    }
+
+    /// The protocol says that the UPS keeps the voltage of a glitch until it is asked for it.
+    fn look_for_glitch(&mut self, now: u64, r: &Reading, limits: Limits, news: &mut Vec<Event>) {
+        let out = r.fault < limits.low || r.fault > limits.high;
+        if !out || (r.fault - r.input).abs() < GLITCH {
+            return;
+        }
+        // While it goes on saying it, it is the same one.
+        let last = self.last.replace(now);
+        if last.is_none_or(|last| now.saturating_sub(last) >= SAME) {
+            news.push(Event {
+                end: Some(now),
+                worst: Some(r.fault),
+                ..Event::new(Kind::Glitch, now)
+            });
+        }
+    }
+
+    fn read_outlets(&mut self, now: u64, r: &Reading, news: &mut Vec<Event>) {
+        // In an outage, what turned them off is the battery.
+        let outage = self.mains.as_ref().is_some_and(|e| e.kind == Kind::Outage);
+        let off = r.output < MAINS && r.input >= MAINS && !outage;
+        if off == self.off.is_some() {
+            self.switching = None;
+            return;
+        }
+        let (since, times) = self.switching.unwrap_or((now, 0));
+        if times + 1 < SURE {
+            self.switching = Some((since, times + 1));
+            return;
+        }
+        self.switching = None;
+        match self.off.take() {
+            Some(e) => news.push(Event {
+                end: Some(since),
+                ..e
+            }),
+            None => {
+                self.off = Some(Event::new(Kind::Off, since));
+                news.extend(self.off.clone());
+            }
+        }
+    }
+
+    /// Nothing has been read since `last`. An outage goes on until somebody says that it ended; for
+    /// the rest nobody knows, so it ends there.
+    pub fn silence(&mut self, now: u64, last: u64) -> Vec<Event> {
+        if self.silent.is_some() || now.saturating_sub(last) < SILENCE {
+            return Vec::new();
+        }
+        let mut news = self.finish(last, now);
+        self.silent = Some(Event::new(Kind::Silent, last));
+        news.extend(self.silent.clone());
+        news
+    }
+
+    /// Ends what is open, except for an outage: a voltage where it was seen for the last time, and a
+    /// silence only now.
+    pub fn finish(&mut self, last: u64, now: u64) -> Vec<Event> {
+        self.next = None;
+        self.switching = None;
+        let kept = self.mains.take_if(|e| e.kind == Kind::Outage);
+        let ended = [self.mains.take(), self.off.take(), self.silent.take()];
+        self.mains = kept;
+        let end = |e: Event| {
+            let at = if e.kind == Kind::Silent { now } else { last };
+            Event {
+                end: Some(at.max(e.start)),
+                ..e
+            }
+        };
+        ended.into_iter().flatten().map(end).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::answer::{Answer, parse, recording};
+
+    const LIMITS: Limits = Limits {
+        low: 202.0,
+        high: 238.0,
+    };
+
+    fn reading(input: f64) -> Reading {
+        Reading {
+            input,
+            fault: input,
+            output: 220.0,
+            load: 10.0,
+            hertz: 49.7,
+            battery: Battery::Volts(13.7),
+            temperature: 25.0,
+            bits: 8,
+        }
+    }
+
+    /// Reads one after another, a second apart, and gives what ended.
+    fn ended(readings: impl IntoIterator<Item = Reading>) -> Vec<Event> {
+        let mut watch = Watch::default();
+        let all = readings.into_iter().enumerate();
+        let news = all.flat_map(|(i, r)| watch.read(i as u64 * 1000, &r, LIMITS));
+        news.filter(|e| e.end.is_some()).collect()
+    }
+
+    /// Plays a recording of the real UPS as the collector would live it.
+    fn play(csv: &str) -> (Vec<Event>, Vec<Event>) {
+        let (mut watch, mut last, mut all) = (Watch::default(), 0, Vec::new());
+        for (now, raw) in recording::read(csv) {
+            if let Some(Answer::Status(r)) = raw.as_deref().and_then(parse) {
+                all.extend(watch.read(now, &r, LIMITS));
+                last = now;
+            } else {
+                all.extend(watch.silence(now, last));
+            }
+        }
+        let open = watch.open().cloned().collect();
+        (all.into_iter().filter(|e| e.end.is_some()).collect(), open)
+    }
+
+    #[test]
+    fn a_low_voltage_needs_two_readings_and_comes_back_with_a_margin() {
+        assert_eq!(ended([220.0, 200.0, 220.0, 220.0].map(reading)), []);
+        // 202 is already normal, but not enough to say that it is over.
+        let events = ended([220.0, 200.0, 196.0, 202.0, 198.0, 206.0, 206.0].map(reading));
+        assert_eq!(events.len(), 1);
+        assert_eq!((events[0].kind, events[0].worst), (Kind::Low, Some(196.0)));
+        assert_eq!((events[0].start, events[0].end), (1000, Some(5000)));
+    }
+
+    #[test]
+    fn a_high_voltage_keeps_its_highest() {
+        let events = ended([220.0, 240.0, 246.0, 242.0, 230.0, 230.0].map(reading));
+        assert_eq!((events[0].kind, events[0].worst), (Kind::High, Some(246.0)));
+    }
+
+    #[test]
+    fn one_reading_is_enough_for_an_outage_even_if_the_flags_deny_it() {
+        let events = ended([220.0, 0.0, 220.0, 220.0].map(reading));
+        assert_eq!(events.len(), 1);
+        assert_eq!((events[0].kind, events[0].end), (Kind::Outage, Some(2000)));
+        let with_flag = Reading {
+            bits: Reading::NO_MAINS,
+            ..reading(150.0)
+        };
+        assert_eq!(
+            ended([with_flag, reading(220.0), reading(220.0)])[0].kind,
+            Kind::Outage
+        );
+    }
+
+    #[test]
+    fn a_glitch_that_the_ups_kept_counts_once() {
+        let glitch = Reading {
+            fault: 140.0,
+            ..reading(220.0)
+        };
+        let events = ended([reading(220.0), glitch, glitch, reading(220.0)]);
+        assert_eq!(events.len(), 1);
+        assert_eq!(
+            (events[0].kind, events[0].worst),
+            (Kind::Glitch, Some(140.0))
+        );
+        // Nor if it goes on saying it for a long time.
+        assert_eq!(ended([glitch; 60]).len(), 1);
+        // What is left of an outage is not another event.
+        let after = Reading {
+            fault: 0.0,
+            ..reading(220.0)
+        };
+        assert_eq!(
+            ended([reading(220.0), reading(0.0), after, after, after]).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_spent_battery_is_not_the_ups_turning_its_outlets_off() {
+        let spent = Reading {
+            output: 0.0,
+            bits: Reading::NO_MAINS,
+            ..reading(150.0)
+        };
+        let mut watch = Watch::default();
+        for t in [0, 1000, 2000] {
+            watch.read(t, &spent, LIMITS);
+        }
+        let open: Vec<Kind> = watch.open().map(|e| e.kind).collect();
+        assert_eq!(open, [Kind::Outage]);
+    }
+
+    #[test]
+    fn a_clock_that_is_set_back_during_an_outage_does_no_harm() {
+        let mut watch = Watch::default();
+        watch.read(60_000, &reading(0.0), LIMITS);
+        watch.read(1_000, &reading(0.0), LIMITS);
+        assert_eq!(watch.open().next().unwrap().curve.last(), Some(&(0, 13.7)));
+    }
+
+    #[test]
+    fn silence_is_not_an_outage_and_does_not_end_one() {
+        let mut watch = Watch::default();
+        watch.read(0, &reading(0.0), LIMITS);
+        assert_eq!(watch.silence(9_000, 0), []);
+        watch.silence(11_000, 0);
+        let open: Vec<Kind> = watch.open().map(|e| e.kind).collect();
+        assert_eq!(open, [Kind::Outage, Kind::Silent]);
+        // A low voltage does end where it stopped being seen.
+        let mut watch = Watch::default();
+        for t in [0, 1000, 2000] {
+            watch.read(t, &reading(190.0), LIMITS);
+        }
+        let news = watch.silence(20_000, 2000);
+        assert_eq!((news[0].kind, news[0].end), (Kind::Low, Some(2000)));
+    }
+
+    #[test]
+    fn the_recorded_outage_is_one_outage() {
+        let (ended, open) = play(include_str!("../data/corte-monitor.csv"));
+        // Before it, the USB dropped for 11 s and the UPS turned its outlets off as it had been told.
+        let before: Vec<Kind> = ended.iter().map(|e| e.kind).collect();
+        assert_eq!(before, [Kind::Silent, Kind::Off]);
+        assert_eq!(open.len(), 1);
+        let outage = &open[0];
+        assert_eq!(outage.kind, Kind::Outage);
+        assert!((5_000..8_000).contains(&outage.held.unwrap()), "{outage:?}");
+        assert_eq!(outage.curve.first().unwrap().1, 13.6);
+        assert_eq!(outage.curve.last().unwrap().1, 10.3);
+    }
+
+    #[test]
+    fn the_recorded_self_test_raises_no_alarm() {
+        let csv = include_str!("../data/ordenes-2026-12-23/orden-autotest.csv");
+        assert_eq!(play(csv), (vec![], vec![]));
+    }
+
+    #[test]
+    fn the_recorded_order_to_turn_off_is_not_an_outage() {
+        let csv = include_str!("../data/ordenes-2026-12-23/orden-apagado-1min.csv");
+        let (ended, open) = play(csv);
+        assert_eq!(ended, []);
+        assert_eq!(open.iter().map(|e| e.kind).collect::<Vec<_>>(), [Kind::Off]);
+    }
+
+    #[test]
+    fn the_recorded_drops_of_the_usb_are_only_gaps() {
+        let (ended, open) = play(include_str!("../data/caida-usb-2026-12-23.csv"));
+        assert_eq!(
+            ended.iter().map(|e| e.kind).collect::<Vec<_>>(),
+            [Kind::Silent]
+        );
+        assert_eq!(open, []);
+    }
+
+    #[test]
+    fn a_line_of_the_file_brings_the_event_back() {
+        let event = Event {
+            end: Some(9_500),
+            held: Some(7_000),
+            curve: vec![(500, 13.6), (3_500, 10.3)],
+            ..Event::new(Kind::Outage, 1_000)
+        };
+        assert_eq!(Event::parse(&event.text()), Some(event));
+        let open = Event::new(Kind::Outage, 1_000);
+        assert_eq!(Event::parse(&open.text()), Some(open));
+        for bad in [
+            "",
+            "outage,1,2",
+            "outage,x,,,,",
+            "outage,1,,,,5",
+            "storm,1,,,,",
+        ] {
+            assert_eq!(Event::parse(bad), None, "{bad:?}");
+        }
+    }
+}
