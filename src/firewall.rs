@@ -157,7 +157,12 @@ fn lets_in(rules: &[String], exe: &str, port: u16, networks: i32) -> bool {
 /// Asks the user for permission, with the window of Windows, and waits for the rule to be there.
 pub fn ask(port: u16) -> Result<(), String> {
     const PATIENCE_MS: u32 = 20_000;
-    let refused = || "Windows no agregó el permiso. Podés probar de nuevo.".to_string();
+    let refused = || {
+        crate::say!(
+            "Windows no agregó el permiso. Podés probar de nuevo.",
+            "Windows did not add the permission. You can try again."
+        )
+    };
     let exe = std::env::current_exe().map_err(|_| refused())?;
     let (verb, exe) = (wide("runas"), wide(&exe.to_string_lossy()));
     let arguments = wide(&format!("{ALLOW} {port}"));

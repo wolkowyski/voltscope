@@ -82,11 +82,7 @@ let door = null,
   away = false,
   doorDrawn = "";
 async function askDoor() {
-  try {
-    door = await (await fetch("/phone")).json();
-  } catch {
-    door = null;
-  }
+  door = await ask("/phone");
   renderPhone();
 }
 async function setPhone(value) {
@@ -94,13 +90,13 @@ async function setPhone(value) {
   setTimeout(askDoor, 300); // the door takes a moment
 }
 async function allowPhones() {
-  doorError = "Aceptá el permiso que pide Windows.";
+  doorError = L("Aceptá el permiso que pide Windows.", "Accept the permission that Windows asks for.");
   renderPhone();
   try {
     const answer = await fetch("/phone/allow", { method: "POST" });
     doorError = answer.ok ? "" : await answer.text();
   } catch {
-    doorError = "VoltScope no contesta.";
+    doorError = L("VoltScope no contesta.", "VoltScope does not answer.");
   }
   askDoor();
 }
@@ -122,17 +118,23 @@ function renderPhone() {
       el(
         "p",
         {},
-        "Mirá desde el celular la tensión, los cortes y el historial. Es esta misma página, sin instalar nada, y desde ahí solo se puede mirar.",
+        L(
+          "Mirá desde el celular la tensión, los cortes y el historial. Es esta misma página, sin instalar nada, y desde ahí solo se puede mirar.",
+          "See the voltage, the outages and the history from your phone. It is this same page, with nothing to install, and from there it can only be looked at.",
+        ),
       ),
       el(
         "p",
         { className: "note" },
-        "Queda dentro de tu casa: entra solo quien esté en tu red y tenga la clave. Viaja sin cifrar, así que activalo únicamente en un wifi de confianza.",
+        L(
+          "Queda dentro de tu casa: entra solo quien esté en tu red y tenga la clave. Viaja sin cifrar, así que activalo únicamente en un wifi de confianza.",
+          "It stays inside of your home: only who is on your network and has the key can come in. It travels unencrypted, so turn it on only on a wifi that you trust.",
+        ),
       ),
       el(
         "p",
         { className: "save" },
-        act("Activar", () => setPhone("new"), true),
+        act(L("Activar", "Turn on"), () => setPhone("new"), true),
       ),
     );
   } else if (door?.firewall === "public") {
@@ -140,7 +142,10 @@ function renderPhone() {
       el(
         "p",
         {},
-        "Windows tiene esta red marcada como pública, y ahí conviene que no entre nadie. Si es la de tu casa, cambiala a privada en Configuración, Red e Internet.",
+        L(
+          "Windows tiene esta red marcada como pública, y ahí conviene que no entre nadie. Si es la de tu casa, cambiala a privada en Configuración, Red e Internet.",
+          "Windows has this network marked as public, and there it is better that nobody comes in. If it is the one of your home, change it to private in Settings, Network and Internet.",
+        ),
       ),
     );
   } else if (door?.firewall === "closed") {
@@ -148,16 +153,26 @@ function renderPhone() {
       el(
         "p",
         {},
-        "El firewall de Windows no deja entrar al celular. Hace falta que lo permitas una vez: Windows te va a pedir confirmación, y vale solo para VoltScope y tu red.",
+        L(
+          "El firewall de Windows no deja entrar al celular. Hace falta que lo permitas una vez: Windows te va a pedir confirmación, y vale solo para VoltScope y tu red.",
+          "The Windows firewall does not let the phone in. You have to allow it once: Windows will ask you to confirm, and it is only for VoltScope and your network.",
+        ),
       ),
-      el("p", { className: "save" }, act("Dejar entrar a mi celular", allowPhones, true)),
+      el(
+        "p",
+        { className: "save" },
+        act(L("Dejar entrar a mi celular", "Let my phone in"), allowPhones, true),
+      ),
     );
   } else if (door && !door.open) {
     text.push(
       el(
         "p",
         {},
-        "Abriendo la entrada para el celular. Si esto no cambia, otro programa está usando ese puerto.",
+        L(
+          "Abriendo la entrada para el celular. Si esto no cambia, otro programa está usando ese puerto.",
+          "Opening the door for the phone. If this does not change, another program is using that port.",
+        ),
       ),
     );
   } else if (door) {
@@ -175,8 +190,8 @@ function renderPhone() {
         el(
           "div",
           { className: "choice", role: "group" },
-          pick("En casa", false),
-          pick("Con Tailscale", true),
+          pick(L("En casa", "At home"), false),
+          pick(L("Con Tailscale", "With Tailscale"), true),
         ),
       );
     }
@@ -187,23 +202,32 @@ function renderPhone() {
               "p",
               {},
               away
-                ? "Con Tailscale prendido en los dos, escaneá el código con la cámara."
-                : "Con el celular en el mismo wifi, escaneá el código con la cámara.",
+                ? L(
+                    "Con Tailscale prendido en los dos, escaneá el código con la cámara.",
+                    "With Tailscale on in both, scan the code with the camera.",
+                  )
+                : L(
+                    "Con el celular en el mismo wifi, escaneá el código con la cámara.",
+                    "With the phone on the same wifi, scan the code with the camera.",
+                  ),
             ),
             el(
               "p",
               { className: "note" },
-              `O abrí ${link} y escribí la clave: `,
+              L(`O abrí ${link} y escribí la clave: `, `Or open ${link} and write the key: `),
               el("code", {}, key.replace(/(.{4})(?=.)/g, "$1 ")),
             ),
           ]
-        : [el("p", {}, "Esta PC no está en ninguna red.")]),
+        : [el("p", {}, L("Esta PC no está en ninguna red.", "This PC is not on any network."))]),
       el(
         "p",
         { className: "note", role: "status" },
         door.looking
-          ? `${door.looking === 1 ? "Hay 1 página abierta" : `Hay ${door.looking} páginas abiertas`} desde afuera de la PC.`
-          : "Ahora no hay nadie mirando.",
+          ? L(
+              `${door.looking === 1 ? "Hay 1 página abierta" : `Hay ${door.looking} páginas abiertas`} desde afuera de la PC.`,
+              `${door.looking === 1 ? "There is 1 page open" : `There are ${door.looking} pages open`} from outside of the PC.`,
+            )
+          : L("Ahora no hay nadie mirando.", "Nobody is looking now."),
       ),
     );
   }
@@ -213,7 +237,7 @@ function renderPhone() {
         "p",
         { className: "save" },
         link && door?.open && door.firewall !== "closed"
-          ? act(copied ? "Copiado" : "Copiar enlace", async () => {
+          ? act(copied ? L("Copiado", "Copied") : L("Copiar enlace", "Copy link"), async () => {
               try {
                 await navigator.clipboard.writeText(`${link}#${key}`);
                 copied = true;
@@ -222,13 +246,13 @@ function renderPhone() {
                   renderPhone();
                 }, 2500);
               } catch {
-                doorError = "Este navegador no dejó copiarlo.";
+                doorError = L("Este navegador no dejó copiarlo.", "This browser did not let it be copied.");
               }
               renderPhone();
             })
           : null,
-        act("Cambiar la clave", () => setPhone("new")),
-        act("Desactivar", () => setPhone("off")),
+        act(L("Cambiar la clave", "Change the key"), () => setPhone("new")),
+        act(L("Desactivar", "Turn off"), () => setPhone("off")),
       ),
     );
   if (doorError) text.push(el("p", { role: "alert" }, doorError));
@@ -244,7 +268,7 @@ function renderPhone() {
           class: "qr",
           viewBox: `-4 -4 ${size} ${size}`,
           role: "img",
-          "aria-label": "Código para entrar desde el celular",
+          "aria-label": L("Código para entrar desde el celular", "Code to come in from the phone"),
           "shape-rendering": "crispEdges",
         },
         svg("path", {
@@ -254,6 +278,7 @@ function renderPhone() {
     : null;
   box.classList.toggle("with-code", !!code);
   box.replaceChildren(el("div", {}, ...text), ...(code ? [code] : []));
+  for (const choice of box.querySelectorAll(".choice")) slidingSizes.observe(choice);
 }
 if (!remote)
   setInterval(() => {

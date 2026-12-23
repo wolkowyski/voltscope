@@ -41,7 +41,7 @@ function drawTour(seconds) {
   if (!tour.drawing || !S.config) return false;
   const { now } = tour,
     goal = LOOK_AT[tour.look],
-    k = reducedMotion.matches ? 1 : 1 - Math.exp(-seconds * 2.6);
+    k = motionOn() ? 1 - Math.exp(-seconds * 2.6) : 1;
   tour.time += seconds;
   const go = (from, to) => (Math.abs(to - from) < 0.001 ? to : from + (to - from) * k);
   // It breathes a little, so that it is seen that it can be turned.
@@ -50,7 +50,7 @@ function drawTour(seconds) {
   now.pitch = go(now.pitch, goal.pitch);
   // It opens and closes at a steady pace: a glass that never quite closes would look like a mistake.
   const left = goal.ghost - now.ghost,
-    step = reducedMotion.matches ? 1 : seconds * 1.4;
+    step = motionOn() ? seconds * 1.4 : 1;
   now.ghost += Math.sign(left) * Math.min(Math.abs(left), step);
   now.focus.near = go(now.focus.near, goal.focus.near);
   now.focus.at = now.focus.at.map((v, i) => go(v, goal.focus.at[i]));
@@ -64,7 +64,7 @@ function drawTour(seconds) {
 function rollTour(time) {
   const seconds = Math.min(time - tour.at, 100) / 1000;
   tour.at = time;
-  sparkTime += seconds;
+  sparkTime += seconds * hurry();
   tour.looping =
     page === "bienvenida" && !document.hidden && (drawTour(seconds) || (motionOn() && looking()));
   if (tour.looping) paced(Math.min(Math.max(flowRate, 30), 60), rollTour);
@@ -82,37 +82,74 @@ new ResizeObserver(roll).observe($("tour-stage"));
 function liveOf(name) {
   const r = fresh(),
     by = correction(),
-    waiting = ["", "Esperando al UPS"];
+    waiting = ["", L("Esperando al UPS", "Waiting for the UPS")];
   if (!r) return waiting;
   return {
     wall: () => [
       fmtV(r.input),
-      r.input >= 50 ? `ahora, tensión ${ZONE_NAMES[zoneOf(r.input)]}` : "ahora, no hay luz",
+      r.input >= 50
+        ? L(`ahora, tensión ${ZONE_NAMES[zoneOf(r.input)]}`, `now, ${ZONE_NAMES[zoneOf(r.input)]} voltage`)
+        : L("ahora, no hay luz", "now, there is no power"),
     ],
     coil: () =>
       by
-        ? [`${signed(by)} V`, `ahora: la está ${by > 0 ? "subiendo" : "bajando"}`]
-        : ["0 V", "ahora: no hace falta corregir"],
-    outlets: () => [fmtV(r.output), "ahora, en las tomas negras"],
+        ? [
+            `${signed(by)} V`,
+            L(
+              `ahora: la está ${by > 0 ? "subiendo" : "bajando"}`,
+              `now: it is ${by > 0 ? "raising" : "lowering"} it`,
+            ),
+          ]
+        : ["0 V", L("ahora: no hace falta corregir", "now: there is no need to correct")],
+    outlets: () => [fmtV(r.output), L("ahora, en las tomas negras", "now, at the black outlets")],
     battery: () => [
       fmtV1(S.now.volts),
-      isOpen("outage") ? "ahora, trabajando" : "ahora, y es la del cargador",
+      isOpen("outage")
+        ? L("ahora, trabajando", "now, working")
+        : L("ahora, y es la del cargador", "now, and it is the one of the charger"),
     ],
     front: () => [
       S.now.extras ? duration(S.now.extras.runtime * 1000) : "—",
-      "de autonomía, según el UPS. No mira cuánto consumís",
+      L(
+        "de autonomía, según el UPS. No mira cuánto consumís",
+        "of runtime, according to the UPS. It does not look at how much you use",
+      ),
     ],
   }[name]();
 }
 /** What only the user knows, with where to say it. */
 const YOURS = [
-  ["tomas", "Qué hay en cada toma", "Aparece con su nombre en el dibujo.", () => outletNames().some(Boolean)],
-  ["tension", "Qué tensión es normal", "Viene como la mide el ENRE, de 202 a 238 V.", () => true],
-  ["windows", "Que arranque con Windows", "Para que el historial no tenga huecos.", () => startsAlone],
+  [
+    "tomas",
+    L("Qué hay en cada toma", "What is in each outlet"),
+    L("Aparece con su nombre en el dibujo.", "It shows with its name on the drawing."),
+    () => outletNames().some(Boolean),
+  ],
+  [
+    "tension",
+    L("Qué tensión es normal", "What voltage is normal"),
+    L("Viene como la mide el ENRE, de 202 a 238 V.", "It comes as the ENRE measures it, from 202 to 238 V."),
+    () => true,
+  ],
+  [
+    "consumo",
+    L("Cuánto pagás el kWh", "What you pay for the kWh"),
+    L("Para ver el consumo también en plata.", "To see the consumption in money too."),
+    () => !!S.config.tariff,
+  ],
+  [
+    "windows",
+    L("Que arranque con Windows", "Start with Windows"),
+    L("Para que el historial no tenga huecos.", "So that the history has no holes."),
+    () => startsAlone,
+  ],
   [
     "celular",
-    "Verlo desde el celular",
-    "La misma página, solo para mirar. Está apagado hasta que lo actives.",
+    L("Verlo desde el celular", "See it from the phone"),
+    L(
+      "La misma página, solo para mirar. Está apagado hasta que lo actives.",
+      "This same page, only to look. It is off until you turn it on.",
+    ),
     () => !!S.config.phone,
   ],
 ];
@@ -123,9 +160,19 @@ function renderHello() {
   const by = correction();
   setText(
     $("hello-more"),
-    by ? `El UPS la ${by > 0 ? "sube" : "baja"} a ${fmtV(r.output)} para tus equipos.` : "",
+    by
+      ? L(
+          `El UPS la ${by > 0 ? "sube" : "baja"} a ${fmtV(r.output)} para tus equipos.`,
+          `The UPS ${by > 0 ? "raises" : "lowers"} it to ${fmtV(r.output)} for your devices.`,
+        )
+      : "",
   );
-  setText($("hello-say"), r ? "llegan ahora mismo a tu casa" : "Qué tensión llega a tu casa");
+  setText(
+    $("hello-say"),
+    r
+      ? L("llegan ahora mismo a tu casa", "are reaching your home right now")
+      : L("Qué tensión llega a tu casa", "What voltage reaches your home"),
+  );
   for (const stop of document.querySelectorAll(".stop[data-live]")) {
     const [figure, text] = liveOf(stop.dataset.live),
       box = stop.querySelector(".stop-live");
@@ -142,15 +189,15 @@ function renderHello() {
           { data: { done: done[i] ? "yes" : "no" } },
           icon(PANES[name][0]),
           el("div", {}, el("h3", {}, title), el("p", {}, text)),
-          el("span", { className: "done" }, done[i] ? "Listo" : ""),
+          el("span", { className: "done" }, done[i] ? L("Listo", "Done") : ""),
           el(
             "a",
             {
               className: "plain",
               href: `#/ajustes/${name}`,
-              "aria-label": `${done[i] ? "Cambiar" : "Elegir"}: ${title}`,
+              "aria-label": `${done[i] ? L("Cambiar", "Change") : L("Elegir", "Choose")}: ${title}`,
             },
-            done[i] ? "Cambiar" : "Elegir",
+            done[i] ? L("Cambiar", "Change") : L("Elegir", "Choose"),
           ),
         ),
       ),

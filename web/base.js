@@ -1,29 +1,48 @@
 "use strict";
+/* ---------- languages ---------- */
+/** Each text is written in both languages, side by side. Changing the language loads the page again. */
+const L = (es, en) => (lang === "en" ? en : es);
+const LOCALE = L("es-AR", "en-US");
+if (lang === "en") {
+  // What is written on the page has its translation in data-en, and an attribute in data-en-attribute.
+  for (const node of document.querySelectorAll("[data-en]")) node.innerHTML = node.dataset.en;
+  for (const node of document.querySelectorAll("*"))
+    for (const { name, value } of [...node.attributes])
+      if (name.startsWith("data-en-")) node.setAttribute(name.slice(8), value);
+}
+
 /* ---------- what everything else uses ---------- */
 const $ = (id) => document.getElementById(id);
 const number = (digits) =>
-  new Intl.NumberFormat("es-AR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  new Intl.NumberFormat(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const nf0 = number(0),
   nf1 = number(1);
 const fmtV = (v) => (v == null ? "—" : `${nf0.format(v)} V`);
 const fmtV1 = (v) => (v == null ? "—" : `${nf1.format(v)} V`);
 const fmtShare = (share) =>
-  share > 0 && share < 0.01 ? "menos del 1 %" : `${nf0.format(Math.min(Math.floor(share * 100), 100))} %`;
+  share > 0 && share < 0.01
+    ? L("menos del 1 %", "under 1 %")
+    : `${nf0.format(Math.min(Math.floor(share * 100), 100))} %`;
 const signed = (v) => `${v < 0 ? "−" : "+"}${nf0.format(Math.abs(v))}`;
 /** "entre 216 y 224 V" */
 const between = (low, high) =>
-  low === high ? `siempre en ${fmtV(low)}` : `entre ${nf0.format(low)} y ${fmtV(high)}`;
+  low === high
+    ? L(`siempre en ${fmtV(low)}`, `always at ${fmtV(low)}`)
+    : L(`entre ${nf0.format(low)} y ${fmtV(high)}`, `between ${nf0.format(low)} and ${fmtV(high)}`);
 const count = (n, one, many) => `${nf0.format(n)} ${n === 1 ? one : many}`;
 const capital = (text) => text.replace(/^./, (c) => c.toUpperCase());
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const UPS_LOW = 165,
   UPS_HIGH = 275; // out of here the UPS goes to its battery, according to its manual
 const NOMINAL = 220;
+const MOST_W = 510,
+  MOST_VA = 850,
+  OWN_FACTOR = 0.6; // what it can give, according to its manual
 const GAP = 6000; // more than this without a reading, in milliseconds, is a gap
 
 /**
- * What the collector said last. `recent`: `[ms, input, output]`. `volts`: each five minutes, as
- * `[start, seconds, lowest, average, highest]` and the same three of the output if they are known.
+ * What the collector said last. `recent`: `[ms, input, output, load]`. `volts`: each five minutes, as
+ * `[start, seconds, lowest, average, highest]` and the same three of the output and of the load if they are known.
  */
 const S = { config: null, now: null, recent: [], volts: [], events: [], alive: false };
 
@@ -42,7 +61,7 @@ function el(tag, props = {}, ...children) {
 function svg(tag, attributes = {}, ...children) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
-  node.append(...children);
+  node.append(...children.flat().filter((c) => c != null));
   return node;
 }
 /** One of the drawings of the page, by its name. */
@@ -56,35 +75,58 @@ function setText(node, text) {
 function mark(box, name, value) {
   for (const b of box.children) b.setAttribute("aria-pressed", b.dataset[name] === String(value));
 }
+/** Calls back with the value of the button that is touched among some. */
+const onPick = (box, name, run) =>
+  box.addEventListener("click", (e) => {
+    const value = e.target.dataset?.[name];
+    if (value) run(value);
+  });
+/** Where a value is between two others, for the styles: never out of them. */
+const placeOf = (v, from, to) => `${Math.min(Math.max((v - from) / Math.max(to - from, 1), 0), 1) * 100}%`;
+/** What VoltScope answers, or null if it does not: the page already says so. */
+async function ask(path) {
+  try {
+    return await (await fetch(path)).json();
+  } catch {
+    return null;
+  }
+}
 /** What this browser remembers by itself. */
 const kept = (name, usual) => localStorage.getItem(`voltscope.${name}`) ?? usual;
 const keep = (name, value) => localStorage.setItem(`voltscope.${name}`, value);
 
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const clock = (ms, seconds = false) =>
-  new Date(ms).toLocaleTimeString("es-AR", {
+  new Date(ms).toLocaleTimeString(LOCALE, {
     hour: "2-digit",
     minute: "2-digit",
     second: seconds ? "2-digit" : undefined,
     hourCycle: "h23",
   });
 function when(ms) {
-  if (sameDay(ms, Date.now())) return `Hoy, ${clock(ms)}`;
-  if (sameDay(ms, Date.now() - 864e5)) return `Ayer, ${clock(ms)}`;
-  return `${new Date(ms).toLocaleDateString("es-AR", { day: "numeric", month: "short" })}, ${clock(ms)}`;
+  if (sameDay(ms, Date.now())) return L(`Hoy, ${clock(ms)}`, `Today, ${clock(ms)}`);
+  if (sameDay(ms, Date.now() - 864e5)) return L(`Ayer, ${clock(ms)}`, `Yesterday, ${clock(ms)}`);
+  return `${new Date(ms).toLocaleDateString(LOCALE, { day: "numeric", month: "short" })}, ${clock(ms)}`;
 }
 function duration(ms) {
   const s = Math.max(Math.round(ms / 1000), 1),
     h = Math.floor(s / 3600),
     m = Math.floor(s / 60) % 60;
-  if (h >= 48) return `${Math.floor(h / 24)} días${h % 24 ? ` ${h % 24} h` : ""}`;
+  if (h >= 48)
+    return L(
+      `${Math.floor(h / 24)} días${h % 24 ? ` ${h % 24} h` : ""}`,
+      `${Math.floor(h / 24)} days${h % 24 ? ` ${h % 24} h` : ""}`,
+    );
   return h ? `${h} h${m ? ` ${m} min` : ""}` : m ? `${m} min${s % 60 ? ` ${s % 60} s` : ""}` : `${s} s`;
 }
 const midnight = () => new Date().setHours(0, 0, 0, 0);
 const isOpen = (kind) => S.now?.open.find((e) => e.kind === kind);
+/** Whether an event is the one that is going on, and until when it lasted, so far if it is. */
+const isGoing = (e) => isOpen(e.kind)?.start === e.start;
+const untilOf = (e) => e.end ?? (isGoing(e) ? Date.now() : e.start);
 /** "low", "normal" or "high". */
 const zoneOf = (v) => (v < S.config.low ? "low" : v > S.config.high ? "high" : "normal");
-const ZONE_NAMES = { low: "baja", normal: "normal", high: "alta" };
+const ZONE_NAMES = { low: L("baja", "low"), normal: "normal", high: L("alta", "high") };
 const colourOf = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
 /** How big a letter is here: the page grows with the window, and what is drawn on a canvas has to follow. */
 const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
@@ -104,41 +146,76 @@ function status() {
   if (!S.alive)
     return {
       tone: "silent",
-      title: "VoltScope no contesta",
+      title: L("VoltScope no contesta", "VoltScope does not answer"),
       more: remote
-        ? "La PC puede estar apagada, suspendida o en otra red. Sigo intentando."
-        : "Se cerró o se está reiniciando. Sigo intentando.",
+        ? L(
+            "La PC puede estar apagada, suspendida o en otra red. Sigo intentando.",
+            "The PC may be off, asleep or on another network. Still trying.",
+          )
+        : L(
+            "Se cerró o se está reiniciando. Sigo intentando.",
+            "It was closed or it is restarting. Still trying.",
+          ),
     };
   if (!r)
     return {
       tone: "wait",
-      title: n?.connected ? "Esperando la primera lectura" : "No encuentro el UPS",
-      more: n?.connected ? "" : "Revisá que esté el cable USB en los dos extremos.",
+      title: n?.connected
+        ? L("Esperando la primera lectura", "Waiting for the first reading")
+        : L("No encuentro el UPS", "The UPS cannot be found"),
+      more: n?.connected
+        ? ""
+        : L(
+            "Revisá que esté el cable USB en los dos extremos.",
+            "Check that the USB cable is in at both ends.",
+          ),
     };
   const outage = isOpen("outage"),
     off = r.output < 50;
   if (isOpen("silent"))
     return {
       tone: "silent",
-      title: "El UPS no contesta",
-      more: `Última lectura: ${when(n.at).toLowerCase()}. Suele ser el cable USB.`,
+      title: L("El UPS no contesta", "The UPS does not answer"),
+      more: L(
+        `Última lectura: ${when(n.at).toLowerCase()}. Suele ser el cable USB.`,
+        `Last reading: ${when(n.at).toLowerCase()}. It is usually the USB cable.`,
+      ),
     };
   if (outage)
     return off
-      ? { tone: "outage", title: "Sin luz y sin batería", more: "Las tomas quedaron sin tensión." }
-      : { tone: "battery", title: "Sin luz, a batería", more: "Guardá lo que estés haciendo." };
-  if (off) return { tone: "off", title: "Tomas apagadas", more: "Hay luz, pero el UPS cortó su salida." };
+      ? {
+          tone: "outage",
+          title: L("Sin luz y sin batería", "No power and no battery"),
+          more: L("Las tomas quedaron sin tensión.", "The outlets were left without voltage."),
+        }
+      : {
+          tone: "battery",
+          title: L("Sin luz, a batería", "No power, on battery"),
+          more: L("Guardá lo que estés haciendo.", "Save what you are doing."),
+        };
+  if (off)
+    return {
+      tone: "off",
+      title: L("Tomas apagadas", "Outlets off"),
+      more: L("Hay luz, pero el UPS cortó su salida.", "There is power, but the UPS cut its output."),
+    };
   const tone = zoneOf(r.input),
     by = correction(),
-    title = `Tensión ${ZONE_NAMES[tone]}`;
+    title = L(`Tensión ${ZONE_NAMES[tone]}`, `${capital(ZONE_NAMES[tone])} voltage`);
   if (!by) return { tone, title, more: todaySaid() };
   return {
     tone,
-    title: `${title}${tone === "normal" ? ", y el UPS igual la" : ": el UPS la"} ${by > 0 ? "sube" : "baja"}`,
-    more: `Le ${by > 0 ? "suma" : "saca"} ${fmtV(Math.abs(by))}, un ${nf0.format((Math.abs(by) / r.input) * 100)} %, sin gastar batería.`,
+    title: L(
+      `${title}${tone === "normal" ? ", y el UPS igual la" : ": el UPS la"} ${by > 0 ? "sube" : "baja"}`,
+      `${title}${tone === "normal" ? ", and still the UPS" : ": the UPS"} ${by > 0 ? "raises" : "lowers"} it`,
+    ),
+    more: L(
+      `Le ${by > 0 ? "suma" : "saca"} ${fmtV(Math.abs(by))}, un ${nf0.format((Math.abs(by) / r.input) * 100)} %, sin gastar batería.`,
+      `It ${by > 0 ? "adds" : "takes away"} ${fmtV(Math.abs(by))}, ${nf0.format((Math.abs(by) / r.input) * 100)} %, without using the battery.`,
+    ),
   };
 }
 function todaySaid() {
   const { low, high } = sumUp(S.volts, [], midnight(), Date.now());
-  return low ? `Hoy entró ${between(low.v, high.v)}.` : "";
+  return low ? L(`Hoy entró ${between(low.v, high.v)}.`, `Today it came in ${between(low.v, high.v)}.`) : "";
 }

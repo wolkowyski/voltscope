@@ -28,7 +28,7 @@ use crate::collector::{Hub, Summary, now};
 use crate::events::Kind;
 use crate::notices::duration;
 use crate::win::{registry_number, registry_string, wide};
-use crate::{badge, browser};
+use crate::{badge, browser, say};
 
 const WM_TRAY: u32 = WM_APP + 1;
 const NIN_SELECT: u32 = WM_USER;
@@ -98,8 +98,12 @@ pub fn run(hub: &'static Hub, url: String, welcome: bool) {
         );
         add_icon(window);
         if welcome {
-            let text = "Queda al lado del reloj. Desde ahí lo abrís o lo cerrás.";
-            tell(window, "VoltScope está midiendo", text);
+            let text = say!(
+                "Queda al lado del reloj. Desde ahí lo abrís o lo cerrás.",
+                "It stays next to the clock. You can open it or close it from there."
+            );
+            let title = say!("VoltScope está midiendo", "VoltScope is measuring");
+            tell(window, &title, &text);
         }
         SetTimer(window, 1, PACE, None);
         let mut message: MSG = std::mem::zeroed();
@@ -166,23 +170,36 @@ fn new_icon(volts: Option<f64>) -> Option<HICON> {
 /// What is happening, in one line.
 fn line(now_is: &Summary) -> String {
     let Some(r) = now_is.reading.filter(|_| now_is.answers) else {
-        return "El UPS no contesta".into();
+        return say!("El UPS no contesta", "The UPS does not answer");
     };
-    let volts = r.input;
+    let (volts, output) = (r.input, r.output);
     let after = if now_is.corrects {
-        format!(". Salen {:.0} V", r.output)
+        say!(". Salen {output:.0} V", ". {output:.0} V go out")
     } else {
         String::new()
     };
-    let Some(event) = &now_is.open else {
-        return format!("{volts:.0} V, tensión normal{after}");
-    };
-    let long = duration(now().saturating_sub(event.start));
-    match event.kind {
-        Kind::Outage => format!("Sin luz hace {long}"),
-        Kind::Low => format!("{volts:.0} V, baja hace {long}{after}"),
-        Kind::High => format!("{volts:.0} V, alta hace {long}{after}"),
-        _ => format!("{volts:.0} V, tomas apagadas hace {long}"),
+    let kind = now_is.open.as_ref().map(|e| e.kind);
+    let since = now_is.open.as_ref().map_or(0, |e| e.start);
+    let long = duration(now().saturating_sub(since));
+    match kind {
+        Some(Kind::Outage) => say!("Sin luz hace {long}", "No power for {long}"),
+        Some(Kind::Low) => say!(
+            "{volts:.0} V, baja hace {long}{after}",
+            "{volts:.0} V, low for {long}{after}"
+        ),
+        Some(Kind::High) => say!(
+            "{volts:.0} V, alta hace {long}{after}",
+            "{volts:.0} V, high for {long}{after}"
+        ),
+        Some(Kind::Off) => say!(
+            "{volts:.0} V, tomas apagadas hace {long}",
+            "{volts:.0} V, outlets off for {long}"
+        ),
+        // Nothing that the icon has to tell.
+        None | Some(Kind::Boost | Kind::Trim | Kind::Load | Kind::Glitch | Kind::Silent) => say!(
+            "{volts:.0} V, tensión normal{after}",
+            "{volts:.0} V, normal voltage{after}"
+        ),
     }
 }
 
@@ -265,21 +282,31 @@ fn show_menu(window: HWND, hub: &Hub) {
         let separate = || AppendMenuW(menu, MF_SEPARATOR, 0, null());
         item(0, &line(&now), MF_GRAYED);
         separate();
-        item(OPEN, "Abrir VoltScope", 0);
+        item(OPEN, &say!("Abrir VoltScope", "Open VoltScope"), 0);
         separate();
         item(
             FIGURE,
-            "Mostrar los volts en el ícono",
+            &say!(
+                "Mostrar los volts en el ícono",
+                "Show the volts on the icon"
+            ),
             checked(!config.plain_icon),
         );
         item(
             NOTICES,
-            "Avisarme de cortes y tensión anormal",
+            &say!(
+                "Avisarme de cortes y tensión anormal",
+                "Tell me about outages and unusual voltage"
+            ),
             checked(config.notices),
         );
-        item(AUTOSTART, "Iniciar con Windows", checked(autostart()));
+        item(
+            AUTOSTART,
+            &say!("Iniciar con Windows", "Start with Windows"),
+            checked(autostart()),
+        );
         separate();
-        item(EXIT, "Salir", 0);
+        item(EXIT, &say!("Salir", "Exit"), 0);
         SetMenuDefaultItem(menu, OPEN as u32, 0);
         let mut at = POINT { x: 0, y: 0 };
         GetCursorPos(&mut at);

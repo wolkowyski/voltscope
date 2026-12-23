@@ -42,8 +42,10 @@ UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events 
 | `collector` | Preguntarle todo el tiempo, juntar todo y avisarle a la página |
 | `events` | Decidir qué es una suba, una baja, un corte o un hueco sin datos. No toca Windows |
 | `history` | El historial y los eventos, en disco |
+| `curve` | Cuántas veces salió cada tensión para cada una que entró |
 | `notices` | Cuándo avisar, y qué decir |
 | `config` | Lo que eligió el usuario |
+| `lang` | En qué idioma hablan los avisos, el menú y los errores |
 | `http` | La página y sus datos: la puerta de esta PC y la del celular |
 | `firewall` | Si Windows deja entrar al celular, y pedir el permiso |
 | `tray`, `badge` | El ícono, su menú, y los volts dibujados en él |
@@ -62,17 +64,19 @@ UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events 
 | Evento | Empieza | Termina |
 |---|---|---|
 | Corte | Una respuesta con el bit «sin red» o menos de 50 V de entrada | Dos respuestas seguidas con red |
-| Tensión baja o alta | Dos respuestas seguidas fuera de los límites | Dos seguidas adentro, con 2 V de margen |
+| Tensión baja o alta | Dos respuestas seguidas fuera de los límites | Cuando pasa 2 minutos adentro, con 2 V de margen. Se anota que terminó al empezar esos 2 minutos |
 | El UPS sube o baja la tensión | Dos respuestas seguidas con la salida a 10 V o más de la entrada, o a 2 V o más si además prende la señal de corrección. Sin contar los cortes | Dos seguidas sin eso |
 | Pico o caída breve | El valor de «falla» difiere 10 V o más de la entrada y está fuera de los límites | Es un instante. Mientras lo repita, es el mismo |
+| Cerca del límite | Dos respuestas seguidas con 80 % de carga o más | Dos seguidas con menos de 75 % |
 | Tomas apagadas | Dos respuestas seguidas sin salida, con red y sin un corte en curso | Dos seguidas con salida |
 | Sin datos | 10 s sin una respuesta válida | La primera respuesta válida |
 
 - **202 a 238 V** es 220 V ± 8 %. Es donde el ENRE empieza a penalizar a Edenor y Edesur ([Resolución 538/2025, anexo 1](https://servicios.infoleg.gob.ar/infolegInternet/anexos/415000-419999/415729/res538-1.pdf)), sobre promedios de 15 minutos. En otras provincias puede ser distinto, así que se puede cambiar.
+- **Los 2 minutos** son para que una tensión que va y viene cerca del límite sea un evento y no veinte. Los que guardaron las versiones anteriores se juntan al leerlos; el archivo no se toca.
 - Un corte sigue abierto aunque el UPS deje de contestar o se cierre el programa. Si la PC se apaga, al volver figura como «la PC se apagó durante el corte».
 - El pico breve todavía no se vio en un caso real: se muestra aclarando que lo informa el UPS.
 
-**Avisos.** Un corte o las tomas apagadas avisan enseguida; una corrección, a los 10 s; la tensión fuera de los límites, a los 30 s; el UPS sin contestar, a los 2 minutos. Cada evento avisa una sola vez, y como mucho uno de cada tipo cada 10 minutos. El usuario elige de cuáles enterarse.
+**Avisos.** Un corte o las tomas apagadas avisan enseguida; una corrección o mucha carga, a los 10 s; la tensión fuera de los límites, a los 30 s; el UPS sin contestar, a los 2 minutos. Cada evento avisa una sola vez, y como mucho uno de cada tipo cada 10 minutos. El usuario elige de cuáles enterarse.
 
 ## Qué se guarda
 
@@ -80,17 +84,24 @@ En `%LOCALAPPDATA%\voltscope`, o en la carpeta que diga `VOLTSCOPE_DATA`:
 
 | Archivo | Cada línea |
 |---|---|
-| `history.csv` | Cinco minutos: comienzo, segundos medidos, y la mínima, el promedio y la máxima de la entrada y de la salida. Las líneas de la 0.1 no tienen la salida, y siguen valiendo |
+| `history.csv` | Cinco minutos: comienzo, segundos medidos, y la mínima, el promedio y la máxima de la entrada, de la salida y de la carga. Las líneas de la 0.1 no tienen la salida ni las de la 0.2 la carga, y siguen valiendo |
 | `events.csv` | Un evento: tipo, comienzo, fin, peor tensión o cuánto corrigió, cuánto aguantaron las tomas y la curva de la batería |
+| `curve.csv` | Una tensión de entrada, una de salida y cuántas veces se vieron juntas |
 | `config.txt` | Un ajuste: `nombre=valor` |
 
-Solo se agregan líneas. Un corte ocupa dos, la del comienzo y la del final, y al leer vale la última.
+Al historial y a los eventos solo se les agregan líneas; los otros dos se reemplazan enteros. Un corte ocupa dos, la del comienzo y la del final, y al leer vale la última.
 
 ## La página
 
 **Un mapa donde la altura es la tensión.** El fondo tiene una curva de nivel cada 2 V, el paso con el que mide el UPS. Los colores son los de un mapa: agua para lo bajo, tierra para lo normal, roca para lo alto. El rojo es solo para los cortes, el amarillo solo para la batería, y lo que hace el UPS por su cuenta va en tinta.
 
 El relieve fluye solo, y más rápido cuanto más se mueve la tensión. Todo lo que se mueve se frena cuando la página no está a la vista, y cada uno elige cuánto.
+
+**Los watts son una estimación y se nota.** Se guarda el porcentaje que informa el UPS, no los watts: si la cuenta mejora o alguien la afina con un medidor, también se corrige lo que ya pasó. De dónde sale está en la [investigación](RESEARCH.md#el-porcentaje-de-carga-y-los-watts). La página los muestra como un rango y los redondea a decenas.
+
+**Dos idiomas, uno al lado del otro.** Cada texto se escribe en español y en inglés en el mismo lugar: `L("Hoy", "Today")` en los scripts, `data-en` en la página y `say!` en el programa. Una prueba busca español en la página en inglés. El idioma se guarda en la PC; un celular puede elegir el suyo.
+
+**Lo que se mueve dice algo.** Las páginas entran desde el lado donde están en el menú, las tensiones vuelan a la barra porque son las mismas, y los números giran porque son medidas. Usa las transiciones del navegador; si no las tiene, o si se eligió «Quieto», el cambio es directo.
 
 No usa librerías ni se compila. Los scripts viajan juntos en un solo archivo, dentro del ejecutable.
 
@@ -99,14 +110,18 @@ No usa librerías ni se compila. Los scripts viajan juntos en un solo archivo, d
 | `index.html`, `style.css`, `boot.js` | Estructura, aspecto y tema |
 | `base.js` | Lo que usan los demás, y en qué estado está todo |
 | `live.js` | Las páginas y la conexión con el programa |
-| `sums.js` | Cuánto suma un rato: extremos, promedio, tiempo dentro de lo normal y eventos |
-| `now.js`, `chart.js`, `history.js`, `facts.js`, `settings.js`, `phone.js` | Cada parte de la página |
+| `motion.js` | Cómo se pasa de un estado a otro: páginas, números, botones y gráficos |
+| `sums.js` | De la carga a los watts, y cuánto suma un rato: extremos, promedio, energía, tiempo dentro de lo normal y eventos |
+| `now.js`, `power.js`, `history.js`, `facts.js`, `settings.js`, `phone.js` | Cada parte de la página |
+| `chart.js`, `curve.js` | Los perfiles y la curva del UPS |
 | `hello.js` | La bienvenida, con su propio dibujo del UPS mientras se la ve |
 | `ground.js` | El relieve del fondo |
 | `solid.js`, `ups.js`, `engine.js`, `scene.js` | El dibujo en 3D: las formas, el UPS, WebGL y cómo se maneja |
 | `pair.html`, `pair.js` | Lo que ve un celular hasta que muestra su clave |
 
 El UPS está hecho a partir de las fotos y medidas del fabricante. Se ilumina como en un estudio: refleja lámparas que no se ven, y la sombra de los rincones sale de dividir el modelo en celdas de 5 mm, que solo se calculan cuando cambia. Por dentro, el tipo y el tamaño de las partes son reales, pero no su lugar exacto, y la página lo dice.
+
+Para desarmarlo, cada pieza dice con qué parte va, y cada parte, cuánto se aleja y en qué momento. Los cables se estiran: una punta sigue a una parte y la otra a otra. Mientras se mueve, las sombras se calculan en cada cuadro y la de los rincones solo de a ratos, porque tarda más.
 
 La página se entera de cada cambio por una conexión que queda abierta (`/live`). Si pasan 25 segundos sin novedades, dice que VoltScope no contesta y deja de mostrar el último valor como si fuera de ahora.
 
@@ -128,8 +143,7 @@ El permiso del firewall lo pide Windows, una sola vez: vale para este programa, 
 |---|---|
 | Un día entero sin desconexiones | El cable USB nuevo. Si sigue igual, el problema es la placa USB del UPS |
 | Autonomía y salud de la batería propias, y apagar la PC antes que Windows | La batería nueva |
-| Órdenes al UPS, como silenciar la alarma | La batería nueva, y resolver el regreso programado |
-| Los watts reales, desde WattScope | — |
+| Órdenes al UPS: alarma, autotest, apagar y volver a prender, ahorro de energía y horarios | Probar las que faltan con la PC en la pared. Cómo las manda UPSMON está en la [investigación](RESEARCH.md#cómo-las-manda-upsmon-pro) |
 
 ## Riesgos conocidos
 

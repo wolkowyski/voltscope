@@ -1,5 +1,8 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
+const L = (es, en) => (document.documentElement.lang === "en" ? en : es);
+for (const node of document.querySelectorAll("[data-en]"))
+  node.textContent = L(node.textContent, node.dataset.en);
 async function pair(key) {
   $("enter").disabled = true;
   $("say").textContent = "";
@@ -9,9 +12,15 @@ async function pair(key) {
       location.replace("/");
       return;
     }
-    $("say").textContent = "Esa clave no es la de ahora. Fijate en la PC si cambió.";
+    $("say").textContent = L(
+      "Esa clave no es la de ahora. Fijate en la PC si cambió.",
+      "That key is not the one of now. Check on the PC whether it changed.",
+    );
   } catch {
-    $("say").textContent = "La PC no responde. Fijate si VoltScope sigue abierto.";
+    $("say").textContent = L(
+      "La PC no responde. Fijate si VoltScope sigue abierto.",
+      "The PC does not answer. Check whether VoltScope is still open.",
+    );
   }
   $("enter").disabled = false;
 }

@@ -2,6 +2,36 @@
 
 Lo más nuevo, arriba.
 
+## 0.3.0
+
+**Consumo**
+- Página nueva: el porcentaje de carga que informa el UPS, los watts y los VA estimados, y cuánto queda antes del límite.
+- Los kWh y el gasto de hoy, del mes y a fin de mes, con el precio que pongas. El gráfico va de las últimas 24 horas a los últimos 30 días.
+- Los watts van siempre como un rango. Se afinan con un medidor de enchufe o con lo que dice WattScope, si está abierto.
+- Avisa cuando estás cerca del límite.
+
+**Español e inglés**
+- Un botón arriba cambia toda la página, los avisos y el menú del ícono.
+
+**La curva de tu UPS**
+- En Datos, un gráfico con lo que salió para cada tensión que entró. Muestra en qué tensión empieza a subirla y cuándo la suelta, algo que no dice ningún manual.
+
+**El dibujo**
+- El UPS se desarma: cada pieza se separa y se puede tocar para saber qué hace. Son nuevas los relés, los transistores, los capacitores, el microcontrolador, la alarma y la placa USB.
+- Mucho más detalle por dentro, y la electricidad corre más rápido cuanto más consumís.
+
+**Movimiento**
+- Las páginas se deslizan según su lugar en el menú, y las tensiones vuelan hasta la barra de arriba.
+- Los números giran como en un medidor, y los gráficos se dibujan al cambiar de período.
+
+**Arreglos**
+- El perfil de 1 hora perdía lo anterior al reiniciar el programa, y decía un mínimo que no era.
+- Los botones debajo del dibujo se corrían al cambiar de vista.
+- Al cambiar de tema, los gráficos del historial seguían con los colores del otro.
+- Un corte que empezó un día y siguió al otro contaba en el resumen del segundo, pero no aparecía en su lista.
+- Con «Quieto», el dibujo del UPS igual giraba al cambiar de vista.
+- Una tensión que iba y venía cerca del límite quedaba anotada como muchas bajas sueltas. Ahora es una sola hasta que vuelve por 2 minutos, y las viejas se juntan al leerlas.
+
 ## 0.2.0
 
 **Cuánto entra, cuánto sale y qué hace el UPS**

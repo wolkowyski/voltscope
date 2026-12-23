@@ -7,12 +7,13 @@ use std::time::{Duration, SystemTime};
 
 use crate::answer::{Answer, Battery, Rating, Reading};
 use crate::config::Config;
+use crate::curve::Curve;
 use crate::events::{Event, Kind, Watch};
 use crate::history::History;
-use crate::json;
 use crate::notices::{Notice, Notices};
 use crate::ups::{Extras, Ups};
 use crate::win::awake;
+use crate::{json, lang, say};
 
 /// Each answer of the UPS can be read for about 0.4 s.
 const PACE: Duration = Duration::from_millis(200);
@@ -39,8 +40,9 @@ struct Inner {
     watch: Watch,
     notices: Notices,
     to_tell: VecDeque<Notice>,
-    /// The input and the output of the last hour.
-    recent: VecDeque<(u64, f64, f64)>,
+    curve: Curve,
+    /// The input, the output and the load of the last hour.
+    recent: VecDeque<(u64, [f64; 3])>,
     reading: Option<Reading>,
     volts: Option<f64>,
     charge: Option<f64>,
@@ -85,6 +87,7 @@ impl Hub {
             watch: Watch::default(),
             notices: Notices::default(),
             to_tell: VecDeque::new(),
+            curve: Curve::load(&dir),
             recent: VecDeque::new(),
             reading: None,
             volts: None,
@@ -168,14 +171,18 @@ impl Hub {
             let news = inner.watch.finish(last, now());
             inner.note(news);
             inner.history.flush();
+            inner.curve.save();
         });
     }
 
     /// So that the user sees what they look like.
     pub fn try_notice(&self) {
         self.lock().to_tell.push_back(Notice {
-            title: "Así avisa VoltScope".into(),
-            text: "Si se corta la luz o la tensión anda mal, te enterás acá.".into(),
+            title: say!("Así avisa VoltScope", "This is how VoltScope tells you"),
+            text: say!(
+                "Si se corta la luz o la tensión anda mal, te enterás acá.",
+                "If the power goes out or the voltage is wrong, you will know here."
+            ),
         });
     }
 
@@ -194,8 +201,9 @@ impl Hub {
     pub fn set_config(&self, changes: &str) -> Result<(), String> {
         self.change(|inner| {
             let config = inner.config.with(changes)?;
-            let failed = |e| format!("No se pudo guardar: {e}");
+            let failed = |e| say!("No se pudo guardar: {e}", "It could not be saved: {e}");
             config.save(&self.dir).map_err(failed)?;
+            lang::choose(config.lang);
             inner.config = config;
             Ok(())
         })
@@ -204,7 +212,13 @@ impl Hub {
     pub fn summary(&self) -> Summary {
         let inner = self.lock();
         let correction = |e: &&Event| matches!(e.kind, Kind::Boost | Kind::Trim);
-        let open = inner.watch.open().find(|e| !correction(e)).cloned();
+        let told = |e: &&Event| {
+            matches!(
+                e.kind,
+                Kind::Outage | Kind::Low | Kind::High | Kind::Off | Kind::Silent
+            )
+        };
+        let open = inner.watch.going_on().find(told).cloned();
         let answers = !inner.watch.open().any(|e| e.kind == Kind::Silent);
         Summary {
             reading: inner.reading.filter(|_| answers),
@@ -224,7 +238,9 @@ impl Hub {
     /// Everything that a page needs to begin. `phone`: it is not on this PC.
     pub fn state_json(&self, phone: bool) -> String {
         let inner = self.lock();
-        let point = |(t, input, output): &(u64, f64, f64)| format!("[{t},{input:.0},{output:.0}]");
+        let point = |(t, [input, output, load]): &(u64, [f64; 3])| {
+            format!("[{t},{input:.0},{output:.0},{load:.0}]")
+        };
         let recent = inner.recent.iter().map(point);
         format!(
             r#"{{"version":"{}","now":{},"recent":{},"volts":{},"events":{}}}"#,
@@ -242,6 +258,10 @@ impl Hub {
 
     pub fn events_json(&self) -> String {
         self.lock().history.events_json()
+    }
+
+    pub fn curve_json(&self) -> String {
+        self.lock().curve.json()
     }
 
     /// Waits for something newer than `seen` and gives it, or None if there is still nothing.
@@ -288,10 +308,23 @@ impl Inner {
                 let (low, high) = range.unwrap_or((new, new));
                 *range = Some((low.min(new), high.max(new)));
             }
-            self.history.add(now, reading.input, reading.output);
+            let Reading {
+                input,
+                output,
+                load,
+                ..
+            } = reading;
+            if self.history.add(now, input, output, load) {
+                self.curve.save();
+            }
+            // With its outlets off there is nothing to learn.
+            if !self.watch.open().any(|e| e.kind == Kind::Off) {
+                self.curve.add(input, output);
+            }
         }
         self.last = now;
-        self.recent.push_back((now, reading.input, reading.output));
+        let point = [reading.input, reading.output, reading.load];
+        self.recent.push_back((now, point));
         while self.recent.front().is_some_and(|(t, ..)| t + RECENT < now) {
             self.recent.pop_front();
         }
@@ -310,7 +343,7 @@ impl Inner {
 
     fn tell(&mut self, now: u64) {
         let (notices, reading) = (&mut self.notices, self.reading.as_ref());
-        let wanted = self.watch.open().filter(|e| self.config.tells(e.kind));
+        let wanted = self.watch.going_on().filter(|e| self.config.tells(e.kind));
         let new = wanted.filter_map(|event| notices.going_on(now, event, reading));
         self.to_tell.extend(new);
     }

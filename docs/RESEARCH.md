@@ -11,7 +11,7 @@ Relevamiento del 23-12-2026 sobre un solo equipo, sin tocar drivers. Lo que se h
 - Jugando, la PC usa casi todo lo que el UPS puede entregar (510 W).
 - **La batería está muerta y el UPS no lo avisa.** En un corte real apagó la PC al instante, y hasta medio segundo antes informaba 100 % de carga, 13,7 V y ninguna alerta de reemplazo.
 - El autotest tampoco sirve para saberlo: con la batería muerta dio «aprobado».
-- Cualquier programa puede silenciar la alarma, pedir el autotest y apagar la salida, sin administrador. El regreso programado todavía no es confiable. VoltScope no manda ninguna orden.
+- Cualquier programa puede silenciar la alarma, pedir el autotest y apagar la salida, sin administrador. Ya se sabe cómo se programan los tiempos, pero falta probarlo. VoltScope no manda ninguna orden.
 - Hasta cambiar la batería, el UPS solo estabiliza la tensión. No cubre ni un microcorte. Por eso VoltScope empieza por la tensión.
 
 ## Equipo
@@ -60,7 +60,7 @@ El primer byte cuenta cuánto llegó de la respuesta: 47 es una completa. Con ot
 | Con red / a batería, batería baja | respuesta original | Buena: la tensión de entrada pasa a 0 en la primera medición. **No usar los campos HID solos**: al agotarse la batería dijeron «con red» sin haber red |
 | Sobrecarga | `0x0A`, `0x26` | Sin probar. Dio una falsa alarma en el autotest |
 | Tensión de entrada y salida | respuesta original | Buena, en pasos de 2 V |
-| Frecuencia | respuesta original | 49,7 Hz fijos en toda la prueba. El HID la corta en 49 |
+| Frecuencia | respuesta original | Casi no se mueve: 49,7 Hz a la mañana y 50,0 a la tarde. El HID corta los decimales |
 | Tensión de batería | respuesta original | Mide el cargador, 13,7 a 13,9 V. Con red **no dice si la batería está sana**; a batería cae enseguida y ahí sí |
 | Autotest | `0x15` | **Engañoso**: 5 = en curso, 1 = aprobado, aun con la batería muerta |
 | Carga de la batería | `0x0E` | **Engañosa con red**: 97 a 100 % con la batería muerta. A batería bajó de 96 a 0 % en 3 s |
@@ -83,17 +83,29 @@ El 23-12 a las 11:33 llegaban entre 190 y 204 V. Durante los 15 minutos que se g
 | 194 V | 222 V | +28 V |
 | 198 V | 226 V | +28 V |
 
-Siguió subiéndola con 204 V, así que la suelta más arriba de lo que la toma. No se vio en qué tensión cambia, ni cuánto baja cuando es alta.
+Más tarde, con 206 a 208 V de entrada, siguió subiéndola y llegó a entregar 238 V. Después del reinicio, con 202 a 206 V, la dejó pasar como venía. O sea que entre esas tensiones depende de dónde venga: la suelta más arriba de lo que la toma. La página de Datos junta cada lectura y va mostrando los dos bordes. Bajarla todavía no se vio.
 
-### El porcentaje de carga no alcanza para saber los watts
+### El porcentaje de carga y los watts
 
-| CPU + placa de video | Informa el UPS |
-|---|---|
-| 50 W | 5 a 8 % |
-| 71 W | 10 % |
-| 97 W | 10 % |
+Se comparó lo que informa el UPS con lo que miden el procesador y la placa de video, sin mandarle nada al UPS. Las columnas de la derecha son una estimación de todo lo que colgaba de él: el resto de la PC, lo que pierde la fuente y los monitores, uno en las tres primeras filas y dos en las demás.
 
-Según el protocolo es un porcentaje de la **corriente** máxima, no de los watts. El UPS declara 4 A, así que el 10 % son unos 88 VA: menos que el procesador y la placa de video solos en la última fila, y no se movió entre 71 y 97 W. Sirve como indicio y para avisar sobrecarga; los watts salen mejor de WattScope. Falta medir con cargas altas.
+| Procesador + placa de video | Salida del UPS | Carga que informa | Total estimado | Corriente |
+|---|---|---|---|---|
+| 50 W | 222 V | 5 a 8 % | 133 W | 0,63 A |
+| 71 W | 222 V | 10 % | 157 W | 0,74 A |
+| 97 W | 222 V | 10 % | 187 W | 0,89 A |
+| 128 W | 233 V, subiendo | 15 % | 245 W | 1,11 A |
+| 156 W | 233 V, subiendo | 15 % | 279 W | 1,26 A |
+| 132 W | 204 V | 22 % | 245 W | 1,26 A |
+| 175 W | 233 V, subiendo | 20 a 24 % | 302 W | 1,36 A |
+| 192 W | 233 V, subiendo | 22 a 27 % | 324 W | 1,46 A |
+| 195 W | 204 V | 41 % | 324 W | 1,67 A |
+
+**El porcentaje crece con el cuadrado de la corriente** (deducido). Con 2,77 A como el 100 %, `corriente = 2,77 × √(carga)` acierta estas nueve filas con un error de hasta 18 %. El protocolo dice que es un porcentaje de la corriente máxima, a secas, pero así no cierra. Con el cuadrado también se explica por qué un monitor solo figura como 0 %, y por qué marca menos cuando sube la tensión: con más volts, los mismos watts piden menos corriente.
+
+De ahí salen los watts: `corriente × tensión de salida × 0,95`, que es el factor de potencia de una fuente de PC. Se muestran con un margen de 20 %, porque el total estimado también tiene el suyo. Con un medidor de enchufe se corrige y el margen baja a 10 %.
+
+Falta medir con cargas altas. Según esta cuenta, los 510 W del manual llegan cerca de 80 %, y por eso VoltScope avisa desde ahí.
 
 ## El problema del USB
 
@@ -148,8 +160,23 @@ Probadas el 23-12 con la PC en la pared y un monitor en el UPS (`data/ordenes-20
 | Autotest | `0x15` = 1 | **Funciona, pero no sirve de diagnóstico.** Duró menos de 3 s de los 10 previstos y terminó en «aprobado» |
 | Apagar la salida | `0x0F` = 1 | **Funciona.** Corta a los 12 s, tres de tres. La tensión de salida pasa a 0 y se prende el bit de apagado |
 | Volver a encender | `0x0F` = 0 | Volvió a los 32 s, dos de dos, aunque en el medio se mandaron otras órdenes |
-| Regreso programado | `0x10`, minutos | **Sin resolver.** Guarda cuatro dígitos, uno por byte. Con `01 00 00 00`, un minuto, volvió sola a los 85 s, y otra vez a los 90 s; con `00 01 00 00` y `00 00 00 01` no volvió en el tiempo esperado |
-| Apagado inminente | `0x27` | No se probó: no está documentado qué hace |
+| Regreso programado | `0x10`, minutos | **Explicado, falta probarlo con otros tiempos.** Con `01 00 00 00`, un minuto, volvió sola a los 85 s, y otra vez a los 90 s: son los 12 s hasta apagarse, el minuto y lo que tarda en arrancar. Con `00 01 00 00` y `00 00 00 01` no volvió porque el primer byte es el menos importante: eran 256 minutos y muchos más |
+| Apagado inminente | `0x27` | No se probó. UPSMON lo usa para el ahorro de energía en otros modelos |
+
+### Cómo las manda UPSMON Pro
+
+Se miró qué escribe su servicio en el USB, sin ejecutarlo. Coincide con lo que se midió y con el [controlador de NUT](https://github.com/networkupstools/nut/blob/master/drivers/powercom-hid.c) para estos equipos. Lo que no está en la tabla de arriba está **sin probar** en este UPS.
+
+| Función | Orden del protocolo | Por USB |
+|---|---|---|
+| Autotest rápido, hasta batería baja, cancelar | `T`, `TL`, `CT` | `0x15` = 1, 2, 3 |
+| Autotest de n minutos | `T<n>` | `0x15` = n + 3 |
+| Apagar la salida | `S<n>` | `0x0F` = un número de la lista: 1 son 12 s, 2 son 18 s y así de a 6 hasta 9, que es 1 minuto; de 10 a 18 son de 2 a 10 minutos |
+| Apagar y volver después de m minutos | `S<n>R<m>` | Primero `0x10` = m en dos bytes, el menos importante adelante; después `0x0F` como arriba |
+| Alarma | `Q` | `0x13` = 1 o 2, según cómo esté |
+| Ahorro de energía | `G1`, `G0` | `0x27` = 1 o 0 en unos modelos. En otros, la orden escrita tal cual |
+
+Para esto último, UPSMON escribe `AD 00 01` y después el texto de la orden en los reportes `0xA0` a `0xA4`: en el primero, el largo más uno y seis letras, y en los demás, siete. Si este UPS lo acepta, también se le podrían preguntar los watts, cuántos cortes tuvo y su modelo. Falta probarlo, y hacerlo con la PC en la pared.
 
 **Falsas alarmas.** Al pasar a batería y volver, la comunicación interna del UPS se ensucia. Durante unos 4 s el HID informó 165 % de carga, sobrecarga y batería para reemplazar, todo falso. La respuesta original llegó visiblemente rota y se pudo descartar. Por eso VoltScope decide con esa respuesta y no con los campos HID. Windows también se confundió: anotó dos cambios de alimentación, y uno fue al volver la salida, sin ningún corte.
 
@@ -157,7 +184,7 @@ Probadas el 23-12 con la PC en la pared y un monitor en el UPS (`data/ordenes-20
 
 El monitor enchufado se informó siempre como 0 %: los consumos chicos no se ven.
 
-El protocolo serie tiene más: watts, historial de cortes, fecha de batería. El chip USB no las pregunta, y no hay ningún reporte para pedírselas.
+El protocolo serie tiene más: watts, historial de cortes, fecha de batería. El chip USB no las pregunta por su cuenta.
 
 ## Los dos cortes grabados
 
@@ -188,7 +215,7 @@ La PC va directo a la pared. Al UPS se le deja solo el USB y una carga chica, co
 
 ## Falta saber
 
-- Cómo se programa bien el regreso de la salida.
+- Si el regreso de la salida anda con otros tiempos, y si acepta órdenes escritas tal cual.
 - Si el cable nuevo termina con las desconexiones. Si no, el problema es la placa USB del UPS.
 - Si el valor de «falla» guarda un microcorte.
-- Cuánto se aleja su porcentaje de carga con consumos altos.
+- Si la cuenta de los watts se sostiene con consumos altos.

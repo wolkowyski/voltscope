@@ -1,29 +1,40 @@
 /* ---------- pages, and the line to the collector ---------- */
-const PAGES = ["bienvenida", "ahora", "historial", "datos", "ajustes"];
+const PAGES = ["bienvenida", "ahora", "consumo", "historial", "datos", "ajustes"];
 if (remote) $("brand").href = "#/ahora"; // the welcome is about setting up the PC
 let page = "";
+/** What each page asks for when it opens, and again with each five minutes that end. */
+const LOADERS = { historial: loadHistory, consumo: loadPower, datos: loadCurve };
 function route() {
   // With a bar, so that the browser does not look for a part of the page with that name and go to it.
   const [, asked, part] = location.hash.split("/"),
     first = !S.config?.welcomed || S.config.welcomed === "on" || remote ? "ahora" : "bienvenida",
     next = PAGES.includes(asked) && !(remote && asked === "bienvenida") ? asked : first;
   if (!S.config) return;
+  if (!page || next === page) go(next, part);
+  else melt(PAGES.indexOf(next) > PAGES.indexOf(page) ? "next" : "back", () => go(next, part));
+}
+/** While they melt, the figures at the top are the ones of the page that is seen. */
+function go(next, part) {
   if (page === "bienvenida" && next !== page) leaveHello();
   const changed = page !== next;
   page = document.body.dataset.page = next;
+  if (changed) document.body.dataset.hero = page === "ahora" ? "yes" : "no";
   for (const id of PAGES) $(id).hidden = id !== page;
   for (const a of $("menu").children) {
     if (a.hash === `#/${page}`) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
   if (changed) scrollTo({ top: 0, behavior: "instant" });
-  if (page === "historial") loadHistory();
+  LOADERS[page]?.();
   if (page === "ajustes") showSettings(part);
   if (page === "ahora") enterScene();
   ground.wake();
   render();
 }
 addEventListener("hashchange", route);
+new IntersectionObserver(([entry]) => {
+  if (page === "ahora") document.body.dataset.hero = entry.isIntersecting ? "yes" : "no";
+}).observe($("volts"));
 // The icon on the home screen opens with the key in the address: it is of no use any more.
 if (remote && location.hash && !location.hash.startsWith("#/")) history.replaceState(null, "", "/");
 
@@ -33,7 +44,15 @@ function render() {
     drawChart();
     if (!awake) drawStill();
   }
-  if (page === "datos") renderFacts();
+  if (page === "datos") {
+    renderFacts();
+    renderCurve();
+  }
+  if (page === "consumo") renderMeters();
+  if (page === "ajustes") {
+    renderSide();
+    if (!remote) renderGauge();
+  }
   if (page === "bienvenida") renderHello();
   if (sheet.open && sheetFact) renderSheet();
 }
@@ -95,10 +114,10 @@ function hear(now) {
     was = S.now?.reading;
   adopt(now);
   if (now.reading && now.at !== before) {
-    const { input, output } = now.reading;
-    S.recent.push([now.at, input, output]);
+    const { input, output, load } = now.reading;
+    S.recent.push([now.at, input, output, load]);
     while (S.recent[0]?.[0] < now.at - 36e5) S.recent.shift();
-    if (!isOpen("outage")) keepStretch(now.at, now.at - before, input, output);
+    if (!isOpen("outage")) keepStretch(now.at, now.at - before, [input, output, load]);
   }
   if (now.noted !== noted) {
     noted = now.noted;
@@ -107,7 +126,7 @@ function hear(now) {
       .then((events) => {
         S.events = events;
         render();
-        if (page === "historial") loadHistory();
+        if (page === "historial" && past) renderHistory();
       })
       .catch(() => {});
   }
@@ -115,19 +134,19 @@ function hear(now) {
   render();
 }
 /** The five minutes that are going on: the page works them out like the collector does. */
-function keepStretch(ms, passed, input, output) {
+function keepStretch(ms, passed, figures) {
   const start = Math.floor(ms / 3e5) * 300,
     last = S.volts.at(-1),
     seconds = passed > 0 && passed <= 5000 ? passed / 1000 : 0;
   if (last?.[0] !== start) {
-    S.volts.push([start, seconds, input, input, input, output, output, output]);
+    S.volts.push([start, seconds, ...figures.flatMap((v) => [v, v, v])]);
     while (S.volts[0][0] < start - 86400) S.volts.shift();
-    if (page === "historial") loadHistory();
+    LOADERS[page]?.();
     return;
   }
   last[1] += seconds;
   const share = last[1] ? seconds / last[1] : 0;
-  [input, output].forEach((v, i) => {
+  figures.forEach((v, i) => {
     const at = 2 + i * 3;
     if (last[at] == null) last.splice(at, 3, v, v, v);
     last[at] = Math.min(last[at], v);
@@ -139,7 +158,7 @@ let retry = 0;
 function lost() {
   S.alive = false;
   if (S.config) render();
-  else setText($("link-text"), "VoltScope no contesta");
+  else setText($("link-text"), L("VoltScope no contesta", "VoltScope does not answer"));
   clearTimeout(retry);
   retry = setTimeout(connect, 3000);
 }
@@ -163,7 +182,19 @@ document.addEventListener("visibilitychange", () => {
 /* The button of the top that goes from dark to light and back. */
 $("shade").append(icon("sun"), icon("moon"));
 $("shade").addEventListener("click", () =>
-  chooseLook("theme", document.documentElement.dataset.theme === "dark" ? "light" : "dark"),
+  melt("looks", () =>
+    chooseLook("theme", document.documentElement.dataset.theme === "dark" ? "light" : "dark"),
+  ),
 );
+/* And the one of the language. */
+async function chooseLang(next) {
+  if (next === lang) return;
+  if (remote) keep("lang", next);
+  else if (await send("/config", `lang=${next}`)) return; // the page already says that it does not answer
+  location.reload();
+}
+$("lang").addEventListener("click", () => chooseLang(lang === "es" ? "en" : "es"));
+onPick($("langs"), "lang", chooseLang);
+mark($("langs"), "lang", lang);
 $("close").append(icon("close"));
 connect();

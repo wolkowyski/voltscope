@@ -235,14 +235,18 @@ const Solids = (() => {
       }
       return this;
     }
-    /** A cable along several Bézier curves, one after another. */
-    hose(curves, r, sides = 10, steps = 18) {
+    /**
+     * A cable along several Bézier curves, one after another. `tied`: each of its ends is on a part of its own, so
+     * every point says how far along it is, in the place of its light.
+     */
+    hose(curves, r, sides = 10, steps = 18, tied = false) {
       let last = null,
         before = null,
         side = [0, 0, 1];
-      for (const curve of curves)
+      for (const [nth, curve] of curves.entries())
         for (let s = last ? 1 : 0; s <= steps; s++) {
           const t = s / steps,
+            along = tied ? (nth + t) / curves.length : this.e,
             p = bezier(curve, t),
             dir = unit(sub(bezier(curve, Math.min(t + 0.01, 1)), bezier(curve, Math.max(t - 0.01, 0))));
           const flat = cross(dir, side),
@@ -256,13 +260,18 @@ const Solids = (() => {
                 v,
                 Math.sin(a),
               );
-            return [add(p, n, r), n];
+            return [add(p, n, r), n, along];
           });
           if (last) {
+            const light = this.e;
             for (let k = 0; k < sides; k++) {
               const [A, B, C, D] = [last[k], last[k + 1], ring[k + 1], ring[k]];
-              for (const q of [A, B, C, A, C, D]) this.p(...q);
+              for (const [at, looks, far] of [A, B, C, A, C, D]) {
+                this.e = far;
+                this.p(at, looks);
+              }
             }
+            this.e = light;
             this.boxes.push([
               ...p.map((q, i) => Math.min(q, before[i]) - r),
               ...p.map((q, i) => Math.max(q, before[i]) + r),

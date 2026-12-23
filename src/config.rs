@@ -1,13 +1,12 @@
 //! What the user chose, in a text file with one `name=value` per line.
 
-use std::fs::File;
-use std::io::Write;
 use std::path::Path;
 
 use crate::events::{Kind, Limits};
-use crate::json;
+use crate::lang::Lang;
 use crate::notices::topic;
-use crate::win::random;
+use crate::win::{random, replace};
+use crate::{json, say};
 
 const FILE: &str = "config.txt";
 /// 220 V ± 8 %: where the ENRE begins to fine the distributors of Buenos Aires (Resolution 538/2025).
@@ -22,7 +21,11 @@ const MIDDLE: f64 = 220.0;
 const LONGEST_NAME: usize = 24;
 pub const OUTLETS: usize = 4;
 /// What there are notices of. The name of each setting begins with `notice_`.
-pub const TOPICS: [&str; 4] = ["outage", "range", "correction", "silent"];
+pub const TOPICS: [&str; 5] = ["outage", "range", "correction", "silent", "load"];
+/// What a kWh may cost, in any currency.
+const DEAREST: f64 = 1e6;
+/// How far from the estimate a meter can be before it is a mistake.
+const GAUGES: std::ops::RangeInclusive<f64> = 0.4..=2.5;
 const NEW_KEY: &str = "new";
 const KEY_LENGTH: usize = 16;
 /// 32 letters that are not mistaken for one another, in case the key has to be typed.
@@ -47,6 +50,11 @@ pub struct Config {
     pub phone: Option<String>,
     /// The welcome was seen already.
     pub welcomed: bool,
+    pub lang: Lang,
+    /// What one kWh costs.
+    pub tariff: Option<f64>,
+    /// The watts of a meter over the ones that were worked out at that moment: it corrects the estimate.
+    pub gauge: Option<f64>,
 }
 
 impl Default for Config {
@@ -59,6 +67,9 @@ impl Default for Config {
             outlets: Default::default(),
             phone: None,
             welcomed: false,
+            lang: Lang::default(),
+            tariff: None,
+            gauge: None,
         }
     }
 }
@@ -67,20 +78,34 @@ fn switch(value: &str) -> Result<bool, String> {
     match value {
         "on" => Ok(true),
         "off" => Ok(false),
-        _ => Err("Se esperaba on u off.".into()),
+        _ => Err(say!("Se esperaba on u off.", "It has to be on or off.")),
     }
+}
+
+/// A number in that range, or why not.
+fn number(value: &str, range: std::ops::RangeInclusive<f64>) -> Result<f64, String> {
+    let number = value.replace(',', ".").parse::<f64>();
+    let number = number.map_err(|_| say!("Eso no es un número.", "That is not a number."))?;
+    let (least, most) = (range.start(), range.end());
+    range.contains(&number).then_some(number).ok_or_else(|| {
+        say!(
+            "Tiene que estar entre {least} y {most}.",
+            "It has to be between {least} and {most}."
+        )
+    })
 }
 
 impl Config {
     fn set(&mut self, name: &str, value: &str) -> Result<(), String> {
-        let volts = || {
-            value
-                .parse::<f64>()
-                .map_err(|_| "Eso no es un número.".to_string())
-        };
         match name {
-            "low" => self.limits.low = volts()?,
-            "high" => self.limits.high = volts()?,
+            "low" => self.limits.low = number(value, LOWEST..=MIDDLE - 1.0)?,
+            "high" => self.limits.high = number(value, MIDDLE + 1.0..=HIGHEST)?,
+            "tariff" if value.is_empty() => self.tariff = None,
+            "tariff" => self.tariff = Some(number(value, 0.0..=DEAREST)?).filter(|t| *t > 0.0),
+            "gauge" if value.is_empty() => self.gauge = None,
+            "gauge" => self.gauge = Some(number(value, GAUGES)?),
+            "lang" if value == Lang::English.id() => self.lang = Lang::English,
+            "lang" => self.lang = Lang::Spanish,
             "notices" => self.notices = switch(value)?,
             "plain_icon" => self.plain_icon = switch(value)?,
             "welcomed" => self.welcomed = switch(value)?,
@@ -88,8 +113,9 @@ impl Config {
                 let names: Vec<&str> = value.split('|').map(str::trim).collect();
                 let short = |name: &&str| name.chars().count() <= LONGEST_NAME;
                 if names.len() != OUTLETS || !names.iter().all(short) {
-                    return Err(format!(
-                        "Cada nombre puede tener hasta {LONGEST_NAME} letras."
+                    return Err(say!(
+                        "Cada nombre puede tener hasta {LONGEST_NAME} letras.",
+                        "Each name can have up to {LONGEST_NAME} letters."
                     ));
                 }
                 self.outlets = std::array::from_fn(|i| names[i].into());
@@ -122,24 +148,12 @@ impl Config {
         for (name, value) in changes.lines().filter_map(|line| line.split_once('=')) {
             new.set(name.trim(), value.trim())?;
         }
-        let Limits { low, high } = new.limits;
-        if !(LOWEST..MIDDLE).contains(&low) {
-            return Err(format!(
-                "La mínima tiene que estar entre {LOWEST} y {} V.",
-                MIDDLE - 1.0
-            ));
-        }
-        if !(high > MIDDLE && high <= HIGHEST) {
-            return Err(format!(
-                "La máxima tiene que estar entre {} y {HIGHEST} V.",
-                MIDDLE + 1.0
-            ));
-        }
         Ok(new)
     }
 
     fn entries(&self) -> Vec<(String, String)> {
         let switch = |on| if on { "on" } else { "off" }.to_string();
+        let optional = |v: Option<f64>| v.map(|v| v.to_string()).unwrap_or_default();
         let mut all = vec![
             ("low".into(), self.limits.low.to_string()),
             ("high".into(), self.limits.high.to_string()),
@@ -148,6 +162,9 @@ impl Config {
             ("outlets".into(), self.outlets.join("|")),
             ("phone".into(), self.phone.clone().unwrap_or_default()),
             ("welcomed".into(), switch(self.welcomed)),
+            ("lang".into(), self.lang.id().into()),
+            ("tariff".into(), optional(self.tariff)),
+            ("gauge".into(), optional(self.gauge)),
         ];
         let topics = TOPICS.iter().zip(self.topics);
         all.extend(topics.map(|(name, on)| (format!("notice_{name}"), switch(on))));
@@ -162,17 +179,12 @@ impl Config {
         })
     }
 
-    /// Into another file that then takes its place: if the power goes halfway, the old one is whole.
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
         let lines = self.entries().into_iter();
         let lines: String = lines
             .map(|(name, value)| format!("{name}={value}\n"))
             .collect();
-        let new = dir.join(FILE).with_extension("new");
-        let mut file = File::create(&new)?;
-        file.write_all(lines.as_bytes())?;
-        file.sync_all()?;
-        std::fs::rename(new, dir.join(FILE))
+        replace(&dir.join(FILE), &lines)
     }
 
     /// The phones do not get the key: they already have it.
@@ -200,12 +212,12 @@ mod tests {
     fn what_is_saved_comes_back() {
         let dir = std::env::temp_dir().join(format!("voltscope-config-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let changes =
-            "low=205\nhigh=235\nnotice_range=off\nwelcomed=on\noutlets=Alargue|PC|Monitor 1|";
+        let changes = "low=205\nhigh=235\nnotice_range=off\nwelcomed=on\noutlets=Alargue|PC|Monitor 1|\nlang=en\ntariff=150,5\ngauge=1.12";
         let config = Config::default().with(changes).unwrap();
+        assert_eq!((config.lang, config.tariff), (Lang::English, Some(150.5)));
         config.save(&dir).unwrap();
         assert_eq!(Config::load(&dir), config);
-        assert_eq!(config.topics, [true, false, true, true]);
+        assert_eq!(config.topics, [true, false, true, true, true]);
         // One bad line does not spoil the rest.
         std::fs::write(dir.join(FILE), "low=abc\nhigh=240\n").unwrap();
         assert_eq!(
@@ -238,12 +250,24 @@ mod tests {
     }
 
     #[test]
-    fn refuses_limits_that_make_no_sense() {
+    fn refuses_numbers_that_make_no_sense() {
         for changes in [
-            "low=230", "low=100", "high=210", "high=300", "high=NaN", "low=NaN",
+            "low=230",
+            "low=100",
+            "high=210",
+            "high=300",
+            "high=NaN",
+            "low=NaN",
+            "tariff=-1",
+            "gauge=0",
+            "gauge=x",
         ] {
             assert!(Config::default().with(changes).is_err(), "{changes}");
         }
         assert!(Config::default().with("outlets=a|b").is_err());
+        // Nothing takes them away.
+        let config = Config::default().with("tariff=150\ngauge=1.12").unwrap();
+        let config = config.with("tariff=\ngauge=").unwrap();
+        assert_eq!((config.tariff, config.gauge), (None, None));
     }
 }

@@ -1,11 +1,9 @@
-/* ---------- the voltage profile ---------- */
-// Like the profile of a road on a map: how high it was at each moment, with the colours of the relief.
+/* ---------- what every profile has ---------- */
 /**
- * Draws a stretch of time on a canvas. `points`: `[ms, lowest, middle, highest, output]`. `gap`: more than this
- * without a point is a hole. `step`: seconds between two marks of the time. `hover`: where the mouse is, or null.
- * Gives what is needed to say what is under the mouse.
+ * A canvas as sharp as the screen and clean, or null if it does not show. `k`: how big a letter is here. `from` and `to`
+ * are the times at its sides, `bottom` and `top` its lowest and highest values: `x` and `y` say where each one goes.
  */
-function plotVolts(canvas, { from, to, points, gap, step, hover }) {
+function paperOf(canvas, { from, to, bottom, top }) {
   const W = canvas.clientWidth,
     H = canvas.clientHeight,
     pen = canvas.getContext("2d");
@@ -16,78 +14,138 @@ function plotVolts(canvas, { from, to, points, gap, step, hover }) {
   if (canvas.height !== Math.round(H * dpr)) canvas.height = Math.round(H * dpr);
   pen.setTransform(dpr, 0, 0, dpr, 0, 0);
   pen.clearRect(0, 0, W, H);
-  const { low, high } = S.config,
-    outs = points.map((p) => p[4]).filter((v) => v >= 50),
-    least = Math.min(low - 6, ...points.map((p) => p[1]), ...outs),
-    most = Math.max(high + 6, ...points.map((p) => p[3]), ...outs);
-  const bottom = Math.floor((least - 3) / 10) * 10,
-    top = Math.ceil((most + 3) / 10) * 10,
-    pad = { l: 44 * k, r: 14 * k, t: 14 * k, b: 28 * k },
+  pen.lineJoin = pen.lineCap = "round";
+  const style = (px, weight = 400) => {
+    pen.font = `${weight} ${px * k}px Bahnschrift, "DIN Alternate", system-ui, sans-serif`;
+  };
+  const pad = { l: 44 * k, r: 14 * k, t: 14 * k, b: 28 * k },
     end = H - pad.b,
     right = W - pad.r;
-  const x = (t) => pad.l + ((t - from) / (to - from)) * (right - pad.l),
-    y = (v) => pad.t + ((top - v) / (top - bottom)) * (end - pad.t);
-  const ink = colourOf("ink-2"),
-    rule = colourOf("rule"),
-    style = (px, weight = 400) => {
-      pen.font = `${weight} ${px * k}px Bahnschrift, "DIN Alternate", system-ui, sans-serif`;
-    };
-  const across = (v) => {
-    pen.beginPath();
-    pen.moveTo(pad.l, Math.round(y(v)) + 0.5);
-    pen.lineTo(right, Math.round(y(v)) + 0.5);
-    pen.stroke();
-  };
-
-  // The normal, and what is out of it.
-  pen.globalAlpha = 0.09;
-  pen.fillStyle = colourOf("normal");
-  pen.fillRect(pad.l, y(high), right - pad.l, y(low) - y(high));
-  pen.globalAlpha = 1;
   style(12.5);
   pen.textBaseline = "middle";
-  pen.textAlign = "right";
   pen.lineWidth = 1;
-  for (let v = bottom; v <= top; v += 10) {
-    pen.strokeStyle = rule;
-    pen.globalAlpha = v === NOMINAL ? 1 : 0.45;
-    across(v);
-    pen.globalAlpha = 1;
-    pen.fillStyle = ink;
-    pen.fillText(v, pad.l - 9 * k, y(v));
-  }
-  for (const [v, name] of [
-    [high, "high"],
-    [low, "low"],
-  ]) {
-    pen.strokeStyle = pen.fillStyle = colourOf(name);
-    pen.setLineDash([5 * k, 5 * k]);
-    across(v);
-    pen.setLineDash([]);
-    pen.textAlign = "left";
-    pen.fillText(
-      `${v} V, ${name === "high" ? "máxima" : "mínima"} normal`,
-      pad.l + 8 * k,
-      y(v) + (name === "high" ? -10 : 11) * k,
-    );
-  }
+  return {
+    ...{ pen, W, H, k, style, pad, end, right },
+    x: (t) => pad.l + ((t - from) / (to - from)) * (right - pad.l),
+    y: (v) => pad.t + ((top - v) / (top - bottom)) * (end - pad.t),
+  };
+}
+/** A line from side to side at a value, with its figure if it is one of the scale. `strong`: how much it is seen. */
+function drawLevel({ pen, k, pad, right, y }, v, strong, figure = true) {
+  const at = Math.round(y(v)) + 0.5;
+  pen.globalAlpha = strong;
+  if (figure) pen.strokeStyle = colourOf("rule");
+  pen.beginPath();
+  pen.moveTo(pad.l, at);
+  pen.lineTo(right, at);
+  pen.stroke();
+  pen.globalAlpha = 1;
+  if (!figure) return;
+  pen.textAlign = "right";
+  pen.fillStyle = colourOf("ink-2");
+  pen.fillText(v, pad.l - 9 * k, y(v));
+}
+/** A value that should not be crossed, with its name over the line or under it. */
+function drawLimit(paper, v, colour, name, up = 1) {
+  const { pen, k, pad, y } = paper;
+  pen.strokeStyle = pen.fillStyle = colourOf(colour);
+  pen.setLineDash([5 * k, 5 * k]);
+  drawLevel(paper, v, 1, false);
+  pen.setLineDash([]);
+  pen.textAlign = "left";
+  pen.fillText(name, pad.l + 8 * k, y(v) - up * 10 * k);
+}
+/** From here on, only what is drawn already shows. `shown`: from 0 to 1. */
+function clipTo({ pen, H, k, pad, right }, shown) {
+  pen.save();
+  pen.beginPath();
+  pen.rect(pad.l - 2 * k, 0, (right - pad.l) * shown + 4 * k, H);
+  pen.clip();
+}
+/** The hours along the foot. `step`: seconds between two of them. */
+function drawHours({ pen, H, k, pad, end, right, x }, { from, to, step }) {
   pen.textAlign = "center";
-  pen.fillStyle = ink;
+  pen.fillStyle = colourOf("ink-2");
   const zone = new Date(from).getTimezoneOffset() * 60;
   for (let t = Math.ceil((from / 1000 - zone) / step) * step + zone; t * 1000 < to; t += step) {
     const at = x(t * 1000);
     if (at < pad.l + 18 * k || at > right - 18 * k) continue;
     pen.fillText(clock(t * 1000), at, H - 11 * k);
-    pen.strokeStyle = rule;
+    pen.strokeStyle = colourOf("rule");
     pen.beginPath();
     pen.moveTo(at, end);
     pen.lineTo(at, end + 5 * k);
     pen.stroke();
   }
+}
+/** What can be joined with a line: more than `gap` between two points is a hole. */
+function runsOf(points, gap) {
+  const runs = [];
+  for (const p of points) {
+    const last = runs.at(-1);
+    if (last && p[0] - last.at(-1)[0] < gap) last.push(p);
+    else runs.push([p]);
+  }
+  return runs;
+}
+/** What is under the mouse: a line down and a ring at its height. Gives what is needed to say it. */
+function drawHover({ pen, k, pad, end, right, x, y }, points, hover) {
+  if (hover == null || !points.length) return { point: null };
+  const point = points.reduce((a, b) => (Math.abs(x(b[0]) - hover) < Math.abs(x(a[0]) - hover) ? b : a)),
+    px = x(point[0]);
+  pen.strokeStyle = colourOf("ink");
+  pen.lineWidth = 1;
+  pen.beginPath();
+  pen.moveTo(px, pad.t);
+  pen.lineTo(px, end);
+  pen.stroke();
+  pen.fillStyle = colourOf("panel");
+  pen.lineWidth = 2 * k;
+  pen.beginPath();
+  pen.arc(px, y(point[2]), 4.5 * k, 0, 7);
+  pen.fill();
+  pen.stroke();
+  return { point, px, left: pad.l, right };
+}
+/** Seconds between two hours of a whole day. */
+const dayStep = () => (innerWidth < 700 ? 21600 : 10800);
+const FIVE = 7e5, // more than this between two stretches of five minutes, in milliseconds, is a gap
+  HALF = 15e4;
+
+/* ---------- the voltage profile ---------- */
+// Like the profile of a road on a map: how high it was at each moment, with the colours of the relief.
+/**
+ * Draws a stretch of time on a canvas. `runs`: what can be joined, each one with its points,
+ * `[ms, lowest, middle, highest, output, whether it is five minutes]`. `step`: seconds between two marks of the time.
+ * `hover`: where the mouse is, or null. `shown`: how much is drawn already, from 0 to 1. Gives what is needed to say
+ * what is under the mouse.
+ */
+function plotVolts(canvas, { from, to, runs, step, hover, shown = 1 }) {
+  const { low, high } = S.config,
+    points = runs.flat(),
+    outs = points.map((p) => p[4]).filter((v) => v >= 50),
+    least = Math.min(low - 6, ...points.map((p) => p[1]), ...outs),
+    most = Math.max(high + 6, ...points.map((p) => p[3]), ...outs);
+  const bottom = Math.floor((least - 3) / 10) * 10,
+    top = Math.ceil((most + 3) / 10) * 10,
+    paper = paperOf(canvas, { from, to, bottom, top });
+  if (!paper) return null;
+  const { pen, W, H, k, style, pad, end, right, x, y } = paper,
+    ink = colourOf("ink-2");
+
+  // The normal, and what is out of it.
+  pen.globalAlpha = 0.09;
+  pen.fillStyle = colourOf("normal");
+  pen.fillRect(pad.l, y(high), right - pad.l, y(low) - y(high));
+  for (let v = bottom; v <= top; v += 10) drawLevel(paper, v, v === NOMINAL ? 1 : 0.45);
+  drawLimit(paper, high, "high", L(`${high} V, máxima normal`, `${high} V, highest normal`));
+  drawLimit(paper, low, "low", L(`${low} V, mínima normal`, `${low} V, lowest normal`), -1.1);
+  drawHours(paper, { from, to, step });
+  clipTo(paper, shown);
 
   // Outages and silences take the whole height: they are not a voltage. What the UPS corrects goes at the foot.
   for (const e of allEvents()) {
-    const until = Math.min(e.end ?? (isOpen(e.kind)?.start === e.start ? Date.now() : e.start), to);
+    const until = Math.min(untilOf(e), to);
     if (until < from || e.start > to) continue;
     const a = Math.max(x(e.start), pad.l),
       b = Math.max(x(until), a + 3);
@@ -104,15 +162,8 @@ function plotVolts(canvas, { from, to, points, gap, step, hover }) {
     }
   }
 
-  const runs = [];
-  for (const p of points) {
-    const last = runs.at(-1);
-    if (last && p[0] - last.at(-1)[0] < gap) last.push(p);
-    else runs.push([p]);
-  }
   const trace = (run, value, shift = 0) =>
     run.forEach((p, i) => pen[i ? "lineTo" : "moveTo"](x(p[0]), y(p[value]) + shift));
-  pen.lineJoin = pen.lineCap = "round";
   // What comes out, under what comes in.
   pen.strokeStyle = colourOf("ink");
   pen.globalAlpha = 0.7;
@@ -138,7 +189,7 @@ function plotVolts(canvas, { from, to, points, gap, step, hover }) {
     pen.strokeStyle = pen.fillStyle = colourOf(name);
     for (const run of runs) {
       // Between the lowest and the highest, if each point is a while, and down to the ground if it is a moment.
-      const wide = run.some((p) => p[1] !== p[3]);
+      const wide = run[0][5];
       pen.globalAlpha = wide ? 0.3 : 0.13;
       pen.beginPath();
       if (wide) {
@@ -159,9 +210,11 @@ function plotVolts(canvas, { from, to, points, gap, step, hover }) {
     }
     pen.restore();
   }
+  pen.restore();
 
   // The summit and the valley of what shows.
-  if (points.length > 1) {
+  if (points.length > 1 && shown >= 1) {
+    pen.textAlign = "center";
     const peak = points.reduce((a, b) => (b[3] > a[3] ? b : a)),
       valley = points.reduce((a, b) => (b[1] < a[1] ? b : a));
     style(13.5, 600);
@@ -181,22 +234,7 @@ function plotVolts(canvas, { from, to, points, gap, step, hover }) {
       pen.fillText(fmtV(v), px, py - up * 16 * k);
     }
   }
-  if (hover == null || !points.length) return { point: null };
-  const point = points.reduce((a, b) => (Math.abs(x(b[0]) - hover) < Math.abs(x(a[0]) - hover) ? b : a)),
-    px = x(point[0]);
-  pen.strokeStyle = colourOf("ink");
-  pen.lineWidth = 1;
-  pen.beginPath();
-  pen.moveTo(px, pad.t);
-  pen.lineTo(px, end);
-  pen.stroke();
-  pen.fillStyle = colourOf("panel");
-  pen.lineWidth = 2 * k;
-  pen.beginPath();
-  pen.arc(px, y(point[2]), 4.5 * k, 0, 7);
-  pen.fill();
-  pen.stroke();
-  return { point, px, left: pad.l, right };
+  return drawHover(paper, points, hover);
 }
 function hatch(pen, a, b, top, end, ink) {
   pen.save();
@@ -216,26 +254,24 @@ function hatch(pen, a, b, top, end, ink) {
 }
 /** Each five minutes as a point in their middle. */
 const asPoints = (volts) =>
-  volts.map(([t, , low, average, high, , out]) => [t * 1000 + 15e4, low, average, high, out]);
-/** A profile that says what is under the mouse. `spec` gives what to draw, or nothing. */
-function profile(canvas, tip, spec) {
-  let hover = null;
+  volts.map(([t, , low, average, high, , out]) => [t * 1000 + HALF, low, average, high, out, true]);
+/**
+ * A profile that says what is under the mouse. `spec` gives what to draw, or nothing. `plot` draws it and `tell` says a
+ * point in words. What it gives draws it again and says what it was, and `reveal` does it from the beginning to the end.
+ */
+function profile(canvas, tip, spec, plot, tell) {
+  let hover = null,
+    shown = 1,
+    turn = 0;
   function draw() {
     const what = S.config && spec(),
-      plot = what && plotVolts(canvas, { ...what, hover });
-    tip.hidden = !plot?.point;
-    if (tip.hidden) return;
-    const [t, low, middle, high, out] = plot.point,
-      whole = what.gap > GAP;
-    const after = out >= 50 ? `, salen ${nf0.format(out)}` : "";
-    setText(
-      tip,
-      whole
-        ? `${clock(t - 15e4)}: ${nf0.format(middle)} V, de ${nf0.format(low)} a ${nf0.format(high)}${after}`
-        : `${clock(t, true)}: entran ${fmtV(middle)}${after}`,
-    );
+      drawn = what && plot(canvas, { ...what, hover, shown });
+    tip.hidden = !drawn?.point;
+    if (tip.hidden) return what;
+    setText(tip, tell(drawn.point));
     const wide = tip.offsetWidth;
-    tip.style.left = `${Math.min(Math.max(plot.px - wide / 2, plot.left), plot.right - wide)}px`;
+    tip.style.left = `${Math.min(Math.max(drawn.px - wide / 2, drawn.left), drawn.right - wide)}px`;
+    return what;
   }
   canvas.addEventListener("pointermove", (e) => {
     hover = e.clientX - canvas.getBoundingClientRect().left;
@@ -246,40 +282,83 @@ function profile(canvas, tip, spec) {
     draw();
   });
   new ResizeObserver(draw).observe(canvas);
+  // The colours of the theme stay on the canvas until it is drawn again.
+  new MutationObserver(draw).observe(document.documentElement, {
+    attributeFilter: ["data-theme", "data-size"],
+  });
+  draw.reveal = () => {
+    const mine = ++turn; // the last one that began is the one that counts
+    glide(800, (k) => {
+      if (mine !== turn) return;
+      shown = k;
+      draw();
+    });
+  };
   return draw;
+}
+function tellVolts([t, low, middle, high, out, five]) {
+  const after = out >= 50 ? L(`, salen ${nf0.format(out)}`, `, ${nf0.format(out)} go out`) : "";
+  if (!five)
+    return (
+      L(`${clock(t, true)}: entran ${fmtV(middle)}`, `${clock(t, true)}: ${fmtV(middle)} come in`) + after
+    );
+  const [least, usual, most] = [low, middle, high].map(nf0.format);
+  return (
+    L(
+      `${clock(t - HALF)}: ${usual} V, de ${least} a ${most}`,
+      `${clock(t - HALF)}: ${usual} V, from ${least} to ${most}`,
+    ) + after
+  );
 }
 
 /* The one of now. */
 const MARKS = { 300: 60, 3600: 600, 86400: 10800 }; // seconds between marks
-const SPANS = { 300: "los últimos 5 minutos", 3600: "la última hora", 86400: "las últimas 24 horas" };
+const SPANS = {
+  300: L("los últimos 5 minutos", "the last 5 minutes"),
+  3600: L("la última hora", "the last hour"),
+  86400: L("las últimas 24 horas", "the last 24 hours"),
+};
 let span = Number(kept("span", 3600));
 if (!MARKS[span]) span = 3600;
+/** Reading by reading since VoltScope is open, and before that the five minutes that it kept. */
 function charted() {
   const to = Date.now(),
-    from = to - span * 1000;
-  const points =
-    span === 86400
-      ? asPoints(S.volts.filter(([t]) => t * 1000 >= from))
-      : S.recent.filter(([t, v]) => t >= from && v >= 50).map(([t, v, out]) => [t, v, v, v, out]);
-  return { from, to, points, gap: span === 86400 ? 7e5 : GAP, step: MARKS[span] };
+    from = to - span * 1000,
+    whole = span === 86400,
+    first = whole ? to : (S.recent[0]?.[0] ?? to);
+  const before = S.volts.filter(([t]) => t * 1000 + HALF >= from && (whole || t * 1000 + HALF <= first)),
+    since = whole ? [] : S.recent.filter(([t, v]) => t >= from && v >= 50);
+  const runs = [
+    ...runsOf(asPoints(before), FIVE),
+    ...runsOf(
+      since.map(([t, v, out]) => [t, v, v, v, out, false]),
+      GAP,
+    ),
+  ];
+  return { from, to, runs, step: MARKS[span] };
 }
-const plotNow = profile($("chart"), $("chart-tip"), charted);
+const plotNow = profile($("chart"), $("chart-tip"), charted, plotVolts, tellVolts);
 function drawChart() {
   if (!S.config) return;
-  plotNow();
-  const { points } = charted(),
-    said = points.length
-      ? `${capital(between(Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[3]))))} en ${SPANS[span]}.`
-      : "Todavía no hay lecturas de este rato. El perfil se va a ir dibujando solo.";
+  const points = plotNow().runs.flat(),
+    range = points.length && [Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[3]))];
+  const said = range
+    ? L(
+        `${capital(between(...range))} en ${SPANS[span]}.`,
+        `${capital(between(...range))} in ${SPANS[span]}.`,
+      )
+    : L(
+        "Todavía no hay lecturas de este rato. El perfil se va a ir dibujando solo.",
+        "There are no readings of this time yet. The profile will draw itself little by little.",
+      );
   if ($("chart").getAttribute("aria-label") !== said) $("chart").setAttribute("aria-label", said);
   setText($("chart-note"), said);
 }
-$("spans").addEventListener("click", (e) => {
-  const chosen = Number(e.target.dataset?.span);
-  if (!chosen) return;
-  span = chosen;
+onPick($("spans"), "span", (chosen) => {
+  span = Number(chosen);
   keep("span", span);
   mark($("spans"), "span", span);
   drawChart();
+  plotNow.reveal();
 });
 mark($("spans"), "span", span);

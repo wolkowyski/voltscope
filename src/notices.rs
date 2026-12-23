@@ -3,6 +3,7 @@
 
 use crate::answer::Reading;
 use crate::events::{Event, Kind};
+use crate::say;
 
 /// Between two notices of the same kind.
 const QUIET: u64 = 10 * 60_000;
@@ -17,7 +18,7 @@ pub struct Notice {
 fn patience(kind: Kind) -> Option<u64> {
     match kind {
         Kind::Outage | Kind::Off => Some(0),
-        Kind::Boost | Kind::Trim => Some(10_000),
+        Kind::Boost | Kind::Trim | Kind::Load => Some(10_000),
         Kind::Low | Kind::High => Some(30_000),
         Kind::Silent => Some(120_000),
         Kind::Glitch => None,
@@ -31,6 +32,7 @@ pub fn topic(kind: Kind) -> usize {
         Kind::Low | Kind::High | Kind::Glitch => 1,
         Kind::Boost | Kind::Trim => 2,
         Kind::Silent => 3,
+        Kind::Load => 4,
     }
 }
 
@@ -64,48 +66,70 @@ impl Notices {
         self.told.retain(|(kind, ..)| *kind != event.kind);
         self.told.push((event.kind, event.start, now));
         let volts = event.worst.unwrap_or_default();
-        let corrected = |does: &str| {
-            let r = r?;
-            let by = (r.output - r.input).abs();
-            let (input, output) = (r.input, r.output);
-            Some(format!(
-                "Entran {input:.0} V y salen {output:.0} V: {does} {by:.0} V, sin usar la batería."
-            ))
+        let corrected = |does: String| {
+            let Some(r) = r else { return String::new() };
+            let (input, output, by) = (r.input, r.output, (r.output - r.input).abs());
+            say!(
+                "Entran {input:.0} V y salen {output:.0} V: {does} {by:.0} V, sin usar la batería.",
+                "{input:.0} V come in and {output:.0} V go out: {does} {by:.0} V, without using the battery."
+            )
+        };
+        let lasting = || {
+            say!(
+                "Llegó a {volts:.0} V, y lleva más de 30 segundos así.",
+                "It reached {volts:.0} V, and it has been like this for over 30 seconds."
+            )
         };
         let (title, text) = match event.kind {
             Kind::Outage => (
-                "Se cortó la luz",
-                "El UPS pasó a batería. Guardá lo que estés haciendo.".into(),
+                say!("Se cortó la luz", "The power went out"),
+                say!(
+                    "El UPS pasó a batería. Guardá lo que estés haciendo.",
+                    "The UPS is on its battery. Save what you are doing."
+                ),
             ),
             Kind::Off => (
-                "El UPS apagó sus tomas",
-                "Hay luz, pero sus salidas quedaron sin tensión.".into(),
+                say!("El UPS apagó sus tomas", "The UPS turned its outlets off"),
+                say!(
+                    "Hay luz, pero sus salidas quedaron sin tensión.",
+                    "There is power, but its outlets have no voltage."
+                ),
             ),
-            Kind::Low => (
-                "Tensión baja",
-                format!("Llegó a {volts:.0} V, y lleva más de 30 segundos así."),
-            ),
-            Kind::High => (
-                "Tensión alta",
-                format!("Llegó a {volts:.0} V, y lleva más de 30 segundos así."),
-            ),
+            Kind::Low => (say!("Tensión baja", "Low voltage"), lasting()),
+            Kind::High => (say!("Tensión alta", "High voltage"), lasting()),
             Kind::Boost => (
-                "El UPS está subiendo la tensión",
-                corrected("suma").unwrap_or_default(),
+                say!(
+                    "El UPS está subiendo la tensión",
+                    "The UPS is raising the voltage"
+                ),
+                corrected(say!("suma", "it adds")),
             ),
             Kind::Trim => (
-                "El UPS está bajando la tensión",
-                corrected("saca").unwrap_or_default(),
+                say!(
+                    "El UPS está bajando la tensión",
+                    "The UPS is lowering the voltage"
+                ),
+                corrected(say!("saca", "it takes away")),
+            ),
+            Kind::Load => (
+                say!(
+                    "Estás cerca del límite del UPS",
+                    "You are close to the limit of the UPS"
+                ),
+                say!(
+                    "Usás el {volts:.0} % de lo que puede dar. Con 110 % se apaga en un minuto.",
+                    "You use {volts:.0} % of what it can give. With 110 % it turns off in a minute."
+                ),
             ),
             Kind::Glitch | Kind::Silent => (
-                "El UPS no contesta",
-                "Hace 2 minutos que no manda datos. Revisá el cable USB.".into(),
+                say!("El UPS no contesta", "The UPS does not answer"),
+                say!(
+                    "Hace 2 minutos que no manda datos. Revisá el cable USB.",
+                    "It has sent no data for 2 minutes. Check the USB cable."
+                ),
             ),
         };
-        Some(Notice {
-            title: title.into(),
-            text,
-        })
+        Some(Notice { title, text })
     }
 
     /// Only for what was told when it began, and that somebody is waiting for.
@@ -113,20 +137,22 @@ impl Notices {
         let same =
             |(kind, start, _): &(Kind, u64, u64)| (*kind, *start) == (event.kind, event.start);
         self.told.iter().find(|told| same(told))?;
-        if matches!(event.kind, Kind::Boost | Kind::Trim) {
-            return None;
-        }
         let title = match event.kind {
-            Kind::Outage => "Volvió la luz",
-            Kind::Off => "Las tomas tienen tensión otra vez",
-            Kind::Silent => "El UPS volvió a contestar",
-            _ => "La tensión volvió a la normalidad",
+            Kind::Outage => say!("Volvió la luz", "The power is back"),
+            Kind::Off => say!(
+                "Las tomas tienen tensión otra vez",
+                "The outlets have voltage again"
+            ),
+            Kind::Silent => say!("El UPS volvió a contestar", "The UPS answers again"),
+            Kind::Low | Kind::High => say!(
+                "La tensión volvió a la normalidad",
+                "The voltage is back to normal"
+            ),
+            Kind::Boost | Kind::Trim | Kind::Load | Kind::Glitch => return None,
         };
         let long = duration(event.end?.saturating_sub(event.start));
-        Some(Notice {
-            title: title.into(),
-            text: format!("Duró {long}."),
-        })
+        let text = say!("Duró {long}.", "It lasted {long}.");
+        Some(Notice { title, text })
     }
 }
 

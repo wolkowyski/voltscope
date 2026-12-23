@@ -1,35 +1,61 @@
 /* ---------- the page of now ---------- */
 const TITLES = {
-  outage: "Corte de luz",
-  low: "Tensión baja",
-  high: "Tensión alta",
-  glitch: "Pico o caída breve",
-  boost: "El UPS subió la tensión",
-  trim: "El UPS bajó la tensión",
-  off: "Tomas apagadas con luz",
-  silent: "Sin datos del UPS",
+  outage: L("Corte de luz", "Power outage"),
+  low: L("Tensión baja", "Low voltage"),
+  high: L("Tensión alta", "High voltage"),
+  glitch: L("Pico o caída breve", "Short spike or dip"),
+  boost: L("El UPS subió la tensión", "The UPS raised the voltage"),
+  trim: L("El UPS bajó la tensión", "The UPS lowered the voltage"),
+  off: L("Tomas apagadas con luz", "Outlets off with power"),
+  load: L("Cerca del límite del UPS", "Close to the limit of the UPS"),
+  silent: L("Sin datos del UPS", "No data from the UPS"),
 };
-const GOING_ON = { boost: "El UPS está subiendo la tensión", trim: "El UPS está bajando la tensión" };
+const GOING_ON = {
+  boost: L("El UPS está subiendo la tensión", "The UPS is raising the voltage"),
+  trim: L("El UPS está bajando la tensión", "The UPS is lowering the voltage"),
+};
 /** What happened, in one sentence. */
 function tellEvent(e) {
-  const open = !e.end && isOpen(e.kind)?.start === e.start,
+  const open = !e.end && isGoing(e),
     lasted = e.end
-      ? `Duró ${duration(e.end - e.start)}.`
+      ? L(`Duró ${duration(e.end - e.start)}.`, `It lasted ${duration(e.end - e.start)}.`)
       : open
-        ? `Lleva ${duration(Date.now() - e.start)}.`
+        ? L(`Lleva ${duration(Date.now() - e.start)}.`, `${duration(Date.now() - e.start)} so far.`)
         : "";
   if (e.kind === "outage") {
-    const died = e.held != null ? ` La batería aguantó ${duration(e.held)}.` : "";
-    return e.end || open ? lasted + died : `La PC se apagó durante el corte.${died}`;
+    const died =
+      e.held != null
+        ? L(` La batería aguantó ${duration(e.held)}.`, ` The battery held for ${duration(e.held)}.`)
+        : "";
+    return e.end || open
+      ? lasted + died
+      : L(`La PC se apagó durante el corte.${died}`, `The PC turned off during the outage.${died}`);
   }
-  if (e.kind === "low" || e.kind === "high") return `Llegó a ${fmtV(e.worst)}. ${lasted}`;
-  if (e.kind === "boost") return `Le sumó hasta ${fmtV(e.worst)}. ${lasted}`;
-  if (e.kind === "trim") return `Le sacó hasta ${fmtV(e.worst)}. ${lasted}`;
-  if (e.kind === "glitch") return `Llegó a ${fmtV(e.worst)} por un instante, según el UPS.`;
-  return e.kind === "silent" ? `${lasted} No quiere decir que se haya cortado la luz.` : lasted;
+  if (e.kind === "low" || e.kind === "high")
+    return L(`Llegó a ${fmtV(e.worst)}. ${lasted}`, `It reached ${fmtV(e.worst)}. ${lasted}`);
+  if (e.kind === "load")
+    return L(
+      `Usó hasta el ${nf0.format(e.worst)} %. ${lasted}`,
+      `It used up to ${nf0.format(e.worst)} %. ${lasted}`,
+    );
+  if (e.kind === "boost")
+    return L(`Le sumó hasta ${fmtV(e.worst)}. ${lasted}`, `It added up to ${fmtV(e.worst)}. ${lasted}`);
+  if (e.kind === "trim")
+    return L(`Le sacó hasta ${fmtV(e.worst)}. ${lasted}`, `It took away up to ${fmtV(e.worst)}. ${lasted}`);
+  if (e.kind === "glitch")
+    return L(
+      `Llegó a ${fmtV(e.worst)} por un instante, según el UPS.`,
+      `It reached ${fmtV(e.worst)} for an instant, according to the UPS.`,
+    );
+  return e.kind === "silent"
+    ? L(
+        `${lasted} No quiere decir que se haya cortado la luz.`,
+        `${lasted} It does not mean that there was an outage.`,
+      )
+    : lasted;
 }
 function eventItem(e) {
-  const title = (isOpen(e.kind)?.start === e.start && GOING_ON[e.kind]) || TITLES[e.kind];
+  const title = (isGoing(e) && GOING_ON[e.kind]) || TITLES[e.kind];
   return el(
     "li",
     { data: { tone: e.kind } },
@@ -46,13 +72,14 @@ function renderLevels() {
     by = correction(),
     outage = isOpen("outage");
   const write = (id, volts) => {
-    setText($(id), volts == null ? "—" : nf0.format(volts));
+    spin($(id), volts == null ? "—" : nf0.format(volts));
     const zone = volts >= 50 ? zoneOf(volts) : null;
-    setText($(`${id}-zone`), zone ? ZONE_NAMES[zone] : volts == null ? "" : "sin tensión");
+    setText($(`${id}-zone`), zone ? ZONE_NAMES[zone] : volts == null ? "" : L("sin tensión", "no voltage"));
     $(id).closest(".level").dataset.zone = zone ?? (volts == null ? "quiet" : "outage");
   };
   write("volts", r?.input);
   write("volts-out", r?.output);
+  renderUse(r);
   const shape = by ? (by > 0 ? "up" : "down") : "flat";
   if ($("rise-line").getAttribute("d") !== RISES[shape]) $("rise-line").setAttribute("d", RISES[shape]);
   $("rise").dataset.does = !r ? "nothing" : outage ? (r.output >= 50 ? "battery" : "nothing") : shape;
@@ -63,16 +90,27 @@ function renderLevels() {
       ? ""
       : outage
         ? r.output >= 50
-          ? "desde la batería"
+          ? L("desde la batería", "from the battery")
           : ""
         : by
           ? by > 0
-            ? "la sube"
-            : "la baja"
+            ? L("la sube", "raised")
+            : L("la baja", "lowered")
           : r.output >= 50
-            ? "pasa igual"
+            ? L("pasa igual", "same")
             : "",
   );
+}
+
+/** How much is used of what the UPS can give: as it says it, and in watts. */
+function renderUse(r) {
+  const watts = wattsNow(),
+    box = $("use");
+  spin($("use-watts"), watts ? nf0.format(roundTen(watts[1])) : "—");
+  setText($("use-share"), r ? `${nf0.format(r.load)} %` : "");
+  setText($("use-room"), L(`de ${MOST_W} W, o ${MOST_VA} VA`, `of ${MOST_W} W, or ${MOST_VA} VA`));
+  box.dataset.zone = loadTone(watts && watts[1] / MOST_W);
+  box.style.setProperty("--part", placeOf(watts?.[1] ?? 0, 0, MOST_W));
 }
 
 /** One figure of a list of them: its name, how much, and what else there is to say. */
@@ -82,28 +120,38 @@ let todayFor = "";
 function renderToday() {
   const sum = sumUp(S.volts, allEvents(), midnight(), Date.now()),
     { low, high, of } = sum;
-  const at = (one) => (one ? `Cerca de las ${clock(one.at)}` : "Todavía no hay mediciones"),
+  const at = (one) =>
+      one
+        ? L(`Cerca de las ${clock(one.at)}`, `Around ${clock(one.at)}`)
+        : L("Todavía no hay mediciones", "There are no measurements yet"),
     cuts = of.outage?.n ?? 0,
     most = Math.max(of.boost?.most ?? 0, of.trim?.most ?? 0);
   const cells = [
     [
-      "Dentro de lo normal",
+      L("Dentro de lo normal", "Within the normal"),
       sum.seconds ? fmtShare(sum.normal / sum.seconds) : "—",
-      sum.seconds ? `de ${duration(sum.seconds * 1000)} medidos` : "",
+      sum.seconds
+        ? L(`de ${duration(sum.seconds * 1000)} medidos`, `of ${duration(sum.seconds * 1000)} measured`)
+        : "",
     ],
-    ["La más baja", fmtV(low?.v), at(low), low && zoneOf(low.v)],
-    ["La más alta", fmtV(high?.v), at(high), high && zoneOf(high.v)],
+    [L("La más baja", "The lowest"), fmtV(low?.v), at(low), low && zoneOf(low.v)],
+    [L("La más alta", "The highest"), fmtV(high?.v), at(high), high && zoneOf(high.v)],
     [
-      "El UPS corrigió",
-      sum.corrected ? duration(sum.corrected) : "Nada",
-      sum.corrected ? `Hasta ${fmtV(most)} de diferencia` : "Pasó como venía",
+      L("El UPS corrigió", "The UPS corrected"),
+      sum.corrected ? duration(sum.corrected) : L("Nada", "Nothing"),
+      sum.corrected
+        ? L(`Hasta ${fmtV(most)} de diferencia`, `Up to ${fmtV(most)} of difference`)
+        : L("Pasó como venía", "It went through as it came"),
     ],
     [
-      "Cortes",
+      L("Cortes", "Outages"),
       nf0.format(cuts),
-      cuts ? `${duration(of.outage.ms)} sin luz` : "Sin cortes hasta ahora",
+      cuts
+        ? L(`${duration(of.outage.ms)} sin luz`, `${duration(of.outage.ms)} without power`)
+        : L("Sin cortes hasta ahora", "No outages so far"),
       cuts ? "outage" : null,
     ],
+    [L("Consumo", "Consumption"), ...usedSaid(sum)],
   ];
   const wanted = JSON.stringify(cells);
   if (todayFor === wanted) return;
@@ -113,38 +161,53 @@ function renderToday() {
 
 const RULER = [150, 290]; // the volts at its ends
 const ZONES = [
-  { key: "lowest", name: "A batería", tone: "outage", to: () => UPS_LOW },
-  { key: "low", name: "Baja", tone: "low", to: () => S.config.low },
+  { key: "lowest", name: L("A batería", "On battery"), tone: "outage", to: () => UPS_LOW },
+  { key: "low", name: L("Baja", "Low"), tone: "low", to: () => S.config.low },
   { key: "normal", name: "Normal", tone: "normal", to: () => S.config.high },
-  { key: "high", name: "Alta", tone: "high", to: () => UPS_HIGH },
-  { key: "highest", name: "A batería", tone: "outage", to: () => RULER[1] },
+  { key: "high", name: L("Alta", "High"), tone: "high", to: () => UPS_HIGH },
+  { key: "highest", name: L("A batería", "On battery"), tone: "outage", to: () => RULER[1] },
 ];
 const ZONE_TOLD = {
   lowest: [
-    "Demasiado baja",
-    "Por debajo de 165 V el UPS deja de usar la red y pasa a batería, igual que en un corte.",
+    L("Demasiado baja", "Too low"),
+    L(
+      "Por debajo de 165 V el UPS deja de usar la red y pasa a batería, igual que en un corte.",
+      "Below 165 V the UPS stops using the mains and goes to its battery, as in an outage.",
+    ),
   ],
   low: [
-    "Baja",
-    "Los equipos siguen andando y el UPS la sube un escalón para las tomas negras. Si pasa seguido, vale la pena reclamarle a la distribuidora: el historial te sirve de registro, aunque no reemplaza a su medición.",
+    L("Baja", "Low"),
+    L(
+      "Los equipos siguen andando y el UPS la sube un escalón para las tomas negras. Si pasa seguido, vale la pena reclamarle a la distribuidora: el historial te sirve de registro, aunque no reemplaza a su medición.",
+      "The devices go on working and the UPS raises it one step for the black outlets. If it happens often, it is worth complaining to the electricity company: the history serves as a record, although it does not replace their own measurement.",
+    ),
   ],
   normal: [
     "Normal",
-    "Es donde tendría que estar siempre. Moverse unos volts dentro de esta zona no es ningún problema.",
+    L(
+      "Es donde tendría que estar siempre. Moverse unos volts dentro de esta zona no es ningún problema.",
+      "It is where it should always be. Moving a few volts within this zone is no problem at all.",
+    ),
   ],
   high: [
-    "Alta",
-    "Exige a las fuentes y acorta la vida de lámparas y electrodomésticos. El UPS puede bajarla un escalón para las tomas negras, pero el resto de la casa la recibe entera.",
+    L("Alta", "High"),
+    L(
+      "Exige a las fuentes y acorta la vida de lámparas y electrodomésticos. El UPS puede bajarla un escalón para las tomas negras, pero el resto de la casa la recibe entera.",
+      "It strains power supplies and shortens the life of lamps and appliances. The UPS can lower it one step for the black outlets, but the rest of the house gets it whole.",
+    ),
   ],
   highest: [
-    "Demasiado alta",
-    "Por encima de 275 V el UPS se separa de la red y pasa a batería. Si llegás a ver esto, desenchufá lo que no esté protegido.",
+    L("Demasiado alta", "Too high"),
+    L(
+      "Por encima de 275 V el UPS se separa de la red y pasa a batería. Si llegás a ver esto, desenchufá lo que no esté protegido.",
+      "Above 275 V the UPS separates from the mains and goes to its battery. If you ever see this, unplug what is not protected.",
+    ),
   ],
 };
 let rulerFor = "";
 function renderRuler() {
   const box = $("ruler"),
-    place = (v) => `${Math.min(Math.max((v - RULER[0]) / (RULER[1] - RULER[0]), 0), 1) * 100}%`,
+    place = (v) => placeOf(v, ...RULER),
     wanted = `${S.config.low},${S.config.high}`;
   if (rulerFor !== wanted) {
     rulerFor = wanted;
@@ -180,7 +243,10 @@ function renderRuler() {
       el(
         "p",
         { id: "zone-told", className: "note foot", role: "status" },
-        "La marca de abajo va de la más baja a la más alta de hoy.",
+        L(
+          "La marca de abajo va de la más baja a la más alta de hoy.",
+          "The mark below goes from the lowest to the highest of today.",
+        ),
       ),
     );
   }
@@ -193,14 +259,14 @@ function renderRuler() {
   if (r) {
     here.style.left = place(r.input);
     out.style.left = place(r.output);
-    setText(here.firstChild, `Entra ${fmtV(r.input)}`);
-    setText(out.firstChild, `Sale ${fmtV(r.output)}`);
+    setText(here.firstChild, L(`Entra ${fmtV(r.input)}`, `In ${fmtV(r.input)}`));
+    setText(out.firstChild, L(`Sale ${fmtV(r.output)}`, `Out ${fmtV(r.output)}`));
   }
   today.hidden = !low;
   if (low) {
     today.style.left = place(low.v);
     today.style.width = `calc(${place(high.v)} - ${place(low.v)})`;
-    today.title = `Hoy, ${between(low.v, high.v)}`;
+    today.title = L(`Hoy, ${between(low.v, high.v)}`, `Today, ${between(low.v, high.v)}`);
   }
 }
 $("ruler").addEventListener("click", (e) => {
@@ -220,11 +286,14 @@ function renderBattery() {
   box.dataset.for = wanted;
   if (!last) {
     box.replaceChildren(
-      el("p", { className: "battery-said" }, "Todavía no se puede saber"),
+      el("p", { className: "battery-said" }, L("Todavía no se puede saber", "It cannot be known yet")),
       el(
         "p",
         {},
-        "Con luz, el UPS muestra la tensión del cargador y marca 100 % aunque la batería esté agotada. En el próximo corte, VoltScope va a medir cómo responde y te lo va a mostrar acá.",
+        L(
+          "Con luz, el UPS muestra la tensión del cargador y marca 100 % aunque la batería esté agotada. En el próximo corte, VoltScope va a medir cómo responde y te lo va a mostrar acá.",
+          "With power, the UPS shows the voltage of the charger and says 100 % even if the battery is spent. In the next outage, VoltScope will measure how it responds and show it here.",
+        ),
       ),
     );
     return;
@@ -240,12 +309,17 @@ function renderBattery() {
     el(
       "p",
       { className: "battery-said", data: { tone: spent ? "outage" : "normal" } },
-      spent ? "Está agotada: hay que cambiarla" : "Respondió bien en el último corte",
+      spent
+        ? L("Está agotada: hay que cambiarla", "It is spent: it has to be replaced")
+        : L("Respondió bien en el último corte", "It responded well in the last outage"),
     ),
     el(
       "p",
       {},
-      `${when(last.start)}: pasó de ${fmtV1(first)} a ${fmtV1(lowest)} en ${duration(long)}${held != null ? `, y aguantó ${duration(held)} en total` : ""}.`,
+      L(
+        `${when(last.start)}: pasó de ${fmtV1(first)} a ${fmtV1(lowest)} en ${duration(long)}${held != null ? `, y aguantó ${duration(held)} en total` : ""}.`,
+        `${when(last.start)}: it went from ${fmtV1(first)} to ${fmtV1(lowest)} in ${duration(long)}${held != null ? `, and it held for ${duration(held)} in all` : ""}.`,
+      ),
     ),
     svg(
       "svg",
@@ -253,7 +327,10 @@ function renderBattery() {
         class: "curve",
         viewBox: "0 0 400 140",
         role: "img",
-        "aria-label": `Tensión de la batería durante el corte, de ${fmtV1(first)} a ${fmtV1(lowest)}`,
+        "aria-label": L(
+          `Tensión de la batería durante el corte, de ${fmtV1(first)} a ${fmtV1(lowest)}`,
+          `Voltage of the battery during the outage, from ${fmtV1(first)} to ${fmtV1(lowest)}`,
+        ),
       },
       ...[14, 12, 10].flatMap((v) => [
         svg("line", { class: v === 10 ? "dead" : "axis", x1: 34, x2: 392, y1: Y(v), y2: Y(v) }),
@@ -264,13 +341,14 @@ function renderBattery() {
         points: curve.map(([t, v]) => `${X(t).toFixed(1)},${Y(v).toFixed(1)}`).join(" "),
       }),
       ...(curve.length < 30 ? curve.map(([t, v]) => svg("circle", { cx: X(t), cy: Y(v), r: 3.5 })) : []),
-      svg("text", { x: 34, y: 136 }, "Se corta la luz"),
+      svg("text", { x: 34, y: 136 }, L("Se corta la luz", "The power goes out")),
       svg("text", { x: 392, y: 136, "text-anchor": "end" }, duration(long)),
     ),
   );
 }
 
-let latestFor = "";
+let latestFor = "",
+  newest = null; // the last thing that is on the list: whatever comes after it is told with a flash
 function renderLatest() {
   const events = allEvents().slice(0, 5),
     wanted = JSON.stringify([
@@ -279,14 +357,23 @@ function renderLatest() {
     ]);
   if (wanted === latestFor) return;
   latestFor = wanted;
+  const before = newest;
+  newest = events[0]?.start ?? 0;
   $("latest").replaceChildren(
     ...(events.length
-      ? events.map(eventItem)
+      ? events.map((e) => {
+          const item = eventItem(e);
+          item.classList.toggle("fresh", before != null && e.start > before);
+          return item;
+        })
       : [
           el(
             "li",
             { className: "empty" },
-            "Nada raro hasta ahora. Los cortes, las subas y las bajas van a quedar anotados acá.",
+            L(
+              "Nada raro hasta ahora. Los cortes, las subas y las bajas van a quedar anotados acá.",
+              "Nothing unusual so far. Outages, high and low voltages will be written down here.",
+            ),
           ),
         ]),
   );
@@ -302,12 +389,12 @@ function renderTop() {
   setText(
     $("link-text"),
     !S.alive
-      ? "VoltScope no contesta"
+      ? L("VoltScope no contesta", "VoltScope does not answer")
       : r
-        ? "En vivo"
+        ? L("En vivo", "Live")
         : S.now?.connected
-          ? "El UPS no contesta"
-          : "UPS desconectado",
+          ? L("El UPS no contesta", "The UPS does not answer")
+          : L("UPS desconectado", "UPS disconnected"),
   );
   const said = r
     ? [nf0.format(r.input), by ? (by > 0 ? "boost" : "trim") : "next", `${nf0.format(r.output)} V`]

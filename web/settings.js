@@ -2,48 +2,80 @@
 const form = $("settings"),
   fields = form.elements;
 const outletNames = () => S.config.outlets.split("|");
-const TOPICS = ["notice_outage", "notice_range", "notice_correction", "notice_silent"];
+const TOPICS = ["notice_outage", "notice_range", "notice_correction", "notice_load", "notice_silent"];
 let startsAlone = null, // with Windows: only the PC knows
   since = null; // the first moment that is kept
 /** Each group: its drawing, its name and how it is now, in a few words. */
 const PANES = {
-  tomas: ["plug", "Tomas", () => outletNames().filter(Boolean).join(", ") || "Sin cargar"],
-  tension: ["gauge", "Tensión normal", () => `De ${S.config.low} a ${S.config.high} V`],
+  tomas: [
+    "plug",
+    L("Tomas", "Outlets"),
+    () => outletNames().filter(Boolean).join(", ") || L("Sin cargar", "Not filled in"),
+  ],
+  tension: [
+    "gauge",
+    L("Tensión normal", "Normal voltage"),
+    () => L(`De ${S.config.low} a ${S.config.high} V`, `From ${S.config.low} to ${S.config.high} V`),
+  ],
   avisos: [
     "bell",
-    "Avisos",
+    L("Avisos", "Notifications"),
     () => {
       const on = TOPICS.filter((name) => S.config[name] === "on").length;
-      if (S.config.notices === "off" || !on) return "Apagados";
-      return on === TOPICS.length ? "Todos activos" : `${on} de ${TOPICS.length} activos`;
+      if (S.config.notices === "off" || !on) return L("Apagados", "Off");
+      return on === TOPICS.length
+        ? L("Todos activos", "All on")
+        : L(`${on} de ${TOPICS.length} activos`, `${on} of ${TOPICS.length} on`);
     },
+  ],
+  consumo: [
+    "meter",
+    L("Consumo", "Consumption"),
+    () =>
+      S.config.tariff
+        ? L(`$ ${S.config.tariff} el kWh`, `$ ${S.config.tariff} per kWh`)
+        : L("Precio y precisión", "Price and precision"),
   ],
   windows: [
     "outlet",
-    "En Windows",
-    () => (startsAlone == null ? "" : startsAlone ? "Arranca con la PC" : "No arranca solo"),
+    L("En Windows", "On Windows"),
+    () =>
+      startsAlone == null
+        ? ""
+        : startsAlone
+          ? L("Arranca con la PC", "Starts with the PC")
+          : L("No arranca solo", "Does not start by itself"),
   ],
   celular: [
     "phone",
-    "Celular",
+    L("Celular", "Phone"),
     () =>
       !S.config.phone
-        ? "Apagado"
+        ? L("Apagado", "Off")
         : door?.looking
-          ? count(door.looking, "página abierta", "páginas abiertas")
-          : "Activado",
+          ? count(door.looking, L("página abierta", "page open"), L("páginas abiertas", "pages open"))
+          : L("Activado", "On"),
   ],
   apariencia: [
     "looks",
-    "Apariencia",
-    () => ({ auto: "Como Windows", light: "Clara", dark: "Oscura" })[kept("theme", "auto")],
+    L("Apariencia", "Looks"),
+    () =>
+      ({ auto: L("Como Windows", "Like Windows"), light: L("Clara", "Light"), dark: L("Oscura", "Dark") })[
+        kept("theme", "auto")
+      ],
   ],
   archivos: [
     "data",
-    "Tus datos",
-    () => (since ? `Desde el ${new Date(since).toLocaleDateString("es-AR")}` : "En esta PC"),
+    L("Tus datos", "Your data"),
+    () =>
+      since
+        ? L(
+            `Desde el ${new Date(since).toLocaleDateString(LOCALE)}`,
+            `Since ${new Date(since).toLocaleDateString(LOCALE)}`,
+          )
+        : L("En esta PC", "On this PC"),
   ],
-  ayuda: ["help", "Ayuda", () => "Qué quiere decir cada cosa"],
+  ayuda: ["help", L("Ayuda", "Help"), () => L("Qué quiere decir cada cosa", "What each thing means")],
 };
 const FROM_FAR = ["apariencia", "ayuda"]; // what another device can see
 const panes = Object.keys(PANES).filter((name) => !remote || FROM_FAR.includes(name));
@@ -80,7 +112,8 @@ async function fillForm() {
   outletNames().forEach((name, i) => {
     fields[`outlet${i}`].value = name;
   });
-  for (const name of ["low", "high"]) fields[name].value = S.config[name];
+  for (const name of ["low", "high", "tariff"]) fields[name].value = S.config[name];
+  renderGauge();
   for (const name of ["notices", ...TOPICS]) fields[name].checked = S.config[name] === "on";
   fields.figure.checked = S.config.plain_icon === "off";
   followNotices();
@@ -101,7 +134,10 @@ async function send(path, body = "") {
     const answer = await fetch(path, { method: "POST", body });
     return answer.ok ? "" : await answer.text();
   } catch {
-    return "VoltScope no contesta, así que no se guardó.";
+    return L(
+      "VoltScope no contesta, así que no se guardó.",
+      "VoltScope does not answer, so it was not saved.",
+    );
   }
 }
 const onOff = (on) => (on ? "on" : "off");
@@ -113,39 +149,71 @@ function changeOf({ name, value, checked }) {
   }
   if (name === "autostart") return ["/autostart", onOff(checked)];
   if (name === "figure") return ["/config", `plain_icon=${onOff(!checked)}`];
-  if (name === "low" || name === "high") return ["/config", `${name}=${value}`];
+  if (["low", "high", "tariff"].includes(name)) return ["/config", `${name}=${value}`];
   return ["/config", `${name}=${onOff(checked)}`];
 }
 form.addEventListener("submit", (e) => e.preventDefault());
+/** Says at the foot of the settings whether it went well. The new ones come at once with the news. */
+function tellSaved(why, well = L("Guardado", "Saved")) {
+  $("saved").dataset.tone = why ? "outage" : "normal";
+  setText($("saved"), why || well);
+}
 form.addEventListener("change", async (e) => {
   if (!e.target.name || e.target.name === "relief") return;
   followNotices();
   const why = await send(...changeOf(e.target));
   if (e.target.name === "autostart" && !why) startsAlone = e.target.checked;
-  $("saved").dataset.tone = why ? "outage" : "normal";
-  setText($("saved"), why || "Guardado");
-  setTimeout(renderSide, 300); // the new settings come with the next news
+  tellSaved(why);
+});
+$("gauge-set").addEventListener("click", async () => {
+  const watts = Number($("gauge-watts").value);
+  tellSaved(
+    watts > 0
+      ? await tellMeter(watts)
+      : L("Escribí cuántos watts marca el medidor.", "Write how many watts the meter says."),
+  );
+});
+$("gauge-off").addEventListener("click", async () => tellSaved(await send("/config", "gauge=")));
+$("gauge-ask").addEventListener("click", async () => {
+  const there = await ask("/wattscope");
+  if (!there?.outlet) {
+    tellSaved(L("WattScope no está abierto en esta PC.", "WattScope is not open on this PC."));
+    return;
+  }
+  const watts = Math.round((there.outlet[0] + there.outlet[1]) / 2);
+  $("gauge-watts").value = watts;
+  tellSaved(
+    "",
+    L(
+      `WattScope estima ${watts} W para la PC. Sumale los monitores y lo demás que cuelgue del UPS.`,
+      `WattScope estimates ${watts} W for the PC. Add the monitors and whatever else hangs from the UPS.`,
+    ),
+  );
 });
 $("try-notice").addEventListener("click", () => send("/notice"));
 $("folder").addEventListener("click", () => send("/folder"));
 
 async function askKept() {
-  let volts;
-  try {
-    volts = await (await fetch("/volts?since=0")).json();
-  } catch {
-    return;
-  }
+  const volts = await ask("/volts?since=0");
+  if (!volts) return;
   since = volts.length ? volts[0][0] * 1000 : null;
   const measured = volts.reduce((sum, one) => sum + one[1], 0);
   $("kept").replaceChildren(
     tally(
-      "Desde",
-      since ? new Date(since).toLocaleDateString("es-AR") : "Hoy",
-      since ? `A las ${clock(since)}` : "",
+      L("Desde", "Since"),
+      since ? new Date(since).toLocaleDateString(LOCALE) : L("Hoy", "Today"),
+      since ? L(`A las ${clock(since)}`, `At ${clock(since)}`) : "",
     ),
-    tally("Medido", measured ? duration(measured * 1000) : "Nada todavía", "Con VoltScope abierto"),
-    tally("Eventos", nf0.format(S.events.length), "Cortes, bajas, subas y demás"),
+    tally(
+      L("Medido", "Measured"),
+      measured ? duration(measured * 1000) : L("Nada todavía", "Nothing yet"),
+      L("Con VoltScope abierto", "With VoltScope open"),
+    ),
+    tally(
+      L("Eventos", "Events"),
+      nf0.format(S.events.length),
+      L("Cortes, bajas, subas y demás", "Outages, low, high and the rest"),
+    ),
   );
   renderSide();
 }
@@ -165,11 +233,7 @@ function chooseLook(name, value) {
   wake();
   render();
 }
-for (const name of Object.keys(LOOKS))
-  $(name).addEventListener("click", (e) => {
-    const value = e.target.dataset?.[name];
-    if (value) chooseLook(name, value);
-  });
+for (const name of Object.keys(LOOKS)) onPick($(name), name, (value) => chooseLook(name, value));
 fields.relief.value = kept("relief", 1);
 fields.relief.addEventListener("input", (e) => {
   keep("relief", e.target.value);
@@ -183,34 +247,45 @@ const explained = () =>
   Object.keys(TRUST).map((trust) => el("li", {}, trustMark(trust), el("span", {}, TRUST[trust][1])));
 $("trust-key").append(...explained());
 $("help").append(
-  el("h3", {}, "Cuánto creerle a cada dato"),
+  el("h3", {}, L("Cuánto creerle a cada dato", "How much to believe each figure")),
   el("ul", { className: "key" }, explained()),
-  el("h3", {}, "Los colores"),
+  el("h3", {}, L("Los colores", "The colours")),
   el(
     "ul",
     { className: "key" },
     [
-      ["low", "Tensión baja"],
+      ["low", L("Tensión baja", "Low voltage")],
       ["normal", "Normal"],
-      ["high", "Tensión alta"],
-      ["outage", "Sin luz, o algo que hay que mirar"],
-      ["battery", "La batería"],
+      ["high", L("Tensión alta", "High voltage")],
+      ["outage", L("Sin luz, o algo que hay que mirar", "No power, or something to look at")],
+      ["battery", L("La batería", "The battery")],
     ].map(([tone, text]) => el("li", { data: { tone } }, el("i", { className: "swatch" }), text)),
   ),
-  el("h3", {}, "Si algo no anda"),
+  el("h3", {}, L("Si algo no anda", "If something does not work")),
   el(
     "ul",
     { className: "plain-list" },
     [
-      "Si dice «UPS desconectado», revisá el cable USB en los dos extremos y probá otro puerto de atrás de la PC.",
-      "Si se corta seguido, casi siempre es el cable. En Datos, «Conexión USB» cuenta cuántas veces se cayó.",
-      "Si el UPS está prendido pero sus tomas no tienen tensión, fijate si no saltó su fusible: se aprieta para que vuelva.",
+      L(
+        "Si dice «UPS desconectado», revisá el cable USB en los dos extremos y probá otro puerto de atrás de la PC.",
+        "If it says «UPS disconnected», check the USB cable at both ends and try another port at the back of the PC.",
+      ),
+      L(
+        "Si se corta seguido, casi siempre es el cable. En Datos, «Conexión USB» cuenta cuántas veces se cayó.",
+        "If it drops often, it is almost always the cable. In Data, «USB connection» counts how many times it dropped.",
+      ),
+      L(
+        "Si el UPS está prendido pero sus tomas no tienen tensión, fijate si no saltó su fusible: se aprieta para que vuelva.",
+        "If the UPS is on but its outlets have no voltage, check whether its fuse tripped: it is pressed to bring it back.",
+      ),
     ].map((text) => el("li", {}, text)),
   ),
   el(
     "p",
     { className: "actions" },
-    remote ? null : el("a", { className: "plain", href: "#/bienvenida" }, "Ver la bienvenida"),
+    remote
+      ? null
+      : el("a", { className: "plain", href: "#/bienvenida" }, L("Ver la bienvenida", "See the welcome")),
     el(
       "a",
       {
@@ -219,7 +294,7 @@ $("help").append(
         target: "_blank",
         rel: "noopener noreferrer",
       },
-      "Ver el código",
+      L("Ver el código", "See the code"),
     ),
   ),
 );

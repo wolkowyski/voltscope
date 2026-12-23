@@ -12,11 +12,13 @@ mod badge;
 mod browser;
 mod collector;
 mod config;
+mod curve;
 mod events;
 mod firewall;
 mod history;
 mod http;
 mod json;
+mod lang;
 mod notices;
 mod tray;
 mod ups;
@@ -47,15 +49,24 @@ fn data_dir() -> PathBuf {
 fn diagnose() {
     println!("voltscope {}", env!("CARGO_PKG_VERSION"));
     let Some(mut ups) = ups::Ups::connect() else {
-        return println!("No encuentro ningún UPS compatible por USB (Powercom 0D9F:0004).");
+        return println!(
+            "{}",
+            say!(
+                "No encuentro ningún UPS compatible por USB (Powercom 0D9F:0004).",
+                "There is no compatible UPS on the USB (Powercom 0D9F:0004)."
+            )
+        );
     };
-    println!("UPS encontrado. {:?}", ups.extras());
+    println!("UPS: {:?}", ups.extras());
     let began = Instant::now();
     while began.elapsed() < Duration::from_secs(7) {
         match ups.next() {
             Ok(Some(answer)) => println!("{:5.1} s  {answer:?}", began.elapsed().as_secs_f64()),
             Ok(None) => {}
-            Err(e) => return println!("Se cortó la conexión: {e}"),
+            Err(e) => {
+                let why = say!("Se cortó la conexión: {e}", "The connection dropped: {e}");
+                return println!("{why}");
+            }
         }
         std::thread::sleep(Duration::from_millis(200));
     }
@@ -63,6 +74,8 @@ fn diagnose() {
 
 fn main() {
     let arg = std::env::args().nth(1);
+    let data_dir = data_dir();
+    lang::choose(config::Config::load(&data_dir).lang);
     if arg.as_deref() == Some("diagnose") {
         unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
         return diagnose();
@@ -72,7 +85,6 @@ fn main() {
         return port.into_iter().for_each(firewall::allow);
     }
     let background = arg.as_deref() == Some("--background");
-    let data_dir = data_dir();
     for port in PORTS {
         let url = format!("http://127.0.0.1:{port}");
         if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) {
@@ -96,8 +108,9 @@ fn main() {
         }
     }
     let (first, last) = (PORTS.start, PORTS.end - 1);
-    tray::show_error(&format!(
-        "No se pudo iniciar: los puertos {first} a {last} están ocupados por otros programas."
+    tray::show_error(&say!(
+        "No se pudo iniciar: los puertos {first} a {last} están ocupados por otros programas.",
+        "It could not start: ports {first} to {last} are taken by other programs."
     ));
 }
 

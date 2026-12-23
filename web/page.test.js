@@ -23,9 +23,10 @@ const anything = new Proxy(function () {}, {
   construct: () => anything,
 });
 /** The page with a reading and what is going on, as the collector would tell them. */
-function page({ input = 220, output = 220, open = [], alive = true } = {}) {
+function page({ input = 220, output = 220, load = 22, open = [], alive = true, lang = "es", config } = {}) {
   const context = createContext({
     remote: false,
+    lang,
     localStorage: { getItem: () => null },
     matchMedia: () => ({ matches: false }),
     innerWidth: 1600,
@@ -50,14 +51,15 @@ function page({ input = 220, output = 220, open = [], alive = true } = {}) {
     ),
   });
   const names =
-    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, Ups, VIEWS, LOOK_AT, PART_FACTS, FACTS, TOLD";
+    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, wattsOf, charted, stepsOf, curveSaid, METERS, Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD, TRUST, GROUPS, SIGNALS, PLATE, TITLES, ZONE_TOLD, PANES, YOURS";
   const app = runInContext(`${scripts.map(read).join("")};({ ${names} })`, context);
-  const reading = { input, fault: input, output, load: 10, hertz: 49.7, bits: 8 };
+  const reading = { input, fault: input, output, load, hertz: 49.7, bits: 8 };
   app.adopt({
-    config: { low: "202", high: "238", outlets: "|PC||" },
+    config: { low: "202", high: "238", outlets: "|PC||", tariff: "", gauge: "", ...config },
     at: Date.now(),
     reading,
     open,
+    ranges: Array(4).fill([1, 2]),
     connected: true,
   });
   app.S.alive = alive;
@@ -125,14 +127,19 @@ test("a stretch of time adds up only what is inside of it", () => {
 test("the five minutes that are going on add up as in the collector", () => {
   const { S, hear } = page(),
     start = Math.floor(Date.now() / 3e5) * 3e5;
-  const say = (ms, input, output) =>
-    hear({ ...S.now, config: S.now.config, at: start + ms, reading: { ...S.now.reading, input, output } });
+  const say = (ms, input, output, load) =>
+    hear({
+      ...S.now,
+      config: S.now.config,
+      at: start + ms,
+      reading: { ...S.now.reading, input, output, load },
+    });
   S.volts = [];
-  say(0, 220, 220);
-  say(2000, 216, 246);
-  say(4000, 224, 220);
-  say(60_000, 200, 228); // after a gap, it counts for nothing in the average
-  assert.deepEqual([...S.volts[0]], [start / 1000, 4, 200, 220, 224, 220, 233, 246]);
+  say(0, 220, 220, 20);
+  say(2000, 216, 246, 30);
+  say(4000, 224, 220, 20);
+  say(60_000, 200, 228, 41); // after a gap, it counts for nothing in the average
+  assert.deepEqual([...S.volts[0]], [start / 1000, 4, 200, 220, 224, 220, 233, 246, 20, 25, 41]);
 });
 
 test("an old reading is not shown as the one of now", () => {
@@ -155,16 +162,127 @@ test("an outage without an end is one that turned the PC off, unless it is the o
 });
 
 test("each part of the drawing that has a name is there and can be explained", () => {
-  const { Ups, VIEWS, LOOK_AT, PART_FACTS, FACTS, TOLD } = page();
+  const { Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD } = page();
   const { pieces } = Ups.model(["Alargue", "PC", "", ""]);
   const drawn = new Set(pieces.filter((p) => p.pin).map((p) => p.key));
   for (const { left, right } of Object.values(VIEWS)) {
     for (const key of [...left, ...right]) {
       assert.ok(drawn.has(key), `${key} is drawn`);
       assert.ok(TOLD[key]().every(Boolean), `${key} says something`);
-      assert.ok(FACTS[PART_FACTS[key]].what, `${key} is explained`);
+      assert.ok(FACTS[factOf(key)].what, `${key} is explained`);
     }
   }
   for (const { hot } of Object.values(LOOK_AT)) assert.ok(!hot || drawn.has(hot), `${hot} can be looked at`);
   assert.ok(pieces.every((p) => p.label || p.solid.v.every(Number.isFinite)));
+});
+
+test("the watts follow the load, the voltage and what a meter said", () => {
+  const { wattsOf, FACTS } = page({ output: 204 }),
+    near = (watts, wanted) =>
+      assert.ok(Math.abs(watts - wanted) < wanted * 0.12, `${watts} W, not ${wanted}`);
+  // What this UPS said while the PC and its monitors used about that.
+  near(wattsOf(22, 204)[1], 245);
+  near(wattsOf(41, 204)[1], 324);
+  near(wattsOf(15, 233)[1], 245);
+  const [low, middle, high] = wattsOf(22, 204);
+  assert.ok(low < middle && middle < high);
+  assert.equal(wattsOf(0, 220)[0], 0); // a monitor alone is not seen
+  assert.equal(wattsOf(null, 220), null);
+  assert.equal(wattsOf(22, 0), null);
+  assert.match(FACTS.watts.value(), /^≈ \d+0 W$/);
+  const gauged = page({ config: { gauge: "1.5" } });
+  assert.equal(Math.round(gauged.wattsOf(22, 204)[1]), Math.round(middle * 1.5));
+});
+
+test("what is used adds up in watt-hours, and only while it was known", () => {
+  const { sumUp, wattsOf } = page(),
+    old = [0, 300, 220, 220, 220, 220, 220, 220],
+    new_ = [300, 300, 220, 220, 220, 220, 220, 220, 20, 25, 36];
+  const { used, usedFor, peak } = sumUp([old, new_], [], 0, 1e6);
+  assert.equal(usedFor, 300);
+  assert.equal(used[1].toFixed(6), (wattsOf(25, 220)[1] / 12).toFixed(6));
+  assert.deepEqual({ ...peak }, { v: wattsOf(36, 220)[1], at: 300_000 });
+});
+
+test("the last hour does not lose what was measured before starting again", () => {
+  const { S, charted } = page(),
+    now = Date.now(),
+    five = (ago) => [
+      Math.floor((now - ago * 6e4) / 3e5) * 300,
+      300,
+      190,
+      195,
+      200,
+      220,
+      222,
+      224,
+      10,
+      15,
+      20,
+    ];
+  S.volts = [five(90), five(30), five(25), five(-5)]; // the last one overlaps with the readings
+  S.recent = [
+    [now - 4000, 204, 204, 22],
+    [now - 2000, 206, 206, 22],
+  ];
+  const { runs } = charted();
+  assert.deepEqual(
+    runs.map((run) => [run.length, run[0][1], run[0][5]]),
+    [
+      [2, 190, true],
+      [2, 204, false],
+    ],
+  );
+});
+
+test("the curve finds where the UPS changes its step", () => {
+  const { stepsOf, curveSaid } = page();
+  const cells = [
+    [190, 218, 40],
+    [208, 238, 9],
+    [198, 198, 5],
+    [212, 212, 80],
+    [214, 244, 1], // once: it was changing
+  ];
+  const steps = stepsOf(cells);
+  assert.deepEqual([...steps.both], [198, 208]);
+  assert.match(curveSaid(steps), /^Por debajo de 198 V siempre la subió, y por encima de 208 V/);
+  assert.equal(stepsOf([[220, 220, 50]]).both, null);
+});
+
+/** Every text that hangs from something, however deep. */
+function* textsOf(thing) {
+  if (typeof thing === "string") yield thing;
+  else if (typeof thing === "function") yield* textsOf(thing());
+  else if (thing && typeof thing === "object") for (const one of Object.values(thing)) yield* textsOf(one);
+}
+test("in English nothing is left in Spanish", () => {
+  const spanish =
+    /[áéíóúñ¿¡]|\b(el|la|los|las|de|del|que|con|una|sin|por|suma|saca|sube|baja|alta|hoy|nada|nunca|corte|cortes|veces)\b/i;
+  const html = read("index.html");
+  // On the page, each text has the other one beside it.
+  for (const [tag, text] of html.matchAll(/<[a-z][^>]*>([^<>]*[a-zñáéíóú]{3,}[^<>]*)</g))
+    assert.ok(/ data-en="| lang="/.test(tag) || !spanish.test(text), `${tag}`);
+  for (const [, english] of html.matchAll(/ data-en(?:-[a-z-]+)?="([^"]*)"/g))
+    assert.ok(!spanish.test(english) || english === "Cambiar a español", english);
+  for (const what of [{}, { input: 194, output: 222, open: [going("low"), going("boost")] }]) {
+    const app = page({ ...what, lang: "en" });
+    for (const name of [
+      "VIEWS",
+      "FACTS",
+      "TOLD",
+      "TRUST",
+      "GROUPS",
+      "SIGNALS",
+      "PLATE",
+      "TITLES",
+      "ZONE_TOLD",
+      "METERS",
+    ])
+      for (const text of textsOf(name === "METERS" ? app.METERS.map((m) => m.name) : app[name]))
+        assert.ok(!spanish.test(text), `${name}: ${text}`);
+    for (const text of textsOf(app.status())) assert.ok(!spanish.test(text), text);
+    for (const kind of Object.keys(app.TITLES))
+      assert.ok(!spanish.test(app.tellEvent({ kind, start: 1000, end: 9000, worst: 190, held: 5 })), kind);
+  }
 });

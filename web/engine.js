@@ -6,15 +6,17 @@
  */
 const Engine = (() => {
   const { add, sub, dot, cross, unit, mul, times, Solid } = Solids;
-  const STILL = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  const STILL = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+    IN_PLACE = [0, 0, 0];
   const VERTEX = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in float e;
-uniform mat4 view, sun; uniform vec4 sprite; uniform vec3 across, upwards; out vec3 at, normal; out vec4 tone, shade; out float led;
-void main() { vec3 w = sprite.w > 0. ? sprite.xyz + (across * p.x + upwards * p.y) * sprite.w : p; at = w; normal = n; tone = c; led = e; shade = sun * vec4(w + n * 1.6, 1); /* a little out of the surface, so that it does not shade itself */ gl_Position = view * vec4(w, 1); }`;
+uniform mat4 view, sun; uniform vec4 sprite; uniform vec3 across, upwards, moved, tail; uniform bool tied; out vec3 at, home, normal; out vec4 tone, shade; out float led;
+/* What is taken apart moves, and a wire stretches: one end follows a part and the other one another. */
+void main() { vec3 q = p + (tied ? mix(moved, tail, smoothstep(0., 1., e)) : moved), w = sprite.w > 0. ? sprite.xyz + (across * p.x + upwards * p.y) * sprite.w : q; at = w; home = p; normal = n; tone = c; led = tied ? 0. : e; shade = sun * vec4(w + n * 1.6, 1); /* a little out of the surface, so that it does not shade itself */ gl_Position = view * vec4(w, 1); }`;
   // As in a photo studio in the dark: its lamps are what the plastic and the metal reflect.
   const FRAGMENT = `#version 300 es
 precision highp float; precision highp sampler2DShadow; precision highp sampler3D;
-in vec3 at, normal; in vec4 tone, shade; in float led; out vec4 color;
+in vec3 at, home, normal; in vec4 tone, shade; in float led; out vec4 color;
 const int GHOST = 1, LABEL = 2, FLOOR = 3, GLOW = 4; const vec3 SUN = vec3(-.3188, .7743, .5466);
 uniform vec3 eye, dye, low, span; uniform float alpha, bright; uniform int mode, lampCount; uniform vec4 pick, tint; uniform sampler2DShadow map; uniform sampler2D text; uniform sampler3D cells; uniform vec2 ground;
 uniform vec4 lamps[8]; uniform vec3 dyes[8];
@@ -55,7 +57,7 @@ void main() {
   vec3 v = normalize(eye - at), n = normalize(normal); if (dot(n, v) < 0.) n = -n;
   if (mode == GHOST) { vec3 r = reflect(-v, n); float rim = pow(1. - max(dot(n, v), 0.), 3.5), a = alpha * (.045 + rim * .5); color = vec4(vec3(.6, .7, .7) * a + studio(r, .2) * alpha * .05, a); return; }
   vec3 base = tone.rgb / (1. + tone.rgb * 1.6); base = mix(base, tint.rgb * (.3 + .7 * dot(base, vec3(2.))), tint.a); float gloss = tone.a;
-  if (gloss < .6) n = normalize(n + (vec3(grain(at), grain(at + 7.), grain(at + 13.)) - .5) * .07); // plastic is never quite smooth
+  if (gloss < .6) n = normalize(n + (vec3(grain(home), grain(home + 7.), grain(home + 13.)) - .5) * .07); // plastic is never quite smooth
   float facing = max(dot(n, v), .001), graze = pow(1. - facing, 5.), metal = smoothstep(.6, .9, gloss), rough = mix(.8, .2, gloss);
   vec3 r = reflect(-v, n), body = base * (1. - metal), f0 = mix(vec3(.045) * min(gloss * 2.4, 1.), min(base * 1.5 + .06, 1.), metal); // what is deep and rough hardly shines
   float free = open(n);
@@ -67,7 +69,7 @@ void main() {
   if (led > .5) c = mix(base * .3, dye * 2.6 + dot(dye, vec3(.16)), alpha);
   c += pick.rgb * (pow(1. - facing, 2.2) * .85 + .035) * pick.a;
   // The cables go away little by little.
-  color = vec4(develop(c), 1) * smoothstep(255., 165., length(at.xz - ground));
+  color = vec4(develop(c), 1) * smoothstep(255., 165., length(home.xz - ground));
 }`;
   const FLAT = "#version 300 es\nprecision highp float; void main() {}";
   const SHADOW = 3072,
@@ -77,10 +79,16 @@ void main() {
 
   const CELL = 5,
     RIM = 4; // its cells in millimetres, and how many are left empty around it
-  /** How full each cell is. `see`: without its case, with what is inside. */
-  function cellsOf({ pieces }, see) {
-    const from = [-14, -6, -10],
-      to = [126, 146, 336],
+  /** Where a piece is when the model is taken apart by `k`, from 0 to 1: how much each of its ends moved. */
+  function movedBy(scene, piece, k) {
+    const ends = [piece.rides].flat();
+    return [ends[0], ends.at(-1)].map((name) => (name && k ? scene.apart(name, k) : IN_PLACE));
+  }
+  /** How full each cell is. `see`: without its case, with what is inside, taken apart by `k`. */
+  function cellsOf(scene, see, k) {
+    const { pieces } = scene,
+      from = k ? [-100, -6, -50] : [-14, -6, -10],
+      to = k ? [126, 236, 336] : [126, 146, 336],
       low = from.map((v) => v - RIM * CELL),
       size = to.map((v, k) => Math.ceil((v - low[k]) / CELL) + RIM),
       [w, h] = size,
@@ -96,8 +104,11 @@ void main() {
     };
     for (const p of pieces) {
       if (!p.solid || (see ? p.shell : p.inside)) continue;
-      for (const b of p.solid.boxes) {
-        const [xs, ys, zs] = [0, 1, 2].map((k) => places(b, k));
+      const [move, tail] = movedBy(scene, p, k);
+      if (tail.some((v, i) => v !== move[i])) continue; // a wire that is stretched hardly gives any shade
+      for (const box of p.solid.boxes) {
+        const b = box.map((v, i) => (i < 6 ? v + move[i % 3] : v)),
+          [xs, ys, zs] = [0, 1, 2].map((axis) => places(b, axis));
         for (const [z, c] of zs)
           for (const [y, d] of ys)
             for (const [x, e] of xs) full[x + w * (y + h * z)] += c * d * e * (b[6] ?? 1);
@@ -125,7 +136,8 @@ void main() {
       stale = true,
       view = STILL,
       eye = [0, 0, 0],
-      aim = eye;
+      aim = eye,
+      taken = 0; // how far apart it was drawn
 
     function program(vs, fs) {
       const p = gl.createProgram();
@@ -230,8 +242,8 @@ void main() {
     }
 
     /** Puts the cells where the shader looks them up. */
-    function shade(see) {
-      const { low, size, bytes } = cellsOf(scene, see);
+    function shade(see, k) {
+      const { low, size, bytes } = cellsOf(scene, see, k);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_3D, shadows.cells);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -302,20 +314,19 @@ void main() {
       return { right: [cy, 0, -sy], up: [-sy * sp, cp, -cy * sp], out: [sy * cp, sp, cy * cp] };
     };
     /** The nearest the camera can be, from any side, with the UPS inside its part of the window. */
-    function distance(wide, high) {
-      const [a, b] = scene.box,
-        corners = times(8, (i) =>
-          sub([i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2]], scene.middle),
-        );
+    function distance(wide, high, [a, b], middle) {
+      const corners = times(8, (i) =>
+        sub([i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2]], middle),
+      );
       const reach = Math.max(...corners.map((c) => Math.hypot(c[0], c[2]))) * 0.92,
         tall = Math.max(...corners.map((c) => Math.abs(c[1]))) + reach * 0.42;
       return Math.max((reach * FOCUS) / wide, (tall * FOCUS) / high) * 0.8 + reach * 0.4;
     }
 
     /**
-     * `look`: `{ yaw, pitch, area: [left, top, right, bottom], focus, ghost, hot, tint, light, dyes, tints, sparks }`.
+     * `look`: `{ yaw, pitch, area: [left, top, right, bottom], focus, ghost, apart, hot, tint, light, dyes, tints, sparks }`.
      * The area is in fractions of the canvas. `focus`: `{ at, near }`, a place and how close to it, 0 to 1. `ghost`: how
-     * much its case lets see, 0 to 1. `hot`: the key of the part that is chosen. `light`: the page is as light as paper.
+     * much its case lets see, 0 to 1. `apart`: how far its parts are from their place, 0 to 1. `hot`: the key of the part that is chosen. `light`: the page is as light as paper.
      * `dyes(piece)`: `[colour, how much]` of what shines. `tints`: the same for the parts that are painted, by their key.
      * `sparks`: `[place, colour, size, how much]` of each bit of electricity.
      */
@@ -332,9 +343,13 @@ void main() {
       const [l, t, r, b] = look.area,
         aspect = W / H,
         { right, up, out } = seenFrom(look.yaw, look.pitch);
-      const { at: place = scene.middle, near = 0 } = look.focus ?? {};
-      const far = distance(aspect * (r - l), b - t) * (1 - near * 0.52);
-      aim = scene.middle.map((v, i) => v + (place[i] - v) * near);
+      taken = look.apart ?? 0;
+      const between = (one, other) => one.map((v, i) => v + (other[i] - v) * taken),
+        middle = between(scene.middle, scene.wide.middle),
+        box = scene.box.map((corner, i) => between(corner, scene.wide.box[i]));
+      const { at: place = middle, near = 0 } = look.focus ?? {};
+      const far = distance(aspect * (r - l), b - t, box, middle) * (1 - near * 0.52);
+      aim = middle.map((v, i) => v + (place[i] - v) * near);
       eye = add(aim, out, far);
       const lens = new Float32Array([
         FOCUS / aspect,
@@ -397,19 +412,36 @@ void main() {
         gl.bindVertexArray(mesh.vao);
         gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
       };
+      /** A piece where it is now. Without one, whatever comes next is in its place. */
+      const sendPiece = ({ at }, piece = {}) => {
+        const [move, tail] = movedBy(scene, piece, taken);
+        gl.uniform3fv(at("moved"), move);
+        gl.uniform3fv(at("tail"), tail);
+        gl.uniform1i(at("tied"), Array.isArray(piece.rides) ? 1 : 0);
+        if (piece.drawn) send(piece.drawn);
+      };
       const see = ghost > 0.5;
-      if (stale || shadows.see !== see) {
+      const opened = stale || shadows.see !== see;
+      if (opened || shadows.apart !== taken) {
         // the shadows only change when it opens
-        [stale, shadows.see] = [false, see];
+        [stale, shadows.see, shadows.apart] = [false, see, taken];
         flat.use();
         gl.bindFramebuffer(gl.FRAMEBUFFER, shadows.target);
         gl.viewport(0, 0, SHADOW, SHADOW);
         gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.uniformMatrix4fv(flat.at("view"), false, sun);
         gl.uniform4f(flat.at("sprite"), 0, 0, 0, 0);
-        for (const p of scene.pieces) if (p.solid && (see ? !p.shell : !p.inside)) send(p.drawn);
+        for (const p of scene.pieces) if (p.solid && (see ? !p.shell : !p.inside)) sendPiece(flat, p);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        shade(see);
+        // The shade of the corners takes longer to work out: while it moves, only now and then.
+        if (
+          opened ||
+          Math.abs(shadows.shaded - taken) > 0.25 ||
+          (taken % 1 === 0 && shadows.shaded !== taken)
+        ) {
+          shadows.shaded = taken;
+          shade(see, taken);
+        }
       }
       main.use();
       gl.viewport(0, 0, W, H);
@@ -458,10 +490,11 @@ void main() {
         const [paint, much] = (p.tinted && look.tints[p.key]) || [[0, 0, 0], 0];
         gl.uniform4f(u("tint"), ...paint, much);
         mode(0, on);
-        send(p.drawn);
+        sendPiece(main, p);
       }
       gl.uniform4f(u("pick"), 0, 0, 0, 0);
       gl.depthMask(false);
+      sendPiece(main);
       if (eye[1] > 0) {
         mode(3);
         gl.uniform4f(u("tint"), ...look.tint, 0);
@@ -472,16 +505,18 @@ void main() {
         if (p.label && !(p.inside && ghost <= 0.02)) {
           mode(2, p.label.ink * (p.inside ? ghost : p.shell ? 1 - ghost : 1));
           gl.bindTexture(gl.TEXTURE_2D, p.drawn.texture);
-          send(p.drawn);
+          sendPiece(main, p);
         }
       if (ghost > 0.02) {
-        mode(1, 0.35 + 0.65 * (1 - ghost) ** 2 * 4);
+        // The case goes away as the rest is taken apart.
+        mode(1, (0.35 + 0.65 * (1 - ghost) ** 2 * 4) * (1 - taken * 0.8));
         for (const p of scene.pieces)
           if (p.shell && p.solid && !p.core) {
             hot(p);
-            send(p.drawn);
+            sendPiece(main, p);
           }
       }
+      sendPiece(main);
       for (const [at, colour, size, k] of seen) {
         mode(4, k);
         gl.uniform3fv(u("dye"), colour);
@@ -510,9 +545,11 @@ void main() {
       let best = null,
         near = Infinity;
       for (const p of scene.pieces) {
-        if (!p.solid || (open ? p.shell : p.inside) || cut(p.extent, eye, way) == null) continue;
+        if (!p.solid || (open ? p.shell : p.inside) || (taken && Array.isArray(p.rides))) continue;
+        const from = sub(eye, movedBy(scene, p, taken)[0]);
+        if (cut(p.extent, from, way) == null) continue;
         for (const b of p.solid.boxes) {
-          const d = cut(b, eye, way);
+          const d = cut(b, from, way);
           if (d != null && d < near) [best, near] = [p, d];
         }
       }

@@ -150,7 +150,6 @@ const ground = (() => {
     paced(flowRate, flow);
   }
   function wake() {
-    document.body.dataset.moves = motionOn() ? "yes" : "no"; // for what moves by itself in the styles
     if (flowing) return;
     paintedAt = performance.now();
     flow();

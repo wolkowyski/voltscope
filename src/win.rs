@@ -1,5 +1,9 @@
 //! Small helpers shared by the modules that talk to Windows.
 
+use std::fs::File;
+use std::io::Write;
+use std::path::Path;
+
 use windows_sys::Win32::Security::Cryptography::{
     BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
 };
@@ -113,4 +117,14 @@ pub fn random<const N: usize>() -> [u8; N] {
     };
     assert_eq!(status, 0, "Windows gave no random bytes");
     bytes
+}
+
+/// Writes another file that then takes the place of that one: if the power goes halfway, the old one is
+/// whole.
+pub fn replace(path: &Path, text: &str) -> std::io::Result<()> {
+    let new = path.with_extension("new");
+    let mut file = File::create(&new)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    std::fs::rename(new, path)
 }

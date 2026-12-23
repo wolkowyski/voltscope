@@ -92,15 +92,17 @@
   <body>
     <main>
       <img src="/icon.png" alt="" />
-      <h1>Falta la clave</h1>
-      <p>
+      <h1 data-en="The key is missing">Falta la clave</h1>
+      <p
+        data-en="On the PC, open VoltScope, go to Settings, «Phone», and scan the code. You can also write the key that shows under it."
+      >
         En la PC, abrí VoltScope, andá a Ajustes, «En tu celular», y escaneá el código. También podés escribir
         la clave que aparece debajo.
       </p>
       <form id="form" novalidate>
-        <label for="key">Clave</label>
+        <label for="key" data-en="Key">Clave</label>
         <input id="key" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="say" />
-        <button id="enter">Entrar</button>
+        <button id="enter" data-en="Come in">Entrar</button>
         <p id="say" role="alert"></p>
       </form>
     </main>

@@ -10,12 +10,14 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use crate::collector::Hub;
-use crate::{firewall, json, tray};
+use crate::lang::Lang;
+use crate::{firewall, json, lang, tray};
 
 /// The scripts of the page, each one with its topic. They travel as one: that way they share what they
 /// define, and nothing can happen on the page while only some of them have arrived.
 const APP_JS: &str = concat!(
     include_str!("../web/base.js"),
+    include_str!("../web/motion.js"),
     include_str!("../web/sums.js"),
     include_str!("../web/ground.js"),
     include_str!("../web/solid.js"),
@@ -23,6 +25,8 @@ const APP_JS: &str = concat!(
     include_str!("../web/engine.js"),
     include_str!("../web/scene.js"),
     include_str!("../web/chart.js"),
+    include_str!("../web/power.js"),
+    include_str!("../web/curve.js"),
     include_str!("../web/facts.js"),
     include_str!("../web/now.js"),
     include_str!("../web/history.js"),
@@ -173,15 +177,33 @@ impl Request {
     }
 }
 
+/// The page begins in the language that was chosen, so that it is never seen in the other one.
+fn html(text: &str) -> String {
+    match lang::current() {
+        Lang::Spanish => text.into(),
+        Lang::English => text.replacen(r#"<html lang="es""#, r#"<html lang="en""#, 1),
+    }
+}
+
+/// The figures of WattScope, which measures the PC, if it is open: they help to correct the estimate.
+fn wattscope() -> Option<String> {
+    // The usual port, and the next one in case it was taken: a closed one takes half a second to say so.
+    (8787..8789).find_map(|port| {
+        ask(port, "/version").filter(|version| version.starts_with("wattscope "))?;
+        ask(port, "/now.json")
+    })
+}
+
 /// What both doors show. None if there is no such thing.
 fn look(stream: &mut TcpStream, hub: &Hub, path: &str, phone: bool) -> Option<std::io::Result<()>> {
     let page = PAGE.iter().find(|(name, ..)| *name == path);
     let (kind, body) = match path {
         "/state" => (JSON, hub.state_json(phone)),
         "/events" => (JSON, hub.events_json()),
+        "/curve" => (JSON, hub.curve_json()),
         "/version" => (TEXT, format!("{NAME}{}", env!("CARGO_PKG_VERSION"))),
         "/icon.png" => return Some(respond(stream, "200 OK", "image/png", ICON)),
-        _ if let Some((_, kind, body)) = page => (*kind, body.to_string()),
+        _ if let Some((_, kind, body)) = page => (*kind, html(body)),
         _ => {
             let since = path.strip_prefix("/volts?since=")?.parse().ok()?;
             (JSON, hub.volts_json(since))
@@ -219,6 +241,7 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
             hub.show_folder();
             answer(TEXT, "")
         }
+        ("GET", "/wattscope") => answer(JSON, &wattscope().unwrap_or("null".into())),
         ("GET", "/phone") => answer(JSON, &phone_json(port)),
         ("POST", "/phone/allow") => match firewall::ask(port + crate::PHONES) {
             Ok(()) => answer(TEXT, ""),
@@ -265,7 +288,9 @@ fn handle_phone(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
         }
         ("GET", "/icon.png") => respond(&mut stream, "200 OK", "image/png", ICON),
         ("GET", "/pair.js") => respond(&mut stream, "200 OK", SCRIPT, PAIR_JS.as_bytes()),
-        ("GET", "/") if !welcome => respond(&mut stream, "200 OK", HTML, PAIR_HTML.as_bytes()),
+        ("GET", "/") if !welcome => {
+            respond(&mut stream, "200 OK", HTML, html(PAIR_HTML).as_bytes())
+        }
         _ if !welcome => respond(&mut stream, "401 Unauthorized", TEXT, b"key needed"),
         ("GET", "/live") => {
             PHONES_LOOKING.fetch_add(1, Ordering::Relaxed);
@@ -431,7 +456,14 @@ mod tests {
         };
         // Without it, only the page that asks for it.
         assert!(send("GET /", "", "").contains("/pair.js"));
-        for path in ["/state", "/live", "/events", "/volts?since=0", "/app.json"] {
+        for path in [
+            "/state",
+            "/live",
+            "/events",
+            "/curve",
+            "/volts?since=0",
+            "/app.json",
+        ] {
             let answer = send(&format!("GET {path}"), "wrong", "");
             assert!(answer.starts_with("HTTP/1.1 401"), "{path}");
         }
@@ -447,6 +479,7 @@ mod tests {
             "POST /notice",
             "POST /folder",
             "GET /phone",
+            "GET /wattscope",
         ] {
             assert!(
                 send(line, &key, "low=210").starts_with("HTTP/1.1 403"),

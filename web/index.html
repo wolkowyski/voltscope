@@ -50,6 +50,13 @@
         <symbol id="i-gauge" viewBox="0 0 24 24">
           <path d="M3.5 18a9 9 0 1 1 17 0M12 15l4-6M7 18h10" />
         </symbol>
+        <symbol id="i-meter" viewBox="0 0 24 24">
+          <rect x="3" y="3.5" width="18" height="17" rx="3" />
+          <path d="M6.5 12.5a5.5 5.5 0 0 1 11 0M12 12.5l2.6-3M8 16.5h8" />
+        </symbol>
+        <symbol id="i-load" viewBox="0 0 24 24">
+          <path d="M3.5 18a9 9 0 1 1 17 0M12 15l5.2-3.4M20.5 18h-2.4M3.5 18h2.4" />
+        </symbol>
         <symbol id="i-bell" viewBox="0 0 24 24">
           <path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21.5h4" />
         </symbol>
@@ -87,15 +94,34 @@
       <a class="brand" id="brand" href="#/bienvenida"
         ><img src="/icon.png" alt="" width="32" height="32" />VoltScope</a
       >
-      <nav id="menu" aria-label="Páginas">
-        <a href="#/ahora">Ahora</a><a href="#/historial">Historial</a><a href="#/datos">Datos</a
-        ><a href="#/ajustes">Ajustes</a>
+      <nav id="menu" aria-label="Páginas" data-en-aria-label="Pages">
+        <a href="#/ahora" data-en="Now">Ahora</a><a href="#/consumo" data-en="Consumption">Consumo</a
+        ><a href="#/historial" data-en="History">Historial</a><a href="#/datos" data-en="Data">Datos</a
+        ><a href="#/ajustes" data-en="Settings">Ajustes</a>
       </nav>
       <p class="glance" id="glance" aria-hidden="true"></p>
       <button id="link" class="link" type="button" data-fact="usb">
-        <span class="dot"></span><span id="link-text">Conectando</span>
+        <span class="dot"></span><span id="link-text" data-en="Connecting">Conectando</span>
       </button>
-      <button id="shade" class="round" type="button" aria-label="Cambiar entre claro y oscuro"></button>
+      <button
+        id="lang"
+        class="lang"
+        type="button"
+        lang="en"
+        title="Switch to English"
+        data-en="ES"
+        data-en-lang="es"
+        data-en-title="Cambiar a español"
+      >
+        EN
+      </button>
+      <button
+        id="shade"
+        class="round"
+        type="button"
+        aria-label="Cambiar entre claro y oscuro"
+        data-en-aria-label="Switch between light and dark"
+      ></button>
     </header>
 
     <main>
@@ -107,23 +133,32 @@
             <section class="stop first" data-look="whole">
               <h1>
                 <b class="hello-volts" id="hello-volts"></b
-                ><span id="hello-say">Qué tensión llega a tu casa</span>
+                ><span id="hello-say" data-en="What voltage reaches your home"
+                  >Qué tensión llega a tu casa</span
+                >
               </h1>
               <p class="hello-more" id="hello-more"></p>
-              <p>
+              <p
+                data-en="VoltScope watches your UPS all the time: what comes in, what it gives to your devices and what happened while you were away. It asks for no account, everything stays on this PC, and if a figure cannot be trusted it tells you."
+              >
                 VoltScope mira tu UPS todo el tiempo: qué le entra, qué les da a tus equipos y qué pasó cuando
                 no estabas. No pide cuenta, todo queda en esta PC, y si un dato no es confiable te lo dice.
               </p>
               <p class="actions">
-                <button type="button" class="main" id="tour-go">Hacer el recorrido</button
-                ><a class="text-link" href="#/ahora">Ir directo a los datos</a>
+                <button type="button" class="main" id="tour-go" data-en="Take the tour">
+                  Hacer el recorrido</button
+                ><a class="text-link" href="#/ahora" data-en="Go straight to the data"
+                  >Ir directo a los datos</a
+                >
               </p>
             </section>
             <section class="stop" data-look="wall" data-live="wall">
               <span class="stop-node"></span>
               <div class="stop-card">
-                <h2>Esto llega de la pared</h2>
-                <p>
+                <h2 data-en="This comes from the wall">Esto llega de la pared</h2>
+                <p
+                  data-en="In Argentina it should be 220 V, but it goes up and down all day with what the neighbourhood uses. Between 202 and 238 V is considered normal. VoltScope measures it twice every 3 seconds."
+                >
                   En Argentina deberían ser 220 V, pero sube y baja todo el día según cuánto consuma el
                   barrio. Se considera normal entre 202 y 238 V. VoltScope lo mide dos veces cada 3 segundos.
                 </p>
@@ -133,8 +168,10 @@
             <section class="stop" data-look="coil" data-live="coil">
               <span class="stop-node"></span>
               <div class="stop-card">
-                <h2>Si anda mal, el UPS la corrige</h2>
-                <p>
+                <h2 data-en="If it is wrong, the UPS corrects it">Si anda mal, el UPS la corrige</h2>
+                <p
+                  data-en="Inside there is a transformer with one step to raise the voltage and another one to lower it. It does so without using the battery, and it is what protects you the most day by day."
+                >
                   Adentro hay un transformador con un escalón para subir la tensión y otro para bajarla. Lo
                   hace sin gastar batería, y es lo que más te protege en el día a día.
                 </p>
@@ -144,8 +181,10 @@
             <section class="stop" data-look="outlets" data-live="outlets">
               <span class="stop-node"></span>
               <div class="stop-card">
-                <h2>Esto reciben tus equipos</h2>
-                <p>
+                <h2 data-en="This is what your devices get">Esto reciben tus equipos</h2>
+                <p
+                  data-en="The three black outlets are corrected and have battery. The white one only filters spikes: it gets the same as the wall, and in an outage it turns off."
+                >
                   Las tres tomas negras salen corregidas y tienen batería. La blanca solo filtra picos: recibe
                   lo mismo que la pared, y en un corte se apaga.
                 </p>
@@ -155,8 +194,12 @@
             <section class="stop" data-look="battery" data-live="battery">
               <span class="stop-node"></span>
               <div class="stop-card">
-                <h2>La batería solo se conoce en un corte</h2>
-                <p>
+                <h2 data-en="The battery can only be known in an outage">
+                  La batería solo se conoce en un corte
+                </h2>
+                <p
+                  data-en="With power, the UPS shows the voltage of the charger and says 100 %, even if the battery is spent. In each outage, VoltScope records how it responds and tells you whether it has to be replaced."
+                >
                   Con luz, el UPS muestra la tensión del cargador y marca 100 %, aunque la batería esté
                   agotada. En cada corte, VoltScope graba cómo responde y te dice si hay que cambiarla.
                 </p>
@@ -166,8 +209,10 @@
             <section class="stop" data-look="front" data-live="front">
               <span class="stop-node"></span>
               <div class="stop-card">
-                <h2>No todo lo que dice es cierto</h2>
-                <p>
+                <h2 data-en="Not everything it says is true">No todo lo que dice es cierto</h2>
+                <p
+                  data-en="This UPS reports a made-up runtime, a fixed temperature and a self-test that always passes. Each figure carries its mark:"
+                >
                   Este UPS informa una autonomía inventada, una temperatura fija y un autotest que siempre
                   aprueba. Cada dato lleva su marca:
                 </p>
@@ -178,16 +223,27 @@
           </div>
         </div>
         <section class="wide" aria-labelledby="yours-title">
-          <div class="head"><h2 id="yours-title">Hacelo tuyo</h2></div>
-          <p class="lead">Lo que el UPS no puede saber. Todo se puede saltar y cambiar después en Ajustes.</p>
+          <div class="head"><h2 id="yours-title" data-en="Make it yours">Hacelo tuyo</h2></div>
+          <p
+            class="lead"
+            data-en="What the UPS cannot know. Everything can be skipped and changed later in Settings."
+          >
+            Lo que el UPS no puede saber. Todo se puede saltar y cambiar después en Ajustes.
+          </p>
           <ul class="sheet yours" id="yours"></ul>
         </section>
         <section class="wide hello-end" aria-labelledby="end-title">
-          <h2 id="end-title">Listo</h2>
-          <p class="lead">Volvés a esta página cuando quieras tocando el nombre de VoltScope, arriba.</p>
-          <p class="actions"><a class="main" href="#/ahora">Ver mi UPS</a></p>
+          <h2 id="end-title" data-en="Done">Listo</h2>
+          <p
+            class="lead"
+            data-en="You can come back to this page whenever you want by touching the name of VoltScope, at the top."
+          >
+            Volvés a esta página cuando quieras tocando el nombre de VoltScope, arriba.
+          </p>
+          <p class="actions"><a class="main" href="#/ahora" data-en="See my UPS">Ver mi UPS</a></p>
           <label class="switch"
             ><input type="checkbox" id="hello-once" checked /><span
+              data-en="Do not show it again when VoltScope opens"
               >No volver a mostrarla al abrir VoltScope</span
             ></label
           >
@@ -195,19 +251,20 @@
       </section>
 
       <section id="ahora" class="page" hidden>
-        <h1 class="unseen">Ahora</h1>
+        <h1 class="unseen" data-en="Now">Ahora</h1>
         <div class="stage" id="stage">
           <canvas
             id="view"
             tabindex="0"
             role="img"
             aria-label="Dibujo en tres dimensiones del UPS. Se gira arrastrando o con las flechas."
+            data-en-aria-label="Drawing in three dimensions of the UPS. It turns by dragging or with the arrows."
           ></canvas>
           <svg id="leaders" aria-hidden="true"></svg>
           <div class="reading">
             <div class="levels">
               <button type="button" class="level" data-fact="input">
-                <span class="level-name">Entra <em id="volts-zone"></em></span>
+                <span class="level-name"><span data-en="In">Entra</span> <em id="volts-zone"></em></span>
                 <span class="figure"><b id="volts">—</b><i>V</i></span>
               </button>
               <button type="button" class="rise" id="rise" data-fact="correction">
@@ -217,19 +274,31 @@
                 <b id="rise-by"></b><span id="rise-say"></span>
               </button>
               <button type="button" class="level" data-fact="output">
-                <span class="level-name">Sale <em id="volts-out-zone"></em></span>
+                <span class="level-name"><span data-en="Out">Sale</span> <em id="volts-out-zone"></em></span>
                 <span class="figure"><b id="volts-out">—</b><i>V</i></span>
               </button>
+              <button type="button" class="level use" id="use" data-fact="watts">
+                <span class="level-name"><span data-en="In use">Usan</span> <em id="use-share"></em></span>
+                <span class="figure"><s>≈</s><b id="use-watts">—</b><i>W</i></span>
+                <span class="use-room" id="use-room"></span>
+              </button>
             </div>
-            <p id="verdict" class="verdict" role="status">Buscando el UPS</p>
+            <p id="verdict" class="verdict" role="status" data-en="Looking for the UPS">Buscando el UPS</p>
             <p id="verdict-more" class="more"></p>
           </div>
           <ul id="callouts" class="callouts"></ul>
           <div class="stage-foot">
-            <div class="choice" id="views" role="group" aria-label="Desde dónde se ve">
-              <button type="button" data-view="back" aria-pressed="true">Tomas</button
-              ><button type="button" data-view="front">Frente</button
-              ><button type="button" data-view="inside">Por dentro</button>
+            <div
+              class="choice"
+              id="views"
+              role="group"
+              aria-label="Desde dónde se ve"
+              data-en-aria-label="Where it is seen from"
+            >
+              <button type="button" data-view="back" aria-pressed="true" data-en="Outlets">Tomas</button
+              ><button type="button" data-view="front" data-en="Front">Frente</button
+              ><button type="button" data-view="inside" data-en="Inside">Por dentro</button
+              ><button type="button" data-view="apart" data-en="Taken apart">Desarmado</button>
             </div>
             <p class="note" id="view-note"></p>
           </div>
@@ -237,24 +306,30 @@
 
         <section class="sheet" aria-labelledby="today-title">
           <div class="head">
-            <h2 id="today-title">Hoy</h2>
-            <a class="text-link" href="#/historial">Ver el historial</a>
+            <h2 id="today-title" data-en="Today">Hoy</h2>
+            <a class="text-link" href="#/historial" data-en="See the history">Ver el historial</a>
           </div>
           <dl class="tally" id="today"></dl>
         </section>
 
         <section class="sheet" aria-labelledby="profile-title">
           <div class="head">
-            <h2 id="profile-title">Perfil de tensión</h2>
+            <h2 id="profile-title" data-en="Voltage profile">Perfil de tensión</h2>
             <ul class="key">
-              <li><i class="line-in"></i>Entra</li>
-              <li><i class="line-out"></i>Sale</li>
-              <li><i class="line-help"></i>El UPS corrige</li>
+              <li><i class="line-in"></i><span data-en="In">Entra</span></li>
+              <li><i class="line-out"></i><span data-en="Out">Sale</span></li>
+              <li><i class="line-help"></i><span data-en="The UPS corrects">El UPS corrige</span></li>
             </ul>
-            <div class="choice" id="spans" role="group" aria-label="Cuánto tiempo se ve">
-              <button type="button" data-span="300">5 min</button
-              ><button type="button" data-span="3600">1 hora</button
-              ><button type="button" data-span="86400">24 horas</button>
+            <div
+              class="choice"
+              id="spans"
+              role="group"
+              aria-label="Cuánto tiempo se ve"
+              data-en-aria-label="How much time is seen"
+            >
+              <button type="button" data-span="300" data-en="5 min">5 min</button
+              ><button type="button" data-span="3600" data-en="1 hour">1 hora</button
+              ><button type="button" data-span="86400" data-en="24 hours">24 horas</button>
             </div>
           </div>
           <div class="chart">
@@ -266,8 +341,10 @@
 
         <section class="sheet" aria-labelledby="ruler-title">
           <div class="head">
-            <h2 id="ruler-title">Dónde estás parado</h2>
-            <p class="note">La escala completa de tu UPS. Tocá una zona para saber qué significa.</p>
+            <h2 id="ruler-title" data-en="Where you stand">Dónde estás parado</h2>
+            <p class="note" data-en="The whole scale of your UPS. Touch a zone to know what it means.">
+              La escala completa de tu UPS. Tocá una zona para saber qué significa.
+            </p>
           </div>
           <div id="ruler"></div>
         </section>
@@ -275,34 +352,115 @@
         <div class="pair">
           <section class="sheet" aria-labelledby="latest-title">
             <div class="head">
-              <h2 id="latest-title">Lo último que pasó</h2>
-              <a class="text-link" href="#/historial">Ver todo</a>
+              <h2 id="latest-title" data-en="The last things that happened">Lo último que pasó</h2>
+              <a class="text-link" href="#/historial" data-en="See everything">Ver todo</a>
             </div>
             <ol id="latest" class="events"></ol>
           </section>
           <section class="sheet" aria-labelledby="battery-title">
             <div class="head">
-              <h2 id="battery-title">Cómo está la batería</h2>
-              <button type="button" class="text-link" data-fact="volts">Cómo se sabe</button>
+              <h2 id="battery-title" data-en="How the battery is">Cómo está la batería</h2>
+              <button type="button" class="text-link" data-fact="volts" data-en="How it is known">
+                Cómo se sabe
+              </button>
             </div>
             <div id="battery" class="body"></div>
           </section>
         </div>
       </section>
 
+      <section id="consumo" class="page" hidden>
+        <div class="page-head">
+          <h1 data-en="Consumption">Consumo</h1>
+          <p
+            class="lead"
+            data-en="How much what is plugged into the black outlets uses, and how much more the UPS can give."
+          >
+            Cuánto usa lo que está enchufado en las tomas negras, y cuánto más puede dar el UPS.
+          </p>
+        </div>
+        <section class="sheet" aria-labelledby="meters-title">
+          <div class="head">
+            <h2 id="meters-title" data-en="Now">Ahora</h2>
+            <p class="room" id="room" role="status"></p>
+          </div>
+          <div class="meters">
+            <div id="meters"></div>
+            <button type="button" class="factor" data-fact="factor">
+              <span data-en="Factor">Factor</span><b id="own-factor"></b
+              ><small data-en="of the UPS">del UPS</small>
+            </button>
+          </div>
+        </section>
+        <section class="sheet" aria-labelledby="spent-title">
+          <div class="head">
+            <h2 id="spent-title" data-en="What it adds up to">Lo que suma</h2>
+            <a class="text-link" id="price-ask" href="#/ajustes/consumo" data-en="Set the price of the kWh"
+              >Poner el precio del kWh</a
+            >
+          </div>
+          <dl class="tally" id="spent"></dl>
+        </section>
+        <section class="sheet" aria-labelledby="power-title">
+          <div class="head">
+            <h2 id="power-title"></h2>
+            <div
+              class="choice"
+              id="power-spans"
+              role="group"
+              aria-label="Cuánto tiempo se ve"
+              data-en-aria-label="How much time is seen"
+            >
+              <button type="button" data-power="1" data-en="24 hours">24 horas</button
+              ><button type="button" data-power="7" data-en="7 days">7 días</button
+              ><button type="button" data-power="30" data-en="30 days">30 días</button>
+            </div>
+          </div>
+          <div class="chart" id="power-day">
+            <canvas
+              id="power-chart"
+              role="img"
+              aria-label="Los watts de las últimas 24 horas"
+              data-en-aria-label="The watts of the last 24 hours"
+            ></canvas>
+            <div id="power-tip" class="tip" hidden></div>
+          </div>
+          <div id="power-days" class="bars" hidden></div>
+          <p class="note foot" id="power-note"></p>
+        </section>
+      </section>
+
       <section id="historial" class="page" hidden>
         <div class="page-head">
-          <h1>Historial</h1>
+          <h1 data-en="History">Historial</h1>
           <div class="period">
-            <button type="button" class="round" id="earlier" aria-label="Antes"></button>
+            <button
+              type="button"
+              class="round"
+              id="earlier"
+              aria-label="Antes"
+              data-en-aria-label="Before"
+            ></button>
             <p id="period" role="status"></p>
-            <button type="button" class="round" id="later" aria-label="Después"></button>
+            <button
+              type="button"
+              class="round"
+              id="later"
+              aria-label="Después"
+              data-en-aria-label="After"
+            ></button>
           </div>
-          <div class="choice" id="scales" role="group" aria-label="Cuánto tiempo">
-            <button type="button" data-scale="day">Día</button
-            ><button type="button" data-scale="week">Semana</button
-            ><button type="button" data-scale="month">Mes</button
-            ><button type="button" data-scale="year">Año</button>
+          <div
+            class="choice"
+            id="scales"
+            role="group"
+            aria-label="Cuánto tiempo"
+            data-en-aria-label="How much time"
+          >
+            <button type="button" data-scale="day" data-en="Day">Día</button
+            ><button type="button" data-scale="week" data-en="Week">Semana</button
+            ><button type="button" data-scale="month" data-en="Month">Mes</button
+            ><button type="button" data-scale="year" data-en="Year">Año</button>
           </div>
         </div>
         <div class="ledger">
@@ -313,23 +471,39 @@
                 <p class="note" id="past-note"></p>
               </div>
               <div class="chart" id="past-day">
-                <canvas id="past-chart" role="img" aria-label="La tensión de ese día"></canvas>
+                <canvas
+                  id="past-chart"
+                  role="img"
+                  aria-label="La tensión de ese día"
+                  data-en-aria-label="The voltage of that day"
+                ></canvas>
                 <div id="past-tip" class="tip" hidden></div>
               </div>
               <div id="past-bars" class="bars" hidden></div>
             </section>
             <section class="sheet" id="hours-sheet" aria-labelledby="hours-title">
               <div class="head">
-                <h2 id="hours-title">A qué hora anda mejor y peor</h2>
-                <p class="note">Entre qué valores estuvo cada hora del día. La marca es el promedio.</p>
+                <h2 id="hours-title" data-en="The best and the worst hours">A qué hora anda mejor y peor</h2>
+                <p
+                  class="note"
+                  data-en="Between which values each hour of the day was. The mark is the average."
+                >
+                  Entre qué valores estuvo cada hora del día. La marca es el promedio.
+                </p>
               </div>
               <div id="hours" class="bars short"></div>
               <p class="note foot" id="hours-note"></p>
             </section>
             <section class="sheet" aria-labelledby="events-title">
               <div class="head">
-                <h2 id="events-title">Todo lo que pasó</h2>
-                <div class="choice" id="kinds" role="group" aria-label="Qué mostrar"></div>
+                <h2 id="events-title" data-en="Everything that happened">Todo lo que pasó</h2>
+                <div
+                  class="choice"
+                  id="kinds"
+                  role="group"
+                  aria-label="Qué mostrar"
+                  data-en-aria-label="What to show"
+                ></div>
               </div>
               <ol id="events" class="events"></ol>
             </section>
@@ -340,8 +514,11 @@
             <p class="note" id="ticket-note"></p>
             <dl id="ticket"></dl>
             <p class="actions">
-              <button type="button" class="plain" id="print">Imprimir o guardar en PDF</button
-              ><button type="button" class="plain" id="download">Descargar para Excel</button>
+              <button type="button" class="plain" id="print" data-en="Print or save as PDF">
+                Imprimir o guardar en PDF</button
+              ><button type="button" class="plain" id="download" data-en="Download for Excel">
+                Descargar para Excel
+              </button>
             </p>
           </aside>
         </div>
@@ -349,8 +526,11 @@
 
       <section id="datos" class="page" hidden>
         <div class="page-head">
-          <h1>Datos</h1>
-          <p class="lead">
+          <h1 data-en="Data">Datos</h1>
+          <p
+            class="lead"
+            data-en="Everything that can be read from your UPS, what it means and how much you can believe it. Touch any of them to see more."
+          >
             Todo lo que se puede leer de tu UPS, qué quiere decir y cuánto le podés creer. Tocá cualquiera
             para ver más.
           </p>
@@ -359,15 +539,32 @@
           <div class="plate-name">
             <p>TRV</p>
             <h2 id="plate-title">NEO 850</h2>
-            <p class="note">Lo que dice su manual, no una medición.</p>
+            <p class="note" data-en="What its manual says, not a measurement.">
+              Lo que dice su manual, no una medición.
+            </p>
           </div>
           <dl id="plate"></dl>
+        </section>
+        <section class="sheet" aria-labelledby="ups-curve-title">
+          <div class="head">
+            <h2 id="ups-curve-title" data-en="The curve of your UPS">La curva de tu UPS</h2>
+            <ul class="key">
+              <li><i class="dot-same"></i><span data-en="Goes through">Pasa igual</span></li>
+              <li><i class="dot-up"></i><span data-en="Corrected">La corrige</span></li>
+              <li><i class="dot-now"></i><span data-en="Now">Ahora</span></li>
+            </ul>
+          </div>
+          <div id="ups-curve" class="ups-curve"></div>
+          <p class="note foot" id="ups-curve-note" role="status"></p>
         </section>
         <div id="facts"></div>
         <section class="sheet group" aria-labelledby="signals-title">
           <div class="group-name">
-            <h2 id="signals-title">Sus ocho señales</h2>
-            <p class="note">
+            <h2 id="signals-title" data-en="Its eight signals">Sus ocho señales</h2>
+            <p
+              class="note"
+              data-en="Each reading brings eight yes or no lights. VoltScope does not rely on them alone: with its battery spent, the UPS said that there was power when there was none."
+            >
               Cada lectura trae ocho luces de sí o no. VoltScope no se fía solo de ellas: con la batería
               agotada, el UPS llegó a decir que había luz cuando no había.
             </p>
@@ -378,55 +575,93 @@
 
       <section id="ajustes" class="page" hidden>
         <div class="page-head">
-          <h1>Ajustes</h1>
-          <p class="lead here-only">Todo es opcional y se guarda solo.</p>
-          <p class="lead there-only">Desde acá solo se cambia la apariencia. Lo demás, desde la PC.</p>
+          <h1 data-en="Settings">Ajustes</h1>
+          <p class="lead here-only" data-en="Everything is optional and saves itself.">
+            Todo es opcional y se guarda solo.
+          </p>
+          <p
+            class="lead there-only"
+            data-en="From here only the looks can be changed. The rest, from the PC."
+          >
+            Desde acá solo se cambia la apariencia. Lo demás, desde la PC.
+          </p>
         </div>
         <div class="desk">
-          <nav class="side" id="side" aria-label="Grupos de ajustes"></nav>
+          <nav
+            class="side"
+            id="side"
+            aria-label="Grupos de ajustes"
+            data-en-aria-label="Groups of settings"
+          ></nav>
           <form id="settings" class="panes" novalidate>
             <section class="sheet pane here-only" data-pane="tomas">
-              <div class="head"><h2>Qué hay enchufado</h2></div>
+              <div class="head"><h2 data-en="What is plugged in">Qué hay enchufado</h2></div>
               <div class="body">
-                <p>
+                <p
+                  data-en="The UPS does not know what is connected to it. Write it and it shows on the drawing. Leave the free outlets empty."
+                >
                   El UPS no sabe qué tiene conectado. Escribilo y aparece en el dibujo. Dejá vacías las tomas
                   libres.
                 </p>
                 <div class="back-plate">
                   <label class="socket white"
-                    ><span>Blanca, sin batería</span
-                    ><input name="outlet0" maxlength="24" autocomplete="off" placeholder="Libre" /></label
+                    ><span data-en="White, without battery">Blanca, sin batería</span
+                    ><input
+                      name="outlet0"
+                      maxlength="24"
+                      autocomplete="off"
+                      placeholder="Libre"
+                      data-en-placeholder="Free" /></label
                   ><label class="socket"
-                    ><span>Negra de arriba</span
-                    ><input name="outlet1" maxlength="24" autocomplete="off" placeholder="Libre" /></label
+                    ><span data-en="Black, upper">Negra de arriba</span
+                    ><input
+                      name="outlet1"
+                      maxlength="24"
+                      autocomplete="off"
+                      placeholder="Libre"
+                      data-en-placeholder="Free" /></label
                   ><label class="socket"
-                    ><span>Negra de abajo, izquierda</span
-                    ><input name="outlet2" maxlength="24" autocomplete="off" placeholder="Libre" /></label
+                    ><span data-en="Black, lower left">Negra de abajo, izquierda</span
+                    ><input
+                      name="outlet2"
+                      maxlength="24"
+                      autocomplete="off"
+                      placeholder="Libre"
+                      data-en-placeholder="Free" /></label
                   ><label class="socket"
-                    ><span>Negra de abajo, derecha</span
-                    ><input name="outlet3" maxlength="24" autocomplete="off" placeholder="Libre"
+                    ><span data-en="Black, lower right">Negra de abajo, derecha</span
+                    ><input
+                      name="outlet3"
+                      maxlength="24"
+                      autocomplete="off"
+                      placeholder="Libre"
+                      data-en-placeholder="Free"
                   /></label>
                 </div>
-                <p class="note">Están como se ven mirando las tomas de frente.</p>
+                <p class="note" data-en="They are as seen looking at the outlets from the front.">
+                  Están como se ven mirando las tomas de frente.
+                </p>
               </div>
             </section>
             <section class="sheet pane here-only" data-pane="tension">
-              <div class="head"><h2>Qué tensión es normal</h2></div>
+              <div class="head"><h2 data-en="What voltage is normal">Qué tensión es normal</h2></div>
               <div class="body">
-                <p>
+                <p
+                  data-en="Outside of these values it is written down as low or high. They come as 220 V ± 8 %, the deviation from which the ENRE begins to fine the distributors of Buenos Aires. In other places it may be different."
+                >
                   Fuera de estos valores queda anotada como baja o alta. Vienen en 220 V ± 8 %, el desvío
                   desde el que el ENRE empieza a penalizar a Edenor y Edesur. En otras provincias puede ser
                   distinto.
                 </p>
                 <div class="limits">
                   <label
-                    >Mínima
+                    ><span data-en="Lowest">Mínima</span>
                     <span class="with-unit"
                       ><input name="low" type="number" min="166" max="219" step="1" inputmode="numeric" />
                       V</span
                     ></label
                   ><label
-                    >Máxima
+                    ><span data-en="Highest">Máxima</span>
                     <span class="with-unit"
                       ><input name="high" type="number" min="221" max="274" step="1" inputmode="numeric" />
                       V</span
@@ -437,96 +672,193 @@
             </section>
             <section class="sheet pane here-only" data-pane="avisos">
               <div class="head">
-                <h2>Avisos de Windows</h2>
-                <button type="button" class="plain" id="try-notice">Probar uno</button>
+                <h2 data-en="Windows notifications">Avisos de Windows</h2>
+                <button type="button" class="plain" id="try-notice" data-en="Try one">Probar uno</button>
               </div>
               <div class="body">
                 <label class="switch"
                   ><input type="checkbox" name="notices" /><span
-                    >Avisarme<small>Aparecen al lado del reloj, aunque esta página esté cerrada.</small></span
+                    ><span data-en="Notify me">Avisarme</span
+                    ><small data-en="They show next to the clock, even with this page closed."
+                      >Aparecen al lado del reloj, aunque esta página esté cerrada.</small
+                    ></span
                   ></label
                 >
                 <div class="topics">
                   <label class="switch"
                     ><input type="checkbox" name="notice_outage" /><span
-                      >Cortes de luz<small>Enseguida, y cuando vuelve.</small></span
+                      ><span data-en="Power outages">Cortes de luz</span
+                      ><small data-en="At once, and when it comes back."
+                        >Enseguida, y cuando vuelve.</small
+                      ></span
                     ></label
                   >
                   <label class="switch"
                     ><input type="checkbox" name="notice_range" /><span
-                      >Tensión fuera de lo normal<small>Si dura más de 30 segundos.</small></span
+                      ><span data-en="Voltage out of the normal">Tensión fuera de lo normal</span
+                      ><small data-en="If it lasts more than 30 seconds."
+                        >Si dura más de 30 segundos.</small
+                      ></span
                     ></label
                   >
                   <label class="switch"
                     ><input type="checkbox" name="notice_correction" /><span
-                      >El UPS sube o baja la tensión<small>Con cuánto entra y cuánto sale.</small></span
+                      ><span data-en="The UPS raises or lowers the voltage"
+                        >El UPS sube o baja la tensión</span
+                      ><small data-en="With how much comes in and how much goes out."
+                        >Con cuánto entra y cuánto sale.</small
+                      ></span
+                    ></label
+                  >
+                  <label class="switch"
+                    ><input type="checkbox" name="notice_load" /><span
+                      ><span data-en="Close to the limit of the UPS">Cerca del límite del UPS</span
+                      ><small data-en="If the consumption goes over 80 % of what it can give."
+                        >Si el consumo pasa del 80 % de lo que puede dar.</small
+                      ></span
                     ></label
                   >
                   <label class="switch"
                     ><input type="checkbox" name="notice_silent" /><span
-                      >El UPS no contesta<small
+                      ><span data-en="The UPS does not answer">El UPS no contesta</span
+                      ><small data-en="If 2 minutes go by without data. It is usually the USB cable."
                         >Si pasan 2 minutos sin datos. Suele ser el cable USB.</small
                       ></span
                     ></label
                   >
                 </div>
-                <p class="note">Como mucho, uno de cada tipo cada 10 minutos.</p>
+                <p class="note" data-en="At most, one of each kind every 10 minutes.">
+                  Como mucho, uno de cada tipo cada 10 minutos.
+                </p>
+              </div>
+            </section>
+            <section class="sheet pane here-only" data-pane="consumo">
+              <div class="head"><h2 data-en="Consumption">Consumo</h2></div>
+              <div class="body">
+                <div class="limits">
+                  <label
+                    ><span data-en="Price of the kWh, with taxes">Precio del kWh, con impuestos</span>
+                    <span class="with-unit"
+                      ><span>$</span
+                      ><input name="tariff" type="number" min="0" step="any" inputmode="decimal" /></span
+                  ></label>
+                </div>
+                <p
+                  class="note"
+                  data-en="It is on your bill: the total divided by the kWh. If empty, VoltScope shows only the consumption."
+                >
+                  Sale de tu factura: el total dividido por los kWh. Vacío, VoltScope muestra solo el consumo.
+                </p>
+                <h3 data-en="Correct the watts">Afinar los watts</h3>
+                <p
+                  data-en="The UPS reports a very rough percentage, and VoltScope works out the watts from it. If you have a plug-in meter, put it between the wall and the UPS and write what it says, with everything on as you usually have it. WattScope also helps if it is open, but it only counts the PC."
+                >
+                  El UPS informa un porcentaje muy grueso, y con él VoltScope calcula los watts. Si tenés un
+                  medidor de enchufe, ponelo entre la pared y el UPS y escribí lo que marca, con todo prendido
+                  como lo usás siempre. Con WattScope abierto también sirve, pero solo cuenta la PC.
+                </p>
+                <div class="limits">
+                  <p class="gauge-now">
+                    <span data-en="VoltScope works out">VoltScope calcula</span><b id="gauge-now"></b>
+                  </p>
+                  <label
+                    ><span data-en="The meter says">El medidor marca</span>
+                    <span class="with-unit"
+                      ><input id="gauge-watts" type="number" min="20" max="900" inputmode="numeric" /><span
+                        >W</span
+                      ></span
+                    ></label
+                  >
+                </div>
+                <p class="actions">
+                  <button type="button" class="plain" id="gauge-set" data-en="Use this value">
+                    Usar este valor</button
+                  ><button type="button" class="plain" id="gauge-ask" data-en="Bring the one of WattScope">
+                    Traer el de WattScope</button
+                  ><button
+                    type="button"
+                    class="text-link"
+                    id="gauge-off"
+                    data-en="Go back to the original estimate"
+                  >
+                    Volver al cálculo de fábrica
+                  </button>
+                </p>
+                <p class="note" id="gauge-said" role="status"></p>
               </div>
             </section>
             <section class="sheet pane here-only" data-pane="windows">
-              <div class="head"><h2>En Windows</h2></div>
+              <div class="head"><h2 data-en="On Windows">En Windows</h2></div>
               <div class="body">
                 <label class="switch"
                   ><input type="checkbox" name="autostart" /><span
-                    >Iniciar con Windows<small
+                    ><span data-en="Start with Windows">Iniciar con Windows</span
+                    ><small
+                      data-en="It keeps measuring without opening the page. That way the history has no holes."
                       >Queda midiendo sin abrir la página. Así el historial no tiene huecos.</small
                     ></span
                   ></label
                 >
                 <label class="switch"
                   ><input type="checkbox" name="figure" /><span
-                    >Mostrar los volts al lado del reloj<small>En lugar del dibujo de VoltScope.</small></span
+                    ><span data-en="Show the volts next to the clock"
+                      >Mostrar los volts al lado del reloj</span
+                    ><small data-en="Instead of the drawing of VoltScope."
+                      >En lugar del dibujo de VoltScope.</small
+                    ></span
                   ></label
                 >
               </div>
             </section>
             <section class="sheet pane here-only" data-pane="celular">
-              <div class="head"><h2>En tu celular</h2></div>
+              <div class="head"><h2 data-en="On your phone">En tu celular</h2></div>
               <div class="body" id="phone-box"></div>
             </section>
             <section class="sheet pane" data-pane="apariencia">
-              <div class="head"><h2>Apariencia</h2></div>
+              <div class="head"><h2 data-en="Looks">Apariencia</h2></div>
               <div class="body">
                 <div class="row">
-                  <span id="theme-label">Tema</span>
+                  <span id="theme-label" data-en="Theme">Tema</span>
                   <div class="choice" id="theme" role="group" aria-labelledby="theme-label">
-                    <button type="button" data-theme="auto">Como Windows</button
-                    ><button type="button" data-theme="light">Claro</button
-                    ><button type="button" data-theme="dark">Oscuro</button>
+                    <button type="button" data-theme="auto" data-en="Like Windows">Como Windows</button
+                    ><button type="button" data-theme="light" data-en="Light">Claro</button
+                    ><button type="button" data-theme="dark" data-en="Dark">Oscuro</button>
                   </div>
                 </div>
                 <div class="row">
-                  <span id="size-label">Letra</span>
+                  <span id="lang-label" data-en="Language">Idioma</span>
+                  <div class="choice" id="langs" role="group" aria-labelledby="lang-label">
+                    <button type="button" data-lang="es" lang="es">Español</button
+                    ><button type="button" data-lang="en" lang="en">English</button>
+                  </div>
+                </div>
+                <div class="row">
+                  <span id="size-label" data-en="Letters">Letra</span>
                   <div class="choice" id="size" role="group" aria-labelledby="size-label">
-                    <button type="button" data-size="1">Normal</button
-                    ><button type="button" data-size="2">Grande</button
-                    ><button type="button" data-size="3">Más grande</button>
+                    <button type="button" data-size="1" data-en="Normal">Normal</button
+                    ><button type="button" data-size="2" data-en="Big">Grande</button
+                    ><button type="button" data-size="3" data-en="Bigger">Más grande</button>
                   </div>
                 </div>
                 <div class="row">
                   <span id="flow-label"
-                    >Movimiento<small>Se frena solo cuando no estás mirando la página.</small></span
+                    ><span data-en="Motion">Movimiento</span
+                    ><small data-en="It stops by itself when you are not looking at the page."
+                      >Se frena solo cuando no estás mirando la página.</small
+                    ></span
                   >
                   <div class="choice" id="flow" role="group" aria-labelledby="flow-label">
-                    <button type="button" data-flow="0">Quieto</button
-                    ><button type="button" data-flow="10">Suave</button
-                    ><button type="button" data-flow="30">Fluido</button
-                    ><button type="button" data-flow="60">Muy fluido</button>
+                    <button type="button" data-flow="0" data-en="Still">Quieto</button
+                    ><button type="button" data-flow="10" data-en="Gentle">Suave</button
+                    ><button type="button" data-flow="30" data-en="Fluid">Fluido</button
+                    ><button type="button" data-flow="60" data-en="Very fluid">Muy fluido</button>
                   </div>
                 </div>
                 <label class="row"
                   ><span
-                    >Relieve del fondo<small
+                    ><span data-en="Relief of the background">Relieve del fondo</span
+                    ><small
+                      data-en="It is a map where the height is the voltage: each line is 2 V. The more unstable it is, the faster it moves."
                       >Es un mapa donde la altura es la tensión: cada curva son 2 V. Cuanto más inestable, más
                       rápido se mueve.</small
                     ></span
@@ -536,19 +868,23 @@
             </section>
             <section class="sheet pane here-only" data-pane="archivos">
               <div class="head">
-                <h2>Tus datos</h2>
-                <button type="button" class="plain" id="folder">Abrir la carpeta</button>
+                <h2 data-en="Your data">Tus datos</h2>
+                <button type="button" class="plain" id="folder" data-en="Open the folder">
+                  Abrir la carpeta
+                </button>
               </div>
               <div class="body">
-                <p>
-                  Todo queda en esta PC, en archivos de texto. Son unos 5 MB por año. Cada período se puede
+                <p
+                  data-en="Everything stays on this PC, in text files. They are about 6 MB per year. Each period can be printed or downloaded for Excel from the History."
+                >
+                  Todo queda en esta PC, en archivos de texto. Son unos 6 MB por año. Cada período se puede
                   imprimir o descargar para Excel desde el Historial.
                 </p>
                 <dl class="tally" id="kept"></dl>
               </div>
             </section>
             <section class="sheet pane" data-pane="ayuda">
-              <div class="head"><h2>Ayuda</h2></div>
+              <div class="head"><h2 data-en="Help">Ayuda</h2></div>
               <div class="body" id="help"></div>
             </section>
             <p class="saved" id="saved" role="status"></p>
@@ -558,9 +894,13 @@
     </main>
 
     <dialog id="fact-sheet" aria-labelledby="sheet-title">
-      <form method="dialog"><button class="round close" id="close" aria-label="Cerrar"></button></form>
+      <form method="dialog">
+        <button class="round close" id="close" aria-label="Cerrar" data-en-aria-label="Close"></button>
+      </form>
       <div id="sheet-body"></div>
     </dialog>
-    <noscript>VoltScope necesita JavaScript para mostrar los datos.</noscript>
+    <noscript data-en="VoltScope needs JavaScript to show the data."
+      >VoltScope necesita JavaScript para mostrar los datos.</noscript
+    >
   </body>
 </html>

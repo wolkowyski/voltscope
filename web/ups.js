@@ -37,15 +37,43 @@ const Ups = (() => {
     FACE = BACK + 3.4;
 
   /**
+   * How far each part goes from its place when it is taken apart, and from when to when it moves, from 0 to 1: first the
+   * lid, then what is under it.
+   */
+  const APART = {
+    still: { by: [0, 0, 0], turn: [0, 1] },
+    lid: { by: [0, 105, 0], turn: [0, 0.6] },
+    battery: { by: [-16, 0, -56], turn: [0.05, 0.75] },
+    transformer: { by: [-64, 0, 12], turn: [0.1, 0.8] },
+    board: { by: [0, 34, 0], turn: [0.1, 0.75] },
+    panel: { by: [0, 34, -44], turn: [0.1, 0.8] },
+    bridge: { by: [-62, -16, 12], turn: [0.15, 0.85] },
+    mosfets: { by: [-30, 60, -22], turn: [0.25, 0.92] },
+    chip: { by: [30, 64, 28], turn: [0.3, 0.95] },
+    caps: { by: [-34, 54, -4], turn: [0.32, 0.97] },
+    buzzer: { by: [-52, 50, 34], turn: [0.34, 1] },
+    coil: { by: [16, 84, 44], turn: [0.34, 1] },
+    relays: { by: [8, 84, -10], turn: [0.36, 1] },
+  };
+  const apart = (name, k) => {
+    const {
+      by,
+      turn: [from, to],
+    } = APART[name];
+    return by.map((v) => v * smooth(from, to, k));
+  };
+
+  /**
    * Each thing has a `key`, and what it does with its light. `names`: what is plugged into each outlet.
-   * `linked`: its USB cable is in its place.
+   * `linked`: its USB cable is in its place. `rides`: what it goes with when it is taken apart, or the two parts that it
+   * ties.
    */
   function model(names, linked = true) {
     const pieces = [],
       put = (key, solid, more = {}) => pieces.push({ key, solid, ...more });
     const say = (text, corners, more = {}) => {
-      const { shell, inside, ...label } = more;
-      put(null, null, { shell, inside, label: { text, corners, weight: 600, ink: 0.62, ...label } });
+      const { shell, inside, rides, ...label } = more;
+      put(null, null, { shell, inside, rides, label: { text, corners, weight: 600, ink: 0.62, ...label } });
     };
     caseOf(put, say);
     backOf(put, say, names);
@@ -58,6 +86,14 @@ const Ups = (() => {
         [W + 14, H, D + 50],
       ],
       middle: [W / 2, H / 2 - 4, D / 2 + 14],
+      apart,
+      wide: {
+        box: [
+          [-34, 0, -34],
+          [W + 4, 206, D + 14],
+        ],
+        middle: [W / 2 - 12, 98, D / 2 + 4],
+      },
     };
   }
 
@@ -65,33 +101,48 @@ const Ups = (() => {
   function caseOf(put, say) {
     const heights = [
       ...times(18, (i) => i * 2),
-      ...[44, 64, 80, 86, 87.4, 88, 88.6, 89.4, 90, 90.6, 92, 98, 104],
+      ...[44, 64, 80, 86, 87.4, 88, 88.6, SEAM, 89.4, 90, 90.6, 92, 98, 104],
       ...times(18, (i) => 106 + i * 2),
     ];
-    const shell = new Solid().look(BLACK, 0.45),
-      from = 15,
+    const from = 15,
       long = 140,
       zs = times(long, (i) => from + (i * (D - from)) / (long - 1));
     const side = (way, y, z) => [W / 2 + way * (halfAt(y) - cutAt(z, y)), y, z];
-    const deep = (i, j) => Math.min(cutAt(zs[i], heights[j]) / 5.5, 0.85);
-    for (const way of [1, -1])
-      shell.skin(long, heights.length, (i, j) => side(way, heights[j], zs[i]), -way, deep);
-    for (const y of [0, H]) shell.skin(long, 2, (i, j) => side(j ? 1 : -1, y, zs[i]), y ? -1 : 1);
     // Its front is a cap with the edges cut.
     const nose = (y) => (2.4 * Math.abs(y - SEAM)) / SEAM,
-      rows = [0, 1, 3, 40, 80, 88, SEAM, 90, 100, 120, 137, 139, H],
-      groove = (y) => (y === SEAM ? 1 : 0);
-    const rim = [...[14, 6, 4.5].map((z) => [z, 0]), ...bend(3.6)];
+      groove = (y) => (y === SEAM ? 1 : 0),
+      rim = [...[14, 6, 4.5].map((z) => [z, 0]), ...bend(3.6)];
     const cap = (way, y, [z, inset]) => [
       W / 2 + way * (halfAt(y) - inset - groove(y)),
       y,
       z + nose(y) * (1 - z / 14),
     ];
-    for (const way of [1, -1]) shell.skin(rim.length, rows.length, (i, j) => cap(way, rows[j], rim[i]), way);
-    shell.skin(2, rows.length, (i, j) => cap(i ? 1 : -1, rows[j], rim.at(-1)), 1);
-    for (const y of [0, H]) shell.skin(2, rim.length, (i, j) => cap(i ? 1 : -1, y, rim[j]), y ? -1 : 1);
-    shell.boxes.push([0, 0, 0, W, H, D]);
-    put(null, shell, { shell: true });
+    /** Its two halves meet at the seam, and the one of the top comes off. */
+    const half = (heights, rows, edge, more) => {
+      const shell = new Solid().look(BLACK, 0.45),
+        deep = (i, j) => Math.min(cutAt(zs[i], heights[j]) / 5.5, 0.85);
+      for (const way of [1, -1]) {
+        shell.skin(long, heights.length, (i, j) => side(way, heights[j], zs[i]), -way, deep);
+        shell.skin(rim.length, rows.length, (i, j) => cap(way, rows[j], rim[i]), way);
+      }
+      shell.skin(2, rows.length, (i, j) => cap(i ? 1 : -1, rows[j], rim.at(-1)), 1);
+      shell.skin(long, 2, (i, j) => side(j ? 1 : -1, edge, zs[i]), edge ? -1 : 1);
+      shell.skin(2, rim.length, (i, j) => cap(i ? 1 : -1, edge, rim[j]), edge ? -1 : 1);
+      shell.boxes.push([0, Math.min(edge, SEAM), 0, W, Math.max(edge, SEAM), D]);
+      put(null, shell, { shell: true, ...more });
+    };
+    half(
+      heights.filter((y) => y <= SEAM),
+      [0, 1, 3, 40, 80, 88, SEAM],
+      0,
+      {},
+    );
+    half(
+      heights.filter((y) => y >= SEAM),
+      [SEAM, 90, 100, 120, 137, 139, H],
+      H,
+      { rides: "lid" },
+    );
     // So that nothing shows through its joints.
     put(null, new Solid().look("#0a0c0d", 0.1).box(8, 3, 6, W - 16, H - 6, D - 10, 0), {
       shell: true,
@@ -106,7 +157,10 @@ const Ups = (() => {
       [22, 19],
     ];
     put(null, new Solid().look("#1c2022", 0.5).slab(angular(step), 2.6, 0.2, 0.9), { shell: true });
-    put(null, new Solid().look("#050606", 0.3).bar(11, 113, 0.5, 17, 0.5, -0.72, -1), { shell: true });
+    put(null, new Solid().look("#050606", 0.3).bar(11, 113, 0.5, 17, 0.5, -0.72, -1), {
+      shell: true,
+      rides: "lid",
+    });
 
     const [bx, by] = [23, 125],
       key = (grow) =>
@@ -127,7 +181,7 @@ const Ups = (() => {
     for (const a of arc)
       button.bar(bx + Math.cos(a) * 2.5, by + Math.sin(a) * 2.5, -0.68, 1.1, 0.5, a + Math.PI / 2, -1);
     button.bar(bx, by + 2, -0.68, 2.6, 0.5, Math.PI / 2, -1);
-    put("button", button, { shell: true, pin: [bx, by, -1] });
+    put("button", button, { shell: true, rides: "lid", pin: [bx, by, -1] });
 
     const led = new Solid()
       .look("#0b0d0e", 0.6)
@@ -144,7 +198,7 @@ const Ups = (() => {
         2,
         times(7, (i) => [2.7 * Math.cos((i / 6) * 1.57), -0.2 - 2.1 * Math.sin((i / 6) * 1.57)]),
       );
-    put("led", led, { shell: true, pin: [...LED] });
+    put("led", led, { shell: true, rides: "lid", pin: [...LED] });
 
     put(null, new Solid().look("#08090a", 0.85).slab(rounded(29, 24, 37, 15, 1.6), 2, -1.1, 0.7), {
       shell: true,
@@ -343,14 +397,26 @@ const Ups = (() => {
   function insideOf(put, say) {
     const inside = true;
     put(null, new Solid().look("#15191b", 0.3).box(6, 1.5, 14, W - 12, 2.5, D - 20, 0.6), { inside });
-
-    const battery = new Solid()
-      .look("#2b3134", 0.42)
-      .box(17.5, 6, 22, 65, 86, 151, 2.5)
-      .look("#23282b", 0.42)
-      .box(16.8, 91, 21.3, 66.4, 7, 152.4, 2)
-      .look("#1c2123", 0.4);
+    batteryOf(put, say);
+    transformerOf(put, say);
+    boardOf(put, say);
+    behindOf(put);
+    wiresOf(put);
+  }
+  function batteryOf(put, say) {
+    const more = { inside: true, rides: "battery" },
+      battery = new Solid()
+        .look("#2b3134", 0.42)
+        .box(17.5, 6, 22, 65, 86, 151, 2.5)
+        .look("#23282b", 0.42)
+        .box(16.8, 91, 21.3, 66.4, 7, 152.4, 2)
+        .look("#1c2123", 0.4);
     for (const k of times(6, (i) => i)) battery.box(24, 97.6, 34 + k * 17, 52, 1.2, 9, 0.5); // the caps of its six cells
+    // The ribs that keep its sides stiff.
+    battery.look("#262c2f", 0.42);
+    for (const x of [17, 81.8])
+      for (const z of [27, 33, 156, 162, 168]) battery.box(x, 10, z, 1.2, 78, 2.2, 0.4);
+    for (const x of times(5, (i) => 26 + i * 11)) battery.box(x, 10, 21.4, 3, 78, 1.2, 0.4);
     for (const [x, color] of [
       [24, "#c23b32"],
       [66, "#15181a"],
@@ -360,7 +426,7 @@ const Ups = (() => {
     }
     battery.look("#d9dcd7", 0.25).box(17.1, 28, 42, 0.5, 46, 112, 0.2).box(82.4, 28, 42, 0.5, 46, 112, 0.2);
     battery.look("#b01637", 0.3).box(17, 66, 42, 0.5, 8, 112, 0.2).box(82.5, 66, 42, 0.5, 8, 112, 0.2);
-    put("battery", battery, { inside, tinted: true, pin: [17.5, 84, 62] });
+    put("battery", battery, { ...more, tinted: true, pin: [17.5, 84, 62] });
     for (const [x, a, b] of [
       [16.9, 48, 148],
       [83.1, 148, 48],
@@ -371,13 +437,25 @@ const Ups = (() => {
         [x, high, b],
         [x, high, a],
       ];
-      say("12 V  7 Ah", side(39, 62), { inside, ink: 0.92, weight: 700, dye: ["#23292b"] });
-      say("PLOMO-ÁCIDO SELLADA  RECICLAR", side(31, 36), { inside, ink: 0.8, dye: ["#23292b"] });
-      say("BATERÍA", side(67, 73), { inside, ink: 0.95, weight: 700 });
+      say("12 V  7 Ah", side(39, 62), { ...more, ink: 0.92, weight: 700, dye: ["#23292b"] });
+      say(L("PLOMO-ÁCIDO SELLADA  RECICLAR", "SEALED LEAD-ACID  RECYCLE"), side(31, 36), {
+        ...more,
+        ink: 0.8,
+        dye: ["#23292b"],
+      });
+      say(L("BATERÍA", "BATTERY"), side(67, 73), { ...more, ink: 0.95, weight: 700 });
     }
+    for (const [text, x] of [
+      ["+", 29],
+      ["−", 71],
+    ])
+      say(text, flat(x, 98.3, 147, 9, 9), { ...more, ink: 0.85, weight: 700 });
+  }
 
-    // Thin plates of steel, the wire around them and the strap that holds everything.
-    const coil = new Solid().look("#6a7274", 0.72);
+  /** Thin plates of steel, the wire around them, the strap that holds everything and where the wires begin. */
+  function transformerOf(put, say) {
+    const more = { inside: true, rides: "transformer" },
+      coil = new Solid().look("#6a7274", 0.72);
     for (const k of times(21, (i) => i)) coil.box(18, 9, 193 + k * 2, 64, 54, 1.7, 0.2);
     for (const [from, to] of [
       [194, 180],
@@ -400,11 +478,37 @@ const Ups = (() => {
       .box(16.4, 6, 206, 2, 59, 16, 0.4)
       .box(81.6, 6, 206, 2, 59, 16, 0.4)
       .box(16.4, 63, 206, 67.2, 2, 16, 0.4);
-    coil.box(8, 4.5, 206, 10, 1.8, 16, 0.4).box(82, 4.5, 206, 10, 1.8, 16, 0.4);
-    put("transformer", coil, { inside, tinted: true, pin: [18, 40, 214] });
+    // Its feet, with a screw in each one, and the four bolts that keep the plates together.
+    coil.box(6, 4.5, 206, 12, 1.8, 16, 0.4).box(82, 4.5, 206, 12, 1.8, 16, 0.4);
+    coil.look("#d3d7d6", 0.95);
+    for (const x of [10.5, 89.5]) coil.round([x, 6.2, 214], 1, 2.6, 1.6, 0, 6);
+    for (const x of [22.5, 77.5]) for (const y of [13, 58.5]) coil.round([x, y, 234.6], 2, 2.4, 1.8, 0, 6);
+    coil.look("#6b4a2c", 0.3).box(38, 57.5, 235, 24, 9, 1.6, 0.3);
+    coil.look("#c9cece", 0.95);
+    for (const k of times(4, (i) => i)) coil.box(40.4 + k * 5.6, 60, 236.4, 2.4, 9, 0.8, 0.2);
+    put("transformer", coil, { ...more, tinted: true, pin: [18, 40, 214] });
+    const plate = [
+      [16.2, 24, 207],
+      [16.2, 24, 221],
+      [16.2, 30, 221],
+      [16.2, 30, 207],
+    ];
+    say("12 / 220 V", plate, { ...more, ink: 0.85, weight: 700, dye: ["#1d2325"] });
+  }
 
+  /** A text that lies on something, read from its side: `x` and `z` are its middle. */
+  const flat = (x, y, z, wide, tall) => [
+    [x - tall / 2, y, z - wide / 2],
+    [x - tall / 2, y, z + wide / 2],
+    [x + tall / 2, y, z + wide / 2],
+    [x + tall / 2, y, z - wide / 2],
+  ];
+  const BOARD = 105.8; // its top
+  function boardOf(put, say) {
+    const inside = true,
+      onBoard = { inside, rides: "board" };
     const board = new Solid().look("#17573f", 0.45).box(12, 104, 176, 76, 1.8, 92, 0.3);
-    // Its lines of solder, seen from the side of the parts.
+    // Its lines of copper, and a drop of solder where each thing goes in.
     board.look("#2f7f5d", 0.6);
     for (const [x, z, w, d] of [
       [16, 236, 60, 1],
@@ -412,83 +516,258 @@ const Ups = (() => {
       [78, 180, 1, 80],
       [16, 262, 40, 1],
       [58, 212, 1, 48],
+      [30, 212, 28, 0.8],
+      [30, 209.6, 28, 0.8],
+      [62, 230, 22, 0.8],
+      [62, 232.4, 22, 0.8],
+      [36, 236, 0.8, 26],
+      [84, 222, 0.8, 40],
+      [44, 206.4, 34, 1.4],
     ])
-      board.box(x, 105.7, z, w, 0.25, d, 0);
-    // What gets hot leans on a piece of aluminium with fins.
-    board.look("#9aa2a4", 0.85).box(15, 105.8, 184, 3, 25, 48, 0.4);
-    for (const k of times(9, (i) => i)) board.box(18, 107, 185.5 + k * 5.4, 9, 23, 1.4, 0.2);
-    for (const k of times(4, (i) => i))
-      board
-        .look("#131617", 0.45)
-        .box(12.2, 112, 188 + k * 11, 2.6, 9, 8, 0.4)
-        .look("#c9cece", 0.9)
-        .box(13, 121, 188 + k * 11, 1, 6, 8, 0.2);
-    // The relays that choose the step of the transformer.
-    board.look("#2467b4", 0.5);
-    for (const x of [44, 61]) board.box(x, 105.8, 186, 14, 15, 19, 0.8);
-    board.box(61, 105.8, 208, 14, 15, 19, 0.8);
-    board
-      .look("#d8b84e", 0.4)
-      .box(42, 105.8, 246, 17, 13, 14, 1.5)
-      .look("#3b4245", 0.5)
-      .box(40.6, 108, 249, 19.8, 8, 8, 0.6);
-    const can = (x, z, r, tall, color) =>
-      board
-        .look(color, 0.5)
-        .turned([x, 105.8, z], 1, [
-          [r, 0],
-          [r, tall - 0.8],
-          [r - 0.6, tall],
-          [r - 1.2, tall],
-        ])
-        .look("#c9cece", 0.85)
-        .turned([x, 105.8, z], 1, [
-          [r - 1, tall - 0.4],
-          [0, tall - 0.4],
-        ]);
-    can(33, 246, 6.4, 22, "#232b52");
-    can(20, 246, 6.4, 22, "#232b52");
-    can(68, 236, 4, 13, "#1d2223");
-    can(76, 240, 3, 10, "#1d2223");
-    board.look("#101314", 0.45).box(44, 105.8, 214, 11, 3, 26, 0.4);
-    board.look("#c9cece", 0.85);
-    for (const k of times(9, (i) => i))
-      for (const x of [42.6, 55]) board.box(x, 105.8, 215.4 + k * 2.7, 1.4, 1.6, 1, 0.1);
+      board.box(x, BOARD - 0.1, z, w, 0.25, d, 0);
+    board.look("#cfd4d2", 0.9);
+    for (const [x, z] of times(26, (i) => [16 + ((i * 29) % 70), 180 + ((i * 47) % 84)]))
+      board.round([x, BOARD - 0.05, z], 1, 0.9, 0.35, 0, 8);
+    // Where it is screwed on.
+    for (const x of [15.5, 84.5])
+      for (const z of [179.5, 264.5])
+        board
+          .look("#c9a24a", 0.9)
+          .round([x, BOARD - 0.05, z], 1, 3, 0.2, 0, 18)
+          .look("#d3d7d6", 0.95)
+          .round([x, BOARD, z], 1, 2.1, 1.3, 0, 6);
+    // Resistors with their rings, and two diodes.
+    const across = (x, z, color, rings, radius = 1.3) => {
+      board.look("#c9cece", 0.9).round([x - 6.4, BOARD + radius, z], 0, 0.35, 12.8, 0, 8);
+      board.look(color, 0.4).round([x - 3.6, BOARD + radius, z], 0, radius, 7.2, 0, 14);
+      rings.forEach((ring, i) =>
+        board.look(ring, 0.4).round([x - 2.7 + i * 1.7, BOARD + radius, z], 0, radius + 0.08, 0.8, 0, 14),
+      );
+    };
+    for (const [z, rings] of [
+      [215, ["#7a4a20", "#111111", "#c23b32", "#c79a3a"]],
+      [220, ["#c23b32", "#c23b32", "#7a4a20", "#c79a3a"]],
+      [225, ["#d8b84e", "#7a3f8f", "#c23b32", "#c79a3a"]],
+      [230, ["#7a4a20", "#1f7a4d", "#d8792f", "#c79a3a"]],
+    ])
+      across(34, z, "#cdb58a", rings);
+    across(70, 234, "#17191b", ["#17191b", "#17191b", "#17191b", "#d9dcd7"], 1.9);
+    across(70, 240, "#17191b", ["#17191b", "#17191b", "#17191b", "#d9dcd7"], 1.9);
+    // The discs that eat the spikes, and the connectors of the wires.
     for (const [x, z, color] of [
-      [64, 254, "#2f6fbd"],
-      [72, 254, "#c79a3a"],
+      [58, 252, "#2f6fbd"],
+      [67, 252, "#2f6fbd"],
+      [76, 252, "#c79a3a"],
     ])
       board.look(color, 0.4).round([x, 113, z], 2, 5, 2.4, 0, 20);
-    board.look("#e4e6e1", 0.35).box(76, 105.8, 184, 8, 8, 16, 0.6).box(76, 105.8, 206, 8, 8, 12, 0.6);
-    put("board", board, { inside, pin: [30, 128, 206] });
-    for (const [x, z] of [
-      [44, 186],
-      [61, 186],
-      [61, 208],
+    board.look("#e4e6e1", 0.35).box(76, BOARD, 184, 8, 8, 16, 0.6).box(76, BOARD, 206, 8, 8, 12, 0.6);
+    board.look("#c9cece", 0.9);
+    for (const z of [187, 191, 195, 209, 213]) board.box(78.6, BOARD + 7.6, z, 2.4, 1.2, 1.4, 0.1);
+    put("board", board, { ...onBoard, pin: [14, 105, 250] });
+    for (const [text, x, z, wide] of [
+      ["K1", 41, 195, 6],
+      ["K2", 41, 210, 6],
+      ["U1", 56.8, 240, 6],
+      ["C1", 25, 236.5, 6],
+      ["BT+", 32, 180.5, 8],
+      ["BT−", 57, 180.5, 8],
+      ["L", 73, 190, 3],
+      ["N", 73, 212, 3],
     ])
-      say(
-        "RELÉ 12 V",
-        [
-          [x + 2, 120.9, z + 14],
-          [x + 12, 120.9, z + 14],
-          [x + 12, 120.9, z + 10],
-          [x + 2, 120.9, z + 10],
-        ],
-        { inside, ink: 0.8 },
+      say(text, flat(x, BOARD + 0.35, z, wide, 3.6), { ...onBoard, ink: 0.75 });
+
+    /** A line from the board to what goes on it, which is only seen when they are apart. */
+    const drop = (name, x, z) =>
+      put(
+        null,
+        new Solid()
+          .look("#8fa3a5", 0.2)
+          .hose([[0, 0.2, 0.4, 0.6].map((up) => [x, BOARD + up, z])], 0.32, 6, 14, true),
+        { inside, rides: ["board", name] },
       );
 
-    // Red and black from the battery, and the colours of the mains: brown, light blue, and green for the earth.
-    const wires = new Solid(),
-      wire = (color, r, ...curve) => wires.look(color, 0.4).hose([curve], r, 10, 22);
-    wire("#b7352d", 2.1, [29, 107, 158], [29, 130, 162], [34, 124, 176], [36, 107, 190]);
-    wire("#15181a", 2.1, [71, 107, 158], [71, 132, 162], [64, 124, 174], [58, 107, 184]);
-    wire("#8a5a34", 1.4, [40, 62, 240], [40, 84, 262], [66, 100, 262], [80, 112, 212]);
-    wire("#e4e6e1", 1.4, [46, 62, 240], [46, 80, 268], [72, 96, 268], [80, 112, 208]);
-    wire("#b7352d", 1.4, [54, 62, 240], [54, 76, 272], [76, 92, 272], [81, 112, 196]);
-    wire("#8a5a34", 1.6, [50, 20, 272], [56, 46, 262], [88, 74, 262], [80, 112, 192]);
-    wire("#4c95d6", 1.6, [54, 18, 272], [62, 44, 266], [92, 70, 266], [80, 112, 188]);
-    wire("#7aa63a", 1.6, [46, 16, 272], [34, 40, 268], [26, 70, 268], [29, 84, 275]);
-    put(null, wires, { inside });
+    // What gets hot leans on a piece of aluminium with fins.
+    const sink = new Solid().look("#9aa2a4", 0.85).box(15, BOARD, 184, 3, 25, 48, 0.4);
+    for (const k of times(11, (i) => i)) sink.box(18, 107, 185 + k * 4.4, 9, 23, 1.2, 0.2);
+    for (const k of times(4, (i) => i)) {
+      const z = 188 + k * 11;
+      sink
+        .look("#131617", 0.45)
+        .box(12.2, 112, z, 2.6, 9, 8, 0.4)
+        .look("#c9cece", 0.9)
+        .box(13, 121, z, 1, 6, 8, 0.2)
+        .round([12.7, 124, z + 4], 0, 1.5, 0.5, 0, 14);
+      for (const leg of [1.2, 4, 6.8]) sink.box(13.2, BOARD - 1.4, z + leg - 0.5, 0.7, 7.8, 0.9, 0.1);
+    }
+    put("mosfets", sink, { inside, rides: "mosfets", tinted: true, pin: [14, 124, 208] });
+    drop("mosfets", 16.5, 186);
+    drop("mosfets", 16.5, 230);
+
+    // The relays that choose the step of the transformer.
+    const relays = new Solid().look("#2467b4", 0.5),
+      each = [
+        [44, 186],
+        [61, 186],
+        [61, 208],
+      ];
+    for (const [x, z] of each) {
+      relays.look("#2467b4", 0.5).box(x, BOARD + 0.6, z, 14, 14.4, 19, 0.8);
+      relays.look("#1b4f8c", 0.5).box(x + 11.4, BOARD + 14.6, z + 1.4, 1.4, 0.6, 1.4, 0.2);
+      relays.look("#c9cece", 0.9);
+      for (const [a, b] of [
+        [2, 3],
+        [12, 3],
+        [2, 16],
+        [12, 16],
+        [7, 16],
+      ])
+        relays.box(x + a - 0.4, BOARD - 2, z + b - 0.4, 0.8, 3, 0.8, 0.1);
+    }
+    put("relays", relays, { inside, rides: "relays", tinted: true, pin: [52, 121, 190] });
+    for (const [x, z] of each) {
+      say(L("RELÉ 12 V", "RELAY 12 V"), flat(x + 5.4, 121, z + 9.5, 14, 3.6), {
+        inside,
+        rides: "relays",
+        ink: 0.85,
+      });
+      say("10 A 250 V~", flat(x + 9.6, 121, z + 9.5, 12, 2.6), { inside, rides: "relays", ink: 0.6 });
+      drop("relays", x + 7, z + 9.5);
+    }
+
+    // The small transformer that feeds the board.
+    const small = new Solid().look("#3b4245", 0.6);
+    for (const k of times(7, (i) => i)) small.box(40.6 + k * 0.05, 108, 247.4 + k * 1.5, 14, 11, 1.3, 0.2);
+    small.look("#d8b84e", 0.4).box(43.4, BOARD, 243.6, 8.4, 14, 17.4, 1.2);
+    small.look("#b26a34", 0.8).box(44.4, 108.4, 243, 6.4, 9, 18.6, 1.2);
+    put(null, small, { inside, rides: "coil" });
+    drop("coil", 47.6, 252);
+
+    const caps = new Solid(),
+      can = (x, z, radius, tall, color) => {
+        caps
+          .look(color, 0.5)
+          .turned([x, BOARD, z], 1, [
+            [radius, 0],
+            [radius, 1.6],
+            [radius - 0.4, 2.2],
+            [radius, 2.8],
+            [radius, tall - 0.8],
+            [radius - 0.6, tall],
+            [radius - 1.2, tall],
+          ])
+          .look("#c9cece", 0.85)
+          .turned([x, BOARD, z], 1, [
+            [radius - 1, tall - 0.4],
+            [0, tall - 0.4],
+          ]);
+        // The cross where it would open, and the band of its negative side.
+        caps.look("#7f8687", 0.7);
+        const wide = radius * 1.1;
+        caps.box(x - wide / 2, BOARD + tall - 0.42, z - 0.2, wide, 0.12, 0.4, 0);
+        caps.box(x - 0.2, BOARD + tall - 0.42, z - wide / 2, 0.4, 0.12, wide, 0);
+        caps.look("#aeb7c9", 0.4).box(x - radius - 0.06, BOARD + 4, z - 0.9, 0.5, tall - 6, 1.8, 0);
+      };
+    can(33, 246, 6.4, 22, "#232b52");
+    can(19.5, 246, 6.4, 22, "#232b52");
+    can(80, 238, 3.4, 12, "#1d2223");
+    can(80, 246, 3, 10, "#1d2223");
+    put("caps", caps, { inside, rides: "caps", pin: [19.5, 122, 246] });
+    drop("caps", 33, 246);
+    drop("caps", 19.5, 246);
+    drop("caps", 80, 238);
+
+    // The one that thinks, with its legs, and the crystal that keeps its time.
+    const chip = new Solid().look("#101314", 0.5).box(44, BOARD + 1, 214, 11, 3.4, 26, 0.4);
+    chip.look("#2a3032", 0.3).round([46.4, BOARD + 4.35, 237.4], 1, 0.9, 0.12, 0, 14);
+    chip.look("#c9cece", 0.85);
+    for (const k of times(10, (i) => i))
+      for (const x of [42.6, 55]) {
+        chip.box(x, BOARD + 1.6, 215 + k * 2.6, 1.4, 0.6, 0.9, 0.1);
+        chip.box(x + (x < 50 ? 0 : 0.9), BOARD - 1.4, 215 + k * 2.6, 0.5, 3.4, 0.9, 0.1);
+      }
+    chip.look("#d6dbda", 0.95).slab(rounded(58.6, BOARD + 0.4, 3.6, 4.6, 1.6), 222, 232, 0.6);
+    put("chip", chip, { inside, rides: "chip", pin: [46, 110, 226] });
+    say("POWERCOM", flat(48.2, BOARD + 4.5, 226, 17, 3), { inside, rides: "chip", ink: 0.75 });
+    say("UPS CPU", flat(52, BOARD + 4.5, 226, 11, 2.2), { inside, rides: "chip", ink: 0.55 });
+    drop("chip", 49, 216);
+    drop("chip", 49, 238);
+
+    const buzzer = new Solid()
+      .look("#141718", 0.45)
+      .turned([24, BOARD, 260], 1, [
+        [5.8, 0],
+        [5.8, 8.4],
+        [5.2, 9.2],
+        [1.5, 9.2],
+        [1.3, 7],
+        [0, 7],
+      ])
+      .look("#d9dcd7", 0.3)
+      .round([24, BOARD + 9.15, 260], 1, 4.6, 0.1, 3.4, 26);
+    put("buzzer", buzzer, { inside, rides: "buzzer", tinted: true, pin: [20, 113, 262] });
+    drop("buzzer", 24, 260);
+  }
+
+  /** What is right behind its front and behind its outlets. */
+  function behindOf(put) {
+    const inside = true;
+    // The little board of the button and the light.
+    const panel = new Solid().look("#17573f", 0.45).box(12, 108, 10, 46, 30, 1.6, 0.3);
+    panel.look("#1a1e20", 0.4).box(17, 119, 5.4, 12, 12, 4.8, 0.6);
+    panel.look("#d5ead9", 0.5).round([47, 126, 6], 2, 2.4, 4, 0, 16);
+    panel.look("#e4e6e1", 0.35).box(26, 109.4, 11.6, 14, 5, 5, 0.5);
+    put(null, panel, { inside, rides: "panel" });
+    // The one of Powercom, which talks to the PC.
+    const z = D - 22,
+      bridge = new Solid()
+        .look("#1b4f8c", 0.45)
+        .box(16, 107, z, 28, 26, 1.6, 0.3)
+        .look("#c9cece", 0.95)
+        .box(24.4, 114.6, z + 1.6, 11.2, 10.4, 15, 0.5)
+        .look("#101314", 0.5)
+        .box(17.6, 109, z + 1.6, 5, 9, 1.6, 0.3)
+        .box(37.4, 116, z + 1.6, 5, 6, 1.4, 0.3)
+        .look("#e4e6e1", 0.35)
+        .box(24, 108, z - 5, 12, 5, 5, 0.5);
+    bridge.look("#d6dbda", 0.95).slab(rounded(37.4, 109, 5, 3, 1.4), z + 1.6, z + 4.4, 0.4);
+    put("bridge", bridge, { inside, rides: "bridge", pin: [18, 118, z + 3] });
+    // The back of each outlet, the fuse and where the cable comes in: they stay with the back.
+    const back = new Solid();
+    OUTLETS.forEach(([x, y], i) => {
+      back.look(i ? "#1a1e20" : "#c3c6c1", 0.4).box(x - 14, y - 13, D - 18, 28, 26, 16, 1.4);
+      back.look("#c9a24a", 0.9);
+      for (const [a, b] of [
+        [-7, 0],
+        [5, 6],
+        [5, -6],
+      ])
+        back.box(x + a - 2.4, y + b - 0.4, D - 25, 4.8, 0.9, 8, 0.2);
+    });
+    back
+      .look("#15181a", 0.45)
+      .round([73, 17, D - 22], 2, 6.4, 20, 0, 24)
+      .look("#c9a24a", 0.9)
+      .box(70, 16.6, D - 28, 6, 0.9, 7, 0.2)
+      .look("#101213", 0.45)
+      .round([50, 17, D - 10], 2, 8, 8, 0, 24);
+    put(null, back, { inside });
+  }
+
+  // Red and black from the battery, and the colours of the mains: brown, light blue, and green for the earth.
+  function wiresOf(put) {
+    const wire = (rides, color, r, ...curve) =>
+      put(null, new Solid().look(color, 0.4).hose([curve], r, 10, 22, true), { inside: true, rides });
+    const [bat, coil, main, still] = ["battery", "transformer", "board", "still"];
+    wire([bat, main], "#b7352d", 2.1, [29, 107, 158], [29, 130, 162], [34, 124, 176], [36, 106, 186]);
+    wire([bat, main], "#15181a", 2.1, [71, 107, 158], [71, 132, 162], [64, 124, 174], [58, 106, 183]);
+    wire([coil, main], "#8a5a34", 1.4, [42, 68, 237], [40, 86, 262], [66, 100, 262], [80, 112, 212]);
+    wire([coil, main], "#e4e6e1", 1.4, [47, 68, 237], [46, 82, 268], [72, 96, 268], [80, 112, 208]);
+    wire([coil, main], "#b7352d", 1.4, [53, 68, 237], [54, 78, 272], [76, 92, 272], [81, 112, 196]);
+    wire([still, main], "#8a5a34", 1.6, [50, 20, 268], [56, 46, 254], [90, 74, 254], [80, 112, 192]);
+    wire([still, main], "#4c95d6", 1.6, [54, 18, 268], [62, 44, 256], [94, 70, 256], [80, 112, 188]);
+    wire([still, still], "#7aa63a", 1.6, [46, 16, 268], [30, 34, 254], [22, 62, 254], [24, 84, 256]);
+    wire(["panel", main], "#9aa2a4", 1.5, [33, 112, 17], [33, 109, 60], [33, 112, 130], [36, 107, 182]);
+    wire(["bridge", main], "#9aa2a4", 1.3, [30, 110, 251], [30, 116, 240], [38, 122, 240], [40, 107, 240]);
   }
 
   const LED = [47, 126, -2.6];
@@ -590,12 +869,24 @@ const Ups = (() => {
     ),
     ...Object.fromEntries([0, 1, 2, 3].map((i) => [`out${i}`, cableOf(i)])),
   };
-  /** A place along a stretch, from 0 to 1. */
-  const along = (path, t) => {
+  /** The parts where each stretch begins and ends, for when they are apart. The rest does not move. */
+  const TIES = {
+    inlet: ["still", "board"],
+    core: ["still", "transformer"],
+    lift: ["transformer", "board"],
+    charge: ["board", "battery"],
+    drain: ["battery", "board"],
+    ...Object.fromEntries([1, 2, 3].map((i) => [`feed${i}`, ["board", "still"]])),
+  };
+  /** A place along a stretch, from 0 to 1, with the parts taken apart by `k`. */
+  const along = (path, t, k = 0) => {
     const curves = PATHS[path],
-      at = Math.min(t * curves.length, curves.length - 1e-6);
-    return bezier(curves[Math.floor(at)], at % 1);
+      at = Math.min(t * curves.length, curves.length - 1e-6),
+      place = bezier(curves[Math.floor(at)], at % 1);
+    if (!k || !TIES[path]) return place;
+    const [from, to] = TIES[path].map((name) => apart(name, k));
+    return place.map((v, i) => v + from[i] + (to[i] - from[i]) * smooth(0, 1, t));
   };
 
-  return { model, along, LED, OUTLETS };
+  return { model, along, apart, LED, OUTLETS };
 })();

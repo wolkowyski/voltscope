@@ -31,6 +31,7 @@
   --t-lg: 1.5rem;
   --gutter: max(1rem, calc(50vw - 37.4rem));
   --bar: 3.75rem;
+  --ease: cubic-bezier(0.3, 0.8, 0.3, 1);
 }
 :root[data-size="2"] {
   --text: 1.14;
@@ -60,7 +61,8 @@
 [data-tone="low"] {
   --tone: var(--low);
 }
-[data-tone="high"] {
+[data-tone="high"],
+[data-tone="load"] {
   --tone: var(--high);
 }
 [data-tone="outage"],
@@ -247,6 +249,7 @@ a {
   font: 400 var(--t-sm) / 1.3 var(--figures);
 }
 .choice button {
+  position: relative;
   padding: 0.35rem 0.85rem;
   color: var(--ink-2);
   border-radius: 0.35rem;
@@ -255,8 +258,53 @@ a {
   color: var(--ink);
 }
 .choice button[aria-pressed="true"] {
-  background: var(--ink);
   color: var(--desk);
+}
+/* Behind what is chosen there is one mark, which slides from one to another: motion.js says where. */
+.choice,
+#menu {
+  position: relative;
+}
+.choice::before,
+#menu::after,
+.side::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--mark-wide, 0);
+  height: var(--mark-tall, 0);
+  translate: var(--mark-x, 0) var(--mark-y, 0);
+  background: var(--ink);
+}
+.choice::before {
+  border-radius: 0.35rem;
+}
+[data-slides]:is(.choice, .side)::before,
+#menu[data-slides]::after {
+  transition:
+    translate 0.32s var(--ease),
+    width 0.32s var(--ease),
+    height 0.32s var(--ease),
+    background-color 0.4s;
+}
+/* The digits of a figure turn like the ones of a meter. */
+.reel {
+  position: relative;
+  display: inline-block;
+  visibility: hidden;
+  clip-path: inset(-0.06em 0);
+}
+.reel .strip {
+  --row: 1.2em; /* far enough from one another for the next one not to show */
+  position: absolute;
+  left: 0;
+  top: calc(50% - var(--row) / 2);
+  line-height: var(--row);
+  visibility: visible;
+  white-space: pre;
+  translate: 0 calc(var(--digit, 0) * var(--row) * -1);
+  transition: translate 0.6s cubic-bezier(0.25, 0.8, 0.3, 1);
 }
 
 /* ---------- the top ---------- */
@@ -292,8 +340,7 @@ a {
 #menu a {
   display: flex;
   align-items: center;
-  padding: 0.2rem 0.75rem 0;
-  border-bottom: 0.25rem solid transparent;
+  padding: 0 0.75rem;
   text-decoration: none;
   color: var(--ink-2);
 }
@@ -302,7 +349,13 @@ a {
 }
 #menu a[aria-current] {
   color: var(--ink);
-  border-color: var(--tone);
+}
+#menu::after {
+  top: auto;
+  bottom: 0;
+  height: 0.25rem;
+  translate: var(--mark-x, 0);
+  background: var(--tone);
 }
 .glance {
   margin-left: auto;
@@ -311,6 +364,11 @@ a {
   gap: 0.4rem;
   font-size: 1.1875rem;
   font-variant-numeric: tabular-nums;
+  transition: opacity 0.3s;
+}
+/* While the big figures are in sight, the ones of the top would only repeat them. */
+[data-hero="yes"] .glance {
+  opacity: 0;
 }
 .glance b {
   font-weight: 600;
@@ -339,7 +397,21 @@ a {
 [data-answers="no"] .dot {
   background: var(--outage);
 }
-#shade {
+.lang {
+  min-width: 2.25rem;
+  height: 1.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.35rem;
+  text-align: center;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.lang:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.top > .lang,
+.top > #shade {
   margin-left: -0.75rem;
 }
 :root[data-theme="dark"] #shade .icon:first-child,
@@ -438,14 +510,14 @@ a {
 /* A row of figures, each one with its name. */
 .tally {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(10.25rem, 1fr));
   width: 100%;
 }
 .tally > div {
   display: grid;
   align-content: start;
   gap: 0.15rem;
-  padding: 1.15rem 1.5rem 1.25rem;
+  padding: 1.15rem 1.35rem 1.25rem;
   border-left: 1px solid var(--rule);
 }
 .tally > div:first-child {
@@ -460,7 +532,7 @@ a {
   color: var(--ink-2);
 }
 .tally dt + dd {
-  font: 400 2rem/1.15 var(--figures);
+  font: 400 1.875rem/1.2 var(--figures);
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
@@ -550,6 +622,31 @@ a {
 .level[data-zone="outage"] {
   --zone: var(--outage);
 }
+/* What is used, over all that the UPS can give: its line fills up. */
+@property --part {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+.level.use {
+  position: relative;
+  margin-left: 3.25rem;
+  border-image: linear-gradient(90deg, var(--zone) var(--part), var(--rule) 0) 1;
+  transition: --part 0.7s var(--ease);
+}
+.use .figure s {
+  margin-right: 0.08em;
+  font-size: 0.5em;
+  text-decoration: none;
+  color: var(--ink-2);
+}
+.use-room {
+  position: absolute;
+  top: calc(100% + 0.65rem);
+  font: 400 var(--t-sm) / 1.2 var(--figures);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
 .level-name {
   font: 400 var(--t-md) / 1.2 var(--figures);
   color: var(--ink-2);
@@ -601,7 +698,7 @@ a {
   stroke-width: 0.2rem;
   stroke-linejoin: round;
   stroke-dasharray: 0.5rem 0.4rem;
-  transition: d 0.6s cubic-bezier(0.3, 0.8, 0.3, 1);
+  transition: d 0.6s var(--ease);
   animation: forward 1.1s linear infinite;
 }
 .rise[data-does="nothing"] path {
@@ -613,9 +710,6 @@ a {
 }
 .rise[data-does="flat"] path {
   stroke: var(--ink-2);
-}
-body:not([data-moves="yes"]) .rise path {
-  animation: none;
 }
 @keyframes forward {
   to {
@@ -707,6 +801,10 @@ body:not([data-moves="yes"]) .rise path {
 .stage-foot > .choice {
   pointer-events: auto;
 }
+/* The buttons stay in their place however long the text is. */
+.stage-foot > .note {
+  min-height: 3em;
+}
 
 /* The scale: how wide each zone is, is how many volts it takes. */
 .scale {
@@ -748,7 +846,7 @@ body:not([data-moves="yes"]) .rise path {
   top: 2.35rem;
   height: 3.65rem;
   border-left: 2px solid var(--ink);
-  transition: left 0.5s cubic-bezier(0.3, 0.8, 0.3, 1);
+  transition: left 0.5s var(--ease);
   pointer-events: none;
 }
 .here.out {
@@ -871,6 +969,238 @@ body:not([data-moves="yes"]) .rise path {
   color: var(--tone);
 }
 
+@keyframes arrives {
+  from {
+    background: color-mix(in srgb, var(--tone) 26%, transparent);
+  }
+}
+.events .fresh {
+  animation: arrives 2.4s ease-out;
+}
+
+/* ---------- the consumption ---------- */
+.room {
+  font: 600 var(--t-md) / 1.3 var(--figures);
+}
+.room[data-tone="high"],
+.room[data-tone="outage"] {
+  color: var(--tone);
+}
+/* The same thing on three scales, and the factor that ties the two last ones. */
+.meters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8.5rem;
+  gap: 0 2rem;
+  padding: 0.5rem 1.5rem;
+}
+#meters {
+  display: contents;
+}
+.meter {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-column: 1;
+  gap: 0.35rem 1.5rem;
+  align-items: center;
+  padding: 1.35rem 0;
+}
+.meter + .meter {
+  border-top: 1px solid var(--rule);
+}
+.meter-name {
+  font: 400 var(--t-md) / 1.3 var(--figures);
+  color: var(--ink-2);
+}
+.meter:hover .meter-name {
+  color: var(--ink);
+}
+.meter .figure {
+  grid-row: 2;
+  font-size: 3.5rem;
+}
+.meter-bar {
+  position: relative;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  height: 2.25rem;
+  margin-bottom: 1.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.25rem;
+  background: var(--desk);
+  overflow: hidden;
+}
+.meter-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  transition:
+    left 0.7s var(--ease),
+    width 0.7s var(--ease);
+}
+/* What is used for sure, what may be used, and a line in the most likely. */
+.meter-bar .sure {
+  left: 0;
+  width: var(--from, 0%);
+  background: var(--tone);
+}
+.meter-bar .doubt {
+  left: var(--from, 0%);
+  width: calc(var(--to, 0%) - var(--from, 0%));
+  background: repeating-linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--tone) 62%, transparent) 0 0.2rem,
+    color-mix(in srgb, var(--tone) 18%, transparent) 0.2rem 0.5rem
+  );
+}
+.meter-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--sure, 0%) - 1px);
+  border-left: 2px solid var(--ink);
+  transition: left 0.7s var(--ease);
+}
+.meter-scale {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: end;
+  position: relative;
+  height: 1.2em;
+  font: 400 var(--t-xs) / 1.2 var(--figures);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.meter-scale span {
+  position: absolute;
+  translate: -50%;
+}
+.meter-scale span:first-child {
+  translate: 0;
+}
+.meter-scale span:last-child {
+  translate: -100%;
+}
+.factor {
+  position: relative;
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  display: grid;
+  align-content: center;
+  margin: 3.6rem 0;
+  padding-left: 1.75rem;
+  font-family: var(--figures);
+  line-height: 1.3;
+}
+.factor::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.9rem;
+  border: solid var(--ink-2);
+  border-width: 2px 2px 2px 0;
+  border-radius: 0 0.4rem 0.4rem 0;
+}
+.factor span {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+.factor b {
+  font: 300 2.25rem/1.1 var(--figures);
+}
+.factor:hover b {
+  color: var(--tone);
+}
+.bar.pile i {
+  bottom: 0;
+  border-radius: 0.2rem 0.2rem 0 0;
+  background: var(--ink-2);
+}
+.bar.pile:hover i {
+  background: var(--ink);
+}
+#power-days {
+  height: 23rem;
+}
+.gauge-now {
+  display: grid;
+  gap: 0.35rem;
+}
+.gauge-now b {
+  font: 300 1.75rem/1.5 var(--figures);
+}
+
+/* ---------- the curve of the UPS ---------- */
+.ups-curve {
+  padding: 1.25rem 1.5rem 0.75rem;
+}
+.ups-curve svg {
+  display: block;
+  width: 100%;
+  max-width: 62rem;
+  margin: 0 auto;
+  overflow: visible;
+}
+.ups-curve text {
+  font: 13px var(--figures);
+  fill: var(--ink-2);
+}
+.ups-curve .grid {
+  stroke: var(--rule);
+  opacity: 0.45;
+}
+.ups-curve .band {
+  fill: var(--normal);
+  opacity: 0.09;
+}
+.ups-curve .between {
+  fill: var(--ink);
+  opacity: 0.07;
+}
+.ups-curve .straight,
+.ups-curve .raised {
+  stroke: var(--ink-2);
+  stroke-dasharray: 4 5;
+}
+.ups-curve .raised {
+  stroke: var(--ink);
+}
+.ups-curve .cell {
+  fill: var(--panel);
+  stroke: var(--ink-2);
+  stroke-width: 2;
+}
+.ups-curve .cell:is(.up, .down) {
+  fill: var(--ink);
+  stroke: var(--panel);
+}
+.ups-curve .cell:hover {
+  stroke: var(--tone);
+  stroke-width: 3;
+}
+.ups-curve .now {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 3;
+  pointer-events: none;
+  transition:
+    cx 0.6s var(--ease),
+    cy 0.6s var(--ease);
+}
+.key :is(.dot-same, .dot-up, .dot-now) {
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 2px solid var(--ink-2);
+  border-radius: 50%;
+}
+.key .dot-up {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.key .dot-now {
+  border-color: var(--tone);
+}
+
 /* ---------- the history ---------- */
 .period {
   display: flex;
@@ -951,6 +1281,18 @@ button.bar:hover {
   border-radius: 50%;
   background: var(--outage);
   transform: translateX(-50%);
+}
+@keyframes grows {
+  from {
+    scale: 1 0;
+  }
+}
+.grows .bar i {
+  animation: grows 0.5s var(--ease) both;
+  animation-delay: calc(var(--turn, 0) * 14ms);
+}
+.grows .pile i {
+  transform-origin: bottom;
 }
 .bar-name {
   position: absolute;
@@ -1219,6 +1561,7 @@ button.bar:hover {
   overflow: hidden;
 }
 .side a {
+  position: relative;
   display: grid;
   grid-template-columns: 1.5rem minmax(0, 1fr);
   gap: 0 1rem;
@@ -1230,7 +1573,7 @@ button.bar:hover {
 .side a + a {
   border-top: 1px solid var(--rule);
 }
-.side a:hover {
+.side a:not([aria-current]):hover {
   background: var(--panel-2);
 }
 .side a:focus-visible {
@@ -1252,7 +1595,6 @@ button.bar:hover {
   color: var(--ink-2);
 }
 .side a[aria-current] {
-  background: var(--ink);
   color: var(--desk);
 }
 .side a[aria-current] :is(.icon, small) {
@@ -1652,13 +1994,31 @@ dialog {
 dialog::backdrop {
   background: var(--shade);
 }
-dialog[open] {
-  animation: slide 0.28s cubic-bezier(0.2, 0.8, 0.25, 1);
+/* It comes from its side and goes back there. */
+dialog,
+dialog::backdrop {
+  opacity: 0;
+  transition:
+    opacity 0.28s,
+    translate 0.28s cubic-bezier(0.2, 0.8, 0.25, 1),
+    overlay 0.28s allow-discrete,
+    display 0.28s allow-discrete;
 }
-@keyframes slide {
-  from {
-    transform: translateX(3rem);
+dialog {
+  translate: 4rem;
+}
+dialog[open],
+dialog[open]::backdrop {
+  opacity: 1;
+  translate: 0;
+}
+@starting-style {
+  dialog[open],
+  dialog[open]::backdrop {
     opacity: 0;
+  }
+  dialog[open] {
+    translate: 4rem;
   }
 }
 .close {
@@ -1683,7 +2043,95 @@ dialog[open] {
   margin-top: 0.75rem;
 }
 
+/* ---------- from one page to another ---------- */
+/* The new one comes from the side where it is on the menu, over the same map. The figures of now fly to the top
+   and back: they are the same ones. */
+.top {
+  view-transition-name: top;
+}
+main {
+  view-transition-name: page;
+}
+[data-hero="yes"] #volts,
+[data-hero="no"] .glance b:first-child {
+  view-transition-name: volts-in;
+}
+[data-hero="yes"] #volts-out,
+[data-hero="no"] .glance b:last-child {
+  view-transition-name: volts-out;
+}
+::view-transition-group(*) {
+  animation-duration: 0.45s;
+  animation-timing-function: var(--ease);
+}
+::view-transition-group(page) {
+  animation: none;
+}
+::view-transition-group(top) {
+  z-index: 1;
+}
+::view-transition-group(volts-in),
+::view-transition-group(volts-out) {
+  z-index: 2;
+}
+::view-transition-new(root),
+::view-transition-new(top) {
+  animation: none;
+}
+::view-transition-old(root),
+::view-transition-old(top) {
+  display: none;
+}
+::view-transition-old(page),
+::view-transition-new(page) {
+  height: auto;
+}
+::view-transition-old(page) {
+  animation: goes 0.16s ease-in both;
+}
+::view-transition-new(page) {
+  animation: comes 0.36s 0.06s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+:root {
+  --side: 3rem;
+}
+:root[data-way="back"] {
+  --side: -3rem;
+}
+@keyframes goes {
+  to {
+    opacity: 0;
+    translate: calc(var(--side) * -1);
+  }
+}
+@keyframes comes {
+  from {
+    opacity: 0;
+    translate: var(--side);
+  }
+}
+/* Another look of the same page: one melts into the other. */
+@keyframes melts {
+  to {
+    opacity: 0;
+  }
+}
+:root[data-way="looks"] {
+  --side: 0rem;
+  &::view-transition-old(root) {
+    display: block;
+    z-index: 1;
+    animation: melts 0.4s both;
+  }
+}
+
 @media (max-width: 1100px) {
+  .meters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .factor {
+    display: none;
+  }
   .ledger {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1703,7 +2151,7 @@ dialog[open] {
   .top {
     flex-wrap: wrap;
     align-content: center;
-    gap: 0 0.75rem;
+    gap: 0 0.6rem;
   }
   #menu {
     order: 5;
@@ -1712,7 +2160,7 @@ dialog[open] {
     gap: 0;
   }
   #menu a {
-    padding: 0.35rem 0.5rem 0.25rem;
+    padding: 0.35rem 0.35rem 0.5rem;
   }
   .link span:last-child {
     display: none;
@@ -1749,6 +2197,41 @@ dialog[open] {
   .figure {
     font-size: 4.25rem;
   }
+  .levels {
+    flex-wrap: wrap;
+    row-gap: 1.25rem;
+  }
+  .level.use {
+    width: 100%;
+    margin-left: 0;
+  }
+  .use .figure {
+    font-size: 3rem;
+  }
+  .use-room {
+    top: auto;
+    right: 0;
+    bottom: 0.65rem;
+  }
+  .meters {
+    padding: 0 1rem;
+  }
+  .meter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .meter :is(.figure, .meter-bar, .meter-scale) {
+    grid-row: auto;
+    grid-column: 1;
+  }
+  .meter-bar {
+    margin-bottom: 0;
+  }
+  .ups-curve {
+    padding: 1rem 0.5rem 0.5rem;
+  }
+  .stage-foot > .note {
+    min-height: 0;
+  }
   .rise {
     width: 6rem;
     height: 5.4rem;
@@ -1759,6 +2242,31 @@ dialog[open] {
   }
   .rise span {
     font-size: var(--t-xs);
+  }
+  .rise[data-does="battery"] span {
+    margin-bottom: 0;
+    text-align: center;
+  }
+  .top > :not(#menu) {
+    flex: none;
+  }
+  .top > .lang {
+    min-width: 2rem;
+    margin-left: 0;
+  }
+  .top > #shade {
+    margin-left: -0.35rem;
+  }
+  .brand {
+    gap: 0.4rem;
+    font-size: 1.125rem;
+  }
+  .brand img {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .glance {
+    font-size: 1rem;
   }
   .callouts {
     order: 3;
@@ -1901,10 +2409,16 @@ dialog[open] {
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
-  ::after {
+  ::after,
+  ::backdrop {
     animation: none !important;
     transition: none !important;
   }
+}
+/* The same, for whoever chose it here. */
+:root[data-still] :is(*, ::before, ::after, ::backdrop) {
+  animation: none !important;
+  transition: none !important;
 }
 @media (forced-colors: active) {
   .choice button[aria-pressed="true"],
@@ -1922,10 +2436,6 @@ dialog[open] {
     --ink: #000;
     --ink-2: #444;
     --rule: #bbb;
-    --low: #1c67b0;
-    --normal: #1f7a4d;
-    --high: #bf4d12;
-    --outage: #b01637;
     --gutter: 0rem;
   }
   html {

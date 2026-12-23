@@ -12,7 +12,10 @@ const VIEWS = {
     ghost: 0,
     left: ["usb", "surge", "wall"],
     right: ["outlets", "fuse"],
-    note: "Arrastrá para girarlo. Tocá una parte para saber qué es.",
+    note: L(
+      "Arrastrá para girarlo. Tocá una parte para saber qué es.",
+      "Drag to turn it. Touch a part to know what it is.",
+    ),
   },
   front: {
     yaw: Math.PI + 0.6,
@@ -20,7 +23,10 @@ const VIEWS = {
     ghost: 0,
     left: ["led"],
     right: ["button"],
-    note: "El color de la luz sale de lo que informa el UPS por USB, no de la luz real.",
+    note: L(
+      "El color de la luz sale de lo que informa el UPS por USB, no de la luz real.",
+      "The colour of the light comes from what the UPS reports through the USB, not from the real light.",
+    ),
   },
   inside: {
     yaw: -1.02,
@@ -28,7 +34,22 @@ const VIEWS = {
     ghost: 1,
     left: ["battery", "transformer"],
     right: ["board", "outlets", "wall"],
-    note: "El lugar exacto de cada parte es de ejemplo. No abras el UPS: guarda tensión peligrosa aun desenchufado.",
+    note: L(
+      "El lugar exacto de cada parte es de ejemplo. No abras el UPS: guarda tensión peligrosa aun desenchufado.",
+      "The exact place of each part is an example. Do not open the UPS: it keeps a dangerous voltage even unplugged.",
+    ),
+  },
+  apart: {
+    yaw: -0.98,
+    pitch: 0.42,
+    ghost: 1,
+    apart: 1,
+    left: ["mosfets", "battery", "transformer"],
+    right: ["relays", "chip", "caps", "buzzer", "board", "bridge"],
+    note: L(
+      "Las piezas son las que lleva un UPS como este, pero su lugar es de ejemplo. Tocá cualquiera para saber qué hace.",
+      "The parts are the ones that a UPS like this has, but their place is an example. Touch any of them to know what it does.",
+    ),
   },
 };
 const scene = {
@@ -37,8 +58,9 @@ const scene = {
   yaw: VIEWS.back.yaw,
   pitch: VIEWS.back.pitch,
   ghost: 0,
+  apart: 0,
   hot: null,
-  pins: new Map(),
+  pins: new Map(), // where each part is, and what it goes with when they are taken apart
   goal: null,
 };
 let sparkTime = 0; // how far the electricity went, for every drawing
@@ -46,46 +68,93 @@ const narrow = matchMedia("(max-width: 860px)");
 
 /** What each part says next to its name. */
 const TOLD = {
-  wall: () => ["Entra de la pared", fmtV(fresh()?.input)],
-  outlets: () => ["Sale a tus equipos", fmtV(fresh()?.output)],
+  wall: () => [L("Entra de la pared", "Comes from the wall"), fmtV(fresh()?.input)],
+  outlets: () => [L("Sale a tus equipos", "Goes to your devices"), fmtV(fresh()?.output)],
   surge: () => [
-    S.config?.outlets.split("|")[0] || "Toma sin batería",
-    fresh() ? (fresh().input >= 50 ? "Con luz" : "Sin luz") : "—",
+    S.config?.outlets.split("|")[0] || L("Toma sin batería", "Outlet without battery"),
+    fresh() ? (fresh().input >= 50 ? L("Con luz", "With power") : L("Sin luz", "No power")) : "—",
   ],
-  usb: () => ["Conexión USB", isOpen("silent") || !S.now?.connected ? "Cortada" : "Conectada"],
-  fuse: () => ["Fusible", "Con reposición"],
+  usb: () => [
+    L("Conexión USB", "USB connection"),
+    isOpen("silent") || !S.now?.connected ? L("Cortada", "Cut") : L("Conectada", "Connected"),
+  ],
+  fuse: () => [L("Fusible", "Fuse"), L("Con reposición", "Resettable")],
   led: () => [
-    "Estado",
+    L("Estado", "State"),
     {
-      battery: "A batería",
-      outage: "Sin salida",
-      off: "Sin salida",
-      low: "Con luz",
-      normal: "Con luz",
-      high: "Con luz",
-    }[status().tone] ?? "Sin datos",
+      battery: L("A batería", "On battery"),
+      outage: L("Sin salida", "No output"),
+      off: L("Sin salida", "No output"),
+      low: L("Con luz", "With power"),
+      normal: L("Con luz", "With power"),
+      high: L("Con luz", "With power"),
+    }[status().tone] ?? L("Sin datos", "No data"),
   ],
-  button: () => ["Encendido y autotest", "Ojo al tocarlo"],
-  battery: () => ["Batería", fmtV1(fresh() && S.now.volts)],
+  button: () => [L("Encendido y autotest", "Power and self-test"), L("Ojo al tocarlo", "Careful with it")],
+  battery: () => [L("Batería", "Battery"), fmtV1(fresh() && S.now.volts)],
   transformer: () => {
     const r = fresh(),
       by = correction();
-    if (!r) return ["Transformador", "—"];
-    if (isOpen("outage")) return ["Transformador", r.output >= 50 ? "Trabajando" : "En reposo"];
-    return ["Transformador", by ? `${by > 0 ? "Suma" : "Saca"} ${fmtV(Math.abs(by))}` : "En reposo"];
+    if (!r) return [L("Transformador", "Transformer"), "—"];
+    if (isOpen("outage"))
+      return [
+        L("Transformador", "Transformer"),
+        r.output >= 50 ? L("Trabajando", "Working") : L("En reposo", "At rest"),
+      ];
+    return [
+      L("Transformador", "Transformer"),
+      by
+        ? `${by > 0 ? L("Suma", "Adds") : L("Saca", "Takes away")} ${fmtV(Math.abs(by))}`
+        : L("En reposo", "At rest"),
+    ];
   },
   board: () => [
-    "Inversor",
-    !fresh() ? "—" : !isOpen("outage") ? "En espera" : fresh().output >= 50 ? "Trabajando" : "Sin batería",
+    L("Placa principal", "Main board"),
+    !fresh()
+      ? "—"
+      : !isOpen("outage")
+        ? L("Con la red", "On the mains")
+        : fresh().output >= 50
+          ? L("A batería", "On battery")
+          : L("Sin batería", "No battery"),
   ],
+  relays: () => {
+    const by = correction();
+    return [
+      L("Relés", "Relays"),
+      !fresh()
+        ? "—"
+        : isOpen("outage")
+          ? L("Separan la red", "Mains cut off")
+          : !by
+            ? L("Pasa derecho", "Straight through")
+            : by > 0
+              ? L("En el escalón de subida", "On the raising step")
+              : L("En el escalón de bajada", "On the lowering step"),
+    ];
+  },
+  mosfets: () => [
+    L("Transistores", "Transistors"),
+    !fresh()
+      ? "—"
+      : isOpen("outage") && fresh().output >= 50
+        ? L("Haciendo los 220 V", "Making the 220 V")
+        : L("En espera", "Waiting"),
+  ],
+  caps: () => [L("Capacitores", "Capacitors"), L("Emparejan la tensión", "They smooth the voltage")],
+  chip: () => [L("Microcontrolador", "Microcontroller"), fresh() ? L("Midiendo", "Measuring") : "—"],
+  buzzer: () => [L("Alarma", "Alarm"), FACTS.beeper.value()],
+  bridge: () => [L("Placa USB", "USB board"), TOLD.usb()[1]],
 };
 
+/** The electricity runs faster the more is used: from half its pace at rest to more than twice at the limit. */
+const hurry = () => 0.5 + 1.8 * Math.sqrt((S.now?.reading?.load ?? 25) / 100);
 /* The electricity: bits of light that run along the cables, always from where it comes to where it goes. */
 function flows() {
   const r = S.now?.reading,
     tone = status().tone;
   if (!r || tone === "silent" || tone === "wait") return [];
-  const names = S.config.outlets.split("|"),
+  const names = outletNames(),
     outage = !!isOpen("outage"),
     on = r.output >= 50,
     comes = outage ? "battery" : zoneOf(r.input),
@@ -119,7 +188,7 @@ function dyesNow() {
     return known.get(name);
   };
 }
-function sparks(ghost, dye) {
+function sparks(ghost, dye, apart) {
   return flows()
     .filter(([path]) => ghost > 0.3 || !HIDDEN.test(path))
     .flatMap(([path, colour]) => {
@@ -127,7 +196,7 @@ function sparks(ghost, dye) {
       return Array.from({ length: n }, (_, i) => {
         const t = (((i / n + (sparkTime * 0.9) / n) % 1) + 1) % 1,
           edge = Math.min(t, 1 - t) * n * 1.4;
-        const at = Ups.along(path, t),
+        const at = Ups.along(path, t, apart),
           near = Math.min(Math.max((250 - Math.hypot(at[0] - 50, at[2] - 151)) / 70, 0), 1); // they go away with their cable
         return [
           at,
@@ -142,11 +211,15 @@ function sparks(ghost, dye) {
 /** What makes the model another one. */
 const modelNow = () => `${S.config.outlets}|${!!S.now?.connected}`;
 /** Builds the model again, if it is another one, and draws it as things are now. */
-function drawUps(drawing, { yaw, pitch, ghost, hot, area, focus }) {
+function drawUps(drawing, { yaw, pitch, ghost, apart = 0, hot, area, focus }) {
   const wanted = modelNow();
   if (drawing.made !== wanted) {
     drawing.made = wanted;
-    drawing.build(Ups.model(S.config.outlets.split("|"), !!S.now?.connected));
+    const model = Ups.model(outletNames(), !!S.now?.connected);
+    // Where the name of each part points to. The black outlets have only one, on the first of them.
+    for (const p of model.pieces)
+      if (p.pin && (!scene.pins.has(p.key) || p.outlet === 1)) scene.pins.set(p.key, p);
+    drawing.build(model);
   }
   const dye = dyesNow(),
     { tone } = status(),
@@ -158,12 +231,13 @@ function drawUps(drawing, { yaw, pitch, ghost, hot, area, focus }) {
   const powered = (i) => r && known && (i ? r.output >= 50 : r.input >= 50 && !outage),
     lit = known && r?.output >= 50,
     shine = correction() ? 0.17 + 0.07 * Math.sin(sparkTime * 3) : 0;
-  const all = sparks(ghost, dye);
+  const all = sparks(ghost, dye, apart);
   if (lit && ghost < 0.5) all.push([Ups.LED, comes, 26, 0.75]);
   drawing.draw({
     yaw,
     pitch,
     ghost,
+    apart,
     hot,
     area,
     focus,
@@ -173,7 +247,16 @@ function drawUps(drawing, { yaw, pitch, ghost, hot, area, focus }) {
       p.live
         ? [p.outlet ? goes : comes, powered(p.outlet) ? 0.85 : 0]
         : [comes, p.key === "led" && lit ? 1 : 0.12],
-    tints: { battery: [dye("battery"), outage ? 0.6 : 0], transformer: [goes, shine] },
+    tints: {
+      battery: [dye("battery"), outage ? 0.6 : 0],
+      transformer: [goes, shine],
+      relays: [goes, shine * 0.6],
+      mosfets: [dye("battery"), outage && lit ? 0.5 : 0],
+      buzzer: [
+        dye("battery"),
+        outage && S.now?.extras?.beeper === 2 ? 0.5 + 0.5 * Math.sin(sparkTime * 6) : 0,
+      ],
+    },
     sparks: all,
   });
 }
@@ -181,7 +264,9 @@ function draw() {
   if (!scene.drawing || !S.config) return;
   drawUps(scene.drawing, {
     ...scene,
-    area: narrow.matches ? [0.04, 0.02, 0.96, 0.98] : [0.27, 0.12, 0.85, 0.9],
+    area: narrow.matches
+      ? [0.04, 0.02, 0.96, 0.98]
+      : [0.27 - 0.02 * scene.apart, 0.12 + 0.08 * scene.apart, 0.85, 0.9 - 0.02 * scene.apart],
   });
 }
 const TONES = {
@@ -210,7 +295,7 @@ function renderCallouts() {
           const item = el(
             "li",
             { className: side, data: { part: key } },
-            el("button", { type: "button", data: { fact: PART_FACTS[key] } }, el("span"), el("b")),
+            el("button", { type: "button", data: { fact: factOf(key) } }, el("span"), el("b")),
           );
           item.addEventListener("pointerenter", () => choose(key));
           item.addEventListener("pointerleave", () => choose(null));
@@ -245,7 +330,7 @@ function placeCallouts() {
     const items = [...callouts.children]
       .filter((item) => item.className.includes(side))
       .map((item) => {
-        const [x, y] = scene.drawing.project(scene.pins.get(item.dataset.part));
+        const [x, y] = scene.drawing.project(pinNow(item.dataset.part));
         return { item, x: x * W, y: y * H };
       })
       .sort((a, b) => a.y - b.y);
@@ -273,8 +358,14 @@ function placeCallouts() {
     }
   }
 }
+/** Where a part is now. */
+function pinNow(key) {
+  const { pin, rides } = scene.pins.get(key),
+    moved = rides && scene.apart ? Ups.apart(rides, scene.apart) : [0, 0, 0];
+  return pin.map((v, i) => v + moved[i]);
+}
 function isSeen(key) {
-  const pin = scene.pins.get(key),
+  const pin = pinNow(key),
     eye = scene.drawing.eye(),
     way = pin.map((v, i) => v - eye[i]),
     far = Math.hypot(...way);
@@ -294,42 +385,44 @@ function choose(key) {
 }
 
 /* ---------- turning it ---------- */
-const eased = (k) => 1 - (1 - k) ** 3;
 /** Goes somewhere little by little, by the shortest way around. */
-function settle({ yaw, pitch, ghost }, ms = 900) {
-  const from = { yaw: scene.yaw, pitch: scene.pitch, ghost: scene.ghost },
+function settle({ yaw, pitch, ghost, apart = 0 }, ms = apart !== scene.apart ? 1700 : 900) {
+  const from = { yaw: scene.yaw, pitch: scene.pitch, ghost: scene.ghost, apart: scene.apart },
     turn = ((((yaw - from.yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
-  if (reducedMotion.matches) {
-    Object.assign(scene, { yaw, pitch, ghost, goal: null });
+  if (!motionOn()) {
+    Object.assign(scene, { yaw, pitch, ghost, apart, goal: null });
     redraw();
     return;
   }
-  scene.goal = { from, to: { yaw: from.yaw + turn, pitch, ghost }, at: performance.now(), ms };
+  scene.goal = { from, to: { yaw: from.yaw + turn, pitch, ghost, apart }, at: performance.now(), ms };
   wake();
 }
 function move(now) {
   const { from, to, at, ms } = scene.goal,
-    k = eased(Math.min((now - at) / ms, 1));
-  for (const name of ["yaw", "pitch", "ghost"]) scene[name] = from[name] + (to[name] - from[name]) * k;
+    part = Math.min((now - at) / ms, 1),
+    k = eased(part);
+  for (const name of ["yaw", "pitch"]) scene[name] = from[name] + (to[name] - from[name]) * k;
+  scene.apart = from.apart + (to.apart - from.apart) * part; // each part already starts and stops gently
+  // The case can only be seen through once, and before anything moves inside of it.
+  const seen = Math.min(part * (from.apart === to.apart ? 1 : 2.5), 1),
+    late = from.apart > to.apart ? Math.max(part * 2.5 - 1.5, 0) : seen;
+  scene.ghost = from.ghost + (to.ghost - from.ghost) * eased(late);
   if (now - at >= ms) scene.goal = null;
 }
 function show(name) {
   scene.view = name;
-  for (const button of $("views").children) button.setAttribute("aria-pressed", button.dataset.view === name);
+  mark($("views"), "view", name);
   setText($("view-note"), VIEWS[name].note);
   renderCallouts();
   settle(VIEWS[name]);
 }
-$("views").addEventListener("click", (e) => {
-  const name = e.target.dataset?.view;
-  if (name) show(name);
-});
+onPick($("views"), "view", show);
 
 let drag = null;
 view.addEventListener("pointerdown", (e) => {
   drag = { x: e.clientX, y: e.clientY, yaw: scene.yaw, pitch: scene.pitch, moved: false };
   view.setPointerCapture(e.pointerId);
-  scene.goal &&= (Object.assign(scene, { ghost: scene.goal.to.ghost }), null);
+  scene.goal &&= (Object.assign(scene, { ghost: scene.goal.to.ghost, apart: scene.goal.to.apart }), null);
 });
 view.addEventListener("pointermove", (e) => {
   if (!drag) {
@@ -347,7 +440,7 @@ view.addEventListener("pointermove", (e) => {
 view.addEventListener("pointerup", (e) => {
   const key = !drag?.moved && partAt(e);
   drag = null;
-  if (key) openFact(PART_FACTS[key]);
+  if (key) openFact(factOf(key));
 });
 view.addEventListener("pointercancel", () => {
   drag = null;
@@ -396,7 +489,7 @@ function frame(now) {
     if (!$("ahora").hidden) redraw();
     return;
   }
-  sparkTime += Math.min(now - lastFrame, 200) / 1000;
+  sparkTime += (Math.min(now - lastFrame, 200) / 1000) * hurry();
   lastFrame = now;
   if (scene.goal) {
     move(now);
@@ -432,8 +525,6 @@ function startScene() {
     $("views").hidden = true;
     return;
   }
-  for (const p of Ups.model(["", "", "", ""]).pieces)
-    if (p.pin && p.key && (!scene.pins.has(p.key) || p.outlet === 1)) scene.pins.set(p.key, p.pin);
   scene.drawing.onback = () => {
     scene.drawing.made = null;
     redraw();
