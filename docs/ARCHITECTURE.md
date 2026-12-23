@@ -73,7 +73,7 @@ UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events 
 
 - **202 a 238 V** es 220 V ± 8 %. Es donde el ENRE empieza a penalizar a Edenor y Edesur ([Resolución 538/2025, anexo 1](https://servicios.infoleg.gob.ar/infolegInternet/anexos/415000-419999/415729/res538-1.pdf)), sobre promedios de 15 minutos. En otras provincias puede ser distinto, así que se puede cambiar.
 - **Los 2 minutos** son para que una tensión que va y viene cerca del límite sea un evento y no veinte. Los que guardaron las versiones anteriores se juntan al leerlos; el archivo no se toca.
-- Un corte sigue abierto aunque el UPS deje de contestar o se cierre el programa. Si la PC se apaga, al volver figura como «la PC se apagó durante el corte».
+- Un corte sigue abierto aunque el UPS deje de contestar o se cierre el programa. Si la PC se apaga, al volver figura a los cuántos segundos fue.
 - El pico breve todavía no se vio en un caso real: se muestra aclarando que lo informa el UPS.
 
 **Avisos.** Un corte o las tomas apagadas avisan enseguida; una corrección o mucha carga, a los 10 s; la tensión fuera de los límites, a los 30 s; el UPS sin contestar, a los 2 minutos. Cada evento avisa una sola vez, y como mucho uno de cada tipo cada 10 minutos. El usuario elige de cuáles enterarse.
@@ -89,7 +89,9 @@ En `%LOCALAPPDATA%\voltscope`, o en la carpeta que diga `VOLTSCOPE_DATA`:
 | `curve.csv` | Una tensión de entrada, una de salida y cuántas veces se vieron juntas |
 | `config.txt` | Un ajuste: `nombre=valor` |
 
-Al historial y a los eventos solo se les agregan líneas; los otros dos se reemplazan enteros. Un corte ocupa dos, la del comienzo y la del final, y al leer vale la última.
+Al historial y a los eventos solo se les agregan líneas; los otros dos se reemplazan enteros. De un evento con varias líneas vale la última.
+
+**La luz se puede ir en cualquier momento**, y con ella la PC. Por eso cada línea espera a estar en el disco. Los cinco minutos en curso solo están en memoria, así que se escriben apenas empieza un corte: son los que muestran qué pasó antes. Mientras dura, el corte se vuelve a escribir con cada lectura al principio y cada vez más espaciado después, así se conoce la batería con un error de un 5 % y el archivo no crece de más.
 
 ## La página
 

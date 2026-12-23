@@ -211,7 +211,6 @@ function renderHello() {
       tour.drawing.onback = () => {
         tour.drawing.made = null;
       };
-    if (startsAlone == null) fillForm();
   }
   roll();
 }

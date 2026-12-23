@@ -155,9 +155,20 @@ test("an old reading is not shown as the one of now", () => {
 
 test("an outage without an end is one that turned the PC off, unless it is the one of now", () => {
   const now = going("outage"),
-    { tellEvent } = page({ input: 0, open: [now] });
+    { tellEvent, sumUp } = page({ input: 0, open: [now] });
   assert.match(tellEvent(now), /^Lleva 5 s/);
-  assert.match(tellEvent({ ...now, start: 1000, held: 7000 }), /se apagó.*aguantó 7 s/);
+  assert.match(tellEvent({ ...now, start: 1000, held: 7000 }), /se apagó durante.*aguantó 7 s/);
+  // What was seen of it until then is what is known.
+  const died = {
+    ...now,
+    start: 1000,
+    curve: [
+      [0, 13.6],
+      [4000, 10.9],
+    ],
+  };
+  assert.match(tellEvent(died), /^La PC se apagó a los 4 s del corte\.$/);
+  assert.equal(sumUp([], [died], 0, 60_000).of.outage.ms, 4000);
   assert.match(tellEvent({ ...now, start: 1000, end: 126_000 }), /^Duró 2 min 5 s/);
 });
 

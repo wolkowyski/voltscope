@@ -108,6 +108,13 @@ function showSettings(part) {
   }
   renderSide();
 }
+async function askAlone() {
+  try {
+    startsAlone = (await (await fetch("/autostart")).text()) === "on";
+  } catch {
+    /* the page already says that it does not answer */
+  }
+}
 async function fillForm() {
   outletNames().forEach((name, i) => {
     fields[`outlet${i}`].value = name;
@@ -117,12 +124,9 @@ async function fillForm() {
   for (const name of ["notices", ...TOPICS]) fields[name].checked = S.config[name] === "on";
   fields.figure.checked = S.config.plain_icon === "off";
   followNotices();
-  try {
-    fields.autostart.checked = startsAlone = (await (await fetch("/autostart")).text()) === "on";
-    renderSide();
-  } catch {
-    /* the page already says that it does not answer */
-  }
+  await askAlone();
+  fields.autostart.checked = !!startsAlone;
+  renderSide();
 }
 /** Without notices, which ones is of no use. */
 function followNotices() {

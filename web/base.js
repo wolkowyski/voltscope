@@ -123,7 +123,10 @@ const midnight = () => new Date().setHours(0, 0, 0, 0);
 const isOpen = (kind) => S.now?.open.find((e) => e.kind === kind);
 /** Whether an event is the one that is going on, and until when it lasted, so far if it is. */
 const isGoing = (e) => isOpen(e.kind)?.start === e.start;
-const untilOf = (e) => e.end ?? (isGoing(e) ? Date.now() : e.start);
+const untilOf = (e) => e.end ?? (isGoing(e) ? Date.now() : e.start + seenOf(e));
+/** An outage that turned the PC off, and how long into it was the last that was seen. */
+const tookPc = (e) => e.kind === "outage" && !e.end && !isGoing(e);
+const seenOf = (e) => e.curve?.at(-1)?.[0] ?? 0;
 /** "low", "normal" or "high". */
 const zoneOf = (v) => (v < S.config.low ? "low" : v > S.config.high ? "high" : "normal");
 const ZONE_NAMES = { low: L("baja", "low"), normal: "normal", high: L("alta", "high") };

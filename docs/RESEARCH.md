@@ -186,7 +186,7 @@ El monitor enchufado se informó siempre como 0 %: los consumos chicos no se ven
 
 El protocolo serie tiene más: watts, historial de cortes, fecha de batería. El chip USB no las pregunta por su cuenta.
 
-## Los dos cortes grabados
+## Los cortes
 
 ### Con la PC en el UPS
 
@@ -208,6 +208,19 @@ Solo un monitor suspendido en el UPS (`data/corte-monitor.csv`). Es la primera v
 - **Mientras el USB esté conectado, si el UPS se queda sin batería Windows apaga la PC**, aunque la PC no cuelgue del UPS.
 - Un corte se detecta en 1 o 2 segundos.
 - La caída de tensión en los primeros segundos a batería es la manera de medir su salud. Con red no se puede saber.
+
+### Uno de verdad, con la PC en el UPS
+
+El 23-12-2026 a las 14:24:35. Es el primero que VoltScope vio sin que nadie lo provocara:
+
+| Hora | Qué pasó |
+|---|---|
+| 14:23:20 | La tensión sale de lo normal. Llega a bajar a 170 V |
+| 14:24:04 | El UPS la sube 30 V durante 8 segundos, y la suelta |
+| 14:24:35 | Se corta la luz. VoltScope anota el comienzo y la PC se apaga sin aviso (evento 41 de Windows) |
+
+- El comienzo del corte llegó al disco. Los 4 minutos anteriores y lo que hizo la batería se perdieron: por eso la 0.3.1 los guarda apenas empieza.
+- Más de un minuto de tensión baja antes del corte puede servir de aviso. Con un solo caso no alcanza para saberlo.
 
 ## Cómo repetir las pruebas
 

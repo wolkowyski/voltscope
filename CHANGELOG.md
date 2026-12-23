@@ -2,6 +2,17 @@
 
 Lo más nuevo, arriba.
 
+## 0.3.1
+
+**Un corte que apaga la PC ya no se lleva los datos**
+- Apenas se corta la luz se guarda lo que se venía midiendo. Antes se podían perder hasta 5 minutos, justo los de antes del corte.
+- La batería se guarda mientras dura el corte. Al volver, VoltScope dice a los cuántos segundos se apagó la PC y si la batería está agotada.
+- Después de un corte así, ofrece arrancar con Windows, para que no quede un hueco hasta que lo abras.
+
+**Arreglos**
+- Al reiniciar el programa, los 5 minutos en curso llegaban a la página partidos en dos.
+- En la descarga para Excel, la carga máxima figuraba en volts.
+
 ## 0.3.0
 
 **Consumo**

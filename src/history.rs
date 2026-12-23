@@ -14,6 +14,8 @@ const EVENTS: &str = "events.csv";
 pub const STEP: u64 = 300;
 /// The longest that a reading counts for: with more, something was missing.
 const LONGEST: u64 = 5_000;
+/// An outage is written again when it has lasted one twentieth more than the last time.
+const FOLLOWED: u64 = 20;
 
 /// Between which voltages it was, and the average.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -128,6 +130,8 @@ pub struct History {
     current: Option<Stretch>,
     last: u64,
     events: Vec<Event>,
+    /// When the outage that is going on was written for the last time.
+    followed: u64,
 }
 
 /// Adds a line and waits until it is on the disk: the power may go at any moment.
@@ -159,6 +163,7 @@ impl History {
             current: None,
             last: 0,
             events: Vec::new(),
+            followed: 0,
         };
         for stretch in volts.lines().filter_map(Stretch::parse) {
             history.keep(stretch);
@@ -225,23 +230,42 @@ impl History {
         }
     }
 
-    /// Something that began or ended. Only an outage is written as soon as it begins.
+    /// Something that began or ended. Only an outage is written as soon as it begins, and with it what was
+    /// measured until then: the PC may be about to turn off.
     pub fn note(&mut self, event: Event) {
-        if event.end.is_some() || event.kind == Kind::Outage {
+        let outage = event.kind == Kind::Outage;
+        if event.end.is_some() || outage {
             append(&self.dir.join(EVENTS), &event.text());
             self.put(event);
         }
+        if outage {
+            self.flush();
+        }
     }
 
-    /// The stretches since a moment in seconds, with the current one.
+    /// An outage that goes on, with what is known of it so far. If it takes the PC with it, this is all that
+    /// will be known of the battery. The longer it lasts, the less often: the file only grows.
+    pub fn follow(&mut self, now: u64, outage: &Event) {
+        let long = now.saturating_sub(outage.start);
+        if now.abs_diff(self.followed) >= long / FOLLOWED {
+            append(&self.dir.join(EVENTS), &outage.text());
+            self.put(outage.clone());
+            self.followed = now;
+        }
+    }
+
+    /// The stretches since a moment in seconds, with the current one. If half of it was written already, it is
+    /// still one.
     pub fn volts_json(&self, since: u64) -> String {
         let from = self.volts.partition_point(|s| s.start < since);
-        json::list(
-            self.volts[from..]
-                .iter()
-                .chain(&self.current)
-                .map(Stretch::json),
-        )
+        let (mut written, mut current) = (&self.volts[from..], self.current);
+        if let (Some(current), Some((half, before))) = (&mut current, written.split_last())
+            && half.start == current.start
+        {
+            current.add(half);
+            written = before;
+        }
+        json::list(written.iter().chain(&current).map(Stretch::json))
     }
 
     pub fn events_json(&self) -> String {
@@ -343,6 +367,44 @@ mod tests {
         let ended = Event::parse("outage,1000,5000,,,").unwrap();
         again.note(ended.clone());
         assert_eq!(History::load(dir.clone()).events, [ended]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_outage_that_takes_the_pc_with_it_leaves_what_was_known() {
+        let dir = folder("dies");
+        let mut history = History::load(dir.clone());
+        history.add(1_000, 170.0, 200.0, 40.0);
+        let mut outage = Event::parse("outage,2000,,,,").unwrap();
+        history.note(outage.clone());
+        for long in (0..600_000).step_by(1_000) {
+            outage.curve.push((long, 12.0));
+            history.follow(2_000 + long, &outage);
+        }
+        // Nobody closed it.
+        let again = History::load(dir.clone());
+        assert_eq!(again.volts[0].input.low, 170.0);
+        assert_eq!(again.events.len(), 1);
+        let known = again.events[0].curve.last().unwrap().0;
+        assert!((570_000..600_000).contains(&known), "{known}");
+        // Not once for each reading.
+        let lines = std::fs::read_to_string(dir.join(EVENTS)).unwrap();
+        assert!(lines.lines().count() < 100);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_stretch_that_is_half_written_is_sent_as_one() {
+        let dir = folder("half");
+        let mut history = History::load(dir.clone());
+        history.add(1_000, 170.0, 200.0, 40.0);
+        history.note(Event::parse("outage,2000,,,,").unwrap());
+        history.add(9_000, 220.0, 220.0, 10.0);
+        let sent = history.volts_json(0);
+        assert!(
+            sent.starts_with("[[0,1,170,") && sent.matches('[').count() == 2,
+            "{sent}"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 

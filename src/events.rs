@@ -283,6 +283,12 @@ impl Watch {
         self.open().filter(|e| e.end.is_none())
     }
 
+    /// The outage of now, even if it already seems to be over.
+    pub fn outage(&self) -> Option<&Event> {
+        let open = self.mains.open.as_ref();
+        open.filter(|e| e.kind == Kind::Outage)
+    }
+
     /// What began or ended with this reading. The ones that began have no end.
     pub fn read(&mut self, now: u64, r: &Reading, limits: Limits) -> Vec<Event> {
         let mut news = Vec::new();
@@ -292,7 +298,7 @@ impl Watch {
         }));
         self.read_mains(now, r, limits, &mut news);
         // In an outage, what turned them off is the battery.
-        let outage = self.mains.kind() == Some(Kind::Outage);
+        let outage = self.outage().is_some();
         let off = r.output < MAINS && r.input >= MAINS && !outage;
         let soon = (SURE, 0);
         self.off

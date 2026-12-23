@@ -386,7 +386,7 @@ function sheetOf({ from, to, volts }) {
       L("Desde", "From"),
       L("Hasta", "To"),
       L("Duración (s)", "Duration (s)"),
-      L("Llegó a, o corrigió (V)", "Reached, or corrected (V)"),
+      L("Llegó a, o corrigió (V, o % de carga)", "Reached, or corrected (V, or % of load)"),
     ],
     ...allEvents()
       .filter((e) => e.start < to && untilOf(e) >= from)

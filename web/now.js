@@ -27,9 +27,12 @@ function tellEvent(e) {
       e.held != null
         ? L(` La batería aguantó ${duration(e.held)}.`, ` The battery held for ${duration(e.held)}.`)
         : "";
-    return e.end || open
-      ? lasted + died
-      : L(`La PC se apagó durante el corte.${died}`, `The PC turned off during the outage.${died}`);
+    if (!tookPc(e)) return lasted + died;
+    const seen = seenOf(e) ? duration(seenOf(e)) : "";
+    return L(
+      `La PC se apagó ${seen ? `a los ${seen} del corte` : "durante el corte"}.${died}`,
+      `The PC turned off ${seen ? `${seen} into the outage` : "during the outage"}.${died}`,
+    );
   }
   if (e.kind === "low" || e.kind === "high")
     return L(`Llegó a ${fmtV(e.worst)}. ${lasted}`, `It reached ${fmtV(e.worst)}. ${lasted}`);
@@ -178,8 +181,8 @@ const ZONE_TOLD = {
   low: [
     L("Baja", "Low"),
     L(
-      "Los equipos siguen andando y el UPS la sube un escalón para las tomas negras. Si pasa seguido, vale la pena reclamarle a la distribuidora: el historial te sirve de registro, aunque no reemplaza a su medición.",
-      "The devices go on working and the UPS raises it one step for the black outlets. If it happens often, it is worth complaining to the electricity company: the history serves as a record, although it does not replace their own measurement.",
+      "Los equipos siguen andando y el UPS la sube un escalón para las tomas negras. Es común cuando hace calor y todo el barrio prende el aire: en Historial podés ver a qué hora del día pasa más.",
+      "The devices go on working and the UPS raises it one step for the black outlets. It is common when it is hot and the whole neighbourhood turns the air conditioning on: in History you can see at what time of the day it happens most.",
     ),
   ],
   normal: [
@@ -281,7 +284,7 @@ $("ruler").addEventListener("click", (e) => {
 function renderBattery() {
   const box = $("battery"),
     last = allEvents().find((e) => e.kind === "outage" && e.curve.length > 1);
-  const wanted = last ? `${last.start},${last.curve.length},${last.held},${last.end}` : "none";
+  const wanted = last ? [last.start, last.curve.length, last.held, last.end, tookPc(last)].join() : "none";
   if (box.dataset.for === wanted) return;
   box.dataset.for = wanted;
   if (!last) {
@@ -301,8 +304,10 @@ function renderBattery() {
   const { curve, held } = last,
     first = curve[0][1],
     lowest = Math.min(...curve.map((p) => p[1])),
-    long = curve.at(-1)[0];
-  const spent = (held != null && held < 60000) || (lowest < 11 && long < 60000);
+    long = seenOf(last),
+    died = tookPc(last);
+  // Nobody turns a PC off in so few seconds: it was left without power.
+  const spent = (held != null && held < 60000) || (lowest < 11 && long < 60000) || (died && long < 15000);
   const X = (t) => 34 + (t / Math.max(long, 1000)) * 350,
     Y = (v) => 12 + ((14 - Math.min(Math.max(v, 9), 14)) / 5) * 104;
   box.replaceChildren(
@@ -317,8 +322,8 @@ function renderBattery() {
       "p",
       {},
       L(
-        `${when(last.start)}: pasó de ${fmtV1(first)} a ${fmtV1(lowest)} en ${duration(long)}${held != null ? `, y aguantó ${duration(held)} en total` : ""}.`,
-        `${when(last.start)}: it went from ${fmtV1(first)} to ${fmtV1(lowest)} in ${duration(long)}${held != null ? `, and it held for ${duration(held)} in all` : ""}.`,
+        `${when(last.start)}: pasó de ${fmtV1(first)} a ${fmtV1(lowest)} en ${duration(long)}${held != null ? `, y aguantó ${duration(held)} en total` : died ? ", y ahí se apagó la PC" : ""}.`,
+        `${when(last.start)}: it went from ${fmtV1(first)} to ${fmtV1(lowest)} in ${duration(long)}${held != null ? `, and it held for ${duration(held)} in all` : died ? ", and there the PC turned off" : ""}.`,
       ),
     ),
     svg(
@@ -379,6 +384,22 @@ function renderLatest() {
   );
 }
 
+/** After an outage that turned the PC off, nothing is measured until somebody opens VoltScope, unless it starts alone. */
+function renderAlone() {
+  const box = $("alone");
+  if (box.dataset.done) return;
+  box.hidden =
+    startsAlone !== false || !allEvents().some((e) => tookPc(e) && Date.now() - e.start < 7 * 864e5);
+}
+$("alone-on").addEventListener("click", async () => {
+  const why = await send("/autostart", "on");
+  setText($("alone-say"), why || L("Listo: arranca con la PC.", "Done: it starts with the PC."));
+  if (why) return;
+  startsAlone = true;
+  $("alone").dataset.done = "yes";
+  $("alone-on").hidden = true;
+});
+
 /** What shows on every page: the colour of everything, the figures at the top and the title. */
 function renderTop() {
   const { tone } = status(),
@@ -416,5 +437,6 @@ function renderNow() {
   renderCallouts();
   renderRuler();
   renderLatest();
+  renderAlone();
   renderBattery();
 }

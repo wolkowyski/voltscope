@@ -977,6 +977,10 @@ a {
 .events .fresh {
   animation: arrives 2.4s ease-out;
 }
+.events + .foot {
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
 
 /* ---------- the consumption ---------- */
 .room {

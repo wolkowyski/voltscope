@@ -71,7 +71,7 @@ Si no encuentra el UPS, `voltscope diagnose` muestra durante 7 segundos lo que c
 
 | Evento | Cuándo | Aviso de Windows |
 |---|---|---|
-| Corte de luz | Apenas el UPS dice que no hay red. Se guarda en el acto, por si la PC se apaga | Enseguida |
+| Corte de luz | Apenas el UPS dice que no hay red. Se guarda en el acto y mientras dura, por si la PC se apaga | Enseguida |
 | Tensión baja o alta | Fuera de lo normal: 202 a 238 V, o lo que elijas. Termina cuando vuelve por 2 minutos | A los 30 segundos |
 | El UPS sube o baja la tensión | La salida se aleja de la entrada. Anota cuánto | A los 10 segundos |
 | Cerca del límite | La carga pasa del 80 % de lo que el UPS puede dar | A los 10 segundos |

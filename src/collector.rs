@@ -170,6 +170,9 @@ impl Hub {
             let last = inner.last;
             let news = inner.watch.finish(last, now());
             inner.note(news);
+            if let Some(outage) = inner.watch.outage() {
+                inner.history.note(outage.clone());
+            }
             inner.history.flush();
             inner.curve.save();
         });
@@ -292,8 +295,11 @@ impl Inner {
             }
             Battery::Charge(charge) => self.charge = Some(charge),
         }
-        let mains = !self.watch.open().any(|e| e.kind == Kind::Outage);
-        if mains {
+        if let Some(outage) = self.watch.outage() {
+            if outage.end.is_none() {
+                self.history.follow(now, outage);
+            }
+        } else {
             let volts = self
                 .volts
                 .filter(|_| matches!(reading.battery, Battery::Volts(_)));

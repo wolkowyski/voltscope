@@ -96,6 +96,7 @@ async function connect() {
     entered = true;
     startScene();
     route();
+    if (!remote) askAlone().then(render);
   } else render();
   heardAt = Date.now();
   line = new EventSource("/live");

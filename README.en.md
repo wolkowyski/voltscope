@@ -71,7 +71,7 @@ If it does not find the UPS, `voltscope diagnose` shows what it answers for 7 se
 
 | Event | When | Windows notification |
 |---|---|---|
-| Power outage | As soon as the UPS says that there is no mains. It is saved at once, in case the PC turns off | At once |
+| Power outage | As soon as the UPS says that there is no mains. It is saved at once and while it lasts, in case the PC turns off | At once |
 | Low or high voltage | Out of the normal: 202 to 238 V, or what you choose. It ends when it is back for 2 minutes | After 30 seconds |
 | The UPS raises or lowers the voltage | The output moves away from the input. It keeps by how much | After 10 seconds |
 | Close to the limit | The load goes over 80 % of what the UPS can give | After 10 seconds |
