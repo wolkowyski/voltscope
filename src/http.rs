@@ -30,6 +30,7 @@ const APP_JS: &str = concat!(
     include_str!("../web/facts.js"),
     include_str!("../web/now.js"),
     include_str!("../web/history.js"),
+    include_str!("../web/closeup.js"),
     include_str!("../web/phone.js"),
     include_str!("../web/settings.js"),
     include_str!("../web/hello.js"),
@@ -204,6 +205,10 @@ fn look(stream: &mut TcpStream, hub: &Hub, path: &str, phone: bool) -> Option<st
         "/version" => (TEXT, format!("{NAME}{}", env!("CARGO_PKG_VERSION"))),
         "/icon.png" => return Some(respond(stream, "200 OK", "image/png", ICON)),
         _ if let Some((_, kind, body)) = page => (*kind, html(body)),
+        _ if let Some(times) = path.strip_prefix("/detail?from=") => {
+            let (from, to) = times.split_once("&to=")?;
+            (JSON, hub.detail_json(from.parse().ok()?, to.parse().ok()?))
+        }
         _ => {
             let since = path.strip_prefix("/volts?since=")?.parse().ok()?;
             (JSON, hub.volts_json(since))

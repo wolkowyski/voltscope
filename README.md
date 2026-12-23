@@ -77,9 +77,18 @@ Si no encuentra el UPS, `voltscope diagnose` muestra durante 7 segundos lo que c
 | Cerca del límite | La carga pasa del 80 % de lo que el UPS puede dar | A los 10 segundos |
 | Pico o caída breve | El UPS informa un sobresalto entre dos lecturas | No |
 | Tomas apagadas | Hay luz, pero el UPS cortó su salida | Enseguida |
+| La PC se apagó de golpe | Al volver, si nadie cerró el programa y el UPS no había avisado de un corte | No |
 | Sin datos | 10 segundos sin una respuesta. No se confunde con un corte | A los 2 minutos |
 
 En *Ajustes* se elige de cuáles enterarse.
+
+### La caja negra
+
+Cada lectura del UPS queda guardada, una cada uno o dos segundos. Tocá cualquier cosa que haya pasado para ver los 2 minutos de antes y los 2 de después: lo que entró, lo que salió, el consumo y la batería, con lo que cambió contado paso a paso. Se puede reproducir.
+
+![Un corte de cerca: la tensión baja en escalones, el UPS la sube por unos segundos y al final se corta la luz](docs/img/closeup.webp)
+
+Los últimos 7 días quedan enteros. Después, solo lo que rodea a los cortes, los picos, las tomas apagadas y los apagones de la PC.
 
 ## Cuánto creerle a cada dato
 
@@ -113,7 +122,7 @@ Es la misma página, solo para mirar. Viene apagado: se activa en *Ajustes*, **C
 ## Privacidad
 
 - No hay cuentas, telemetría ni internet. La página se abre solo desde la misma PC, salvo que actives el celular.
-- Todo se guarda en `%LOCALAPPDATA%\voltscope`, en archivos de texto: `config.txt`, `history.csv`, `events.csv` y `curve.csv`. Son unos 6 MB por año.
+- Todo se guarda en `%LOCALAPPDATA%\voltscope`, en archivos de texto: `config.txt`, `history.csv`, `events.csv`, `curve.csv` y la carpeta `detail`, con la caja negra. Son unos 6 MB por año, más unos 12 MB de los últimos 7 días.
 - Para borrar todo: desactivá *Iniciar con Windows*, cerralo desde el ícono y eliminá esa carpeta y el ejecutable. Si dejaste entrar al celular, borrá también la regla `voltscope` del firewall.
 
 ## En qué equipos anda

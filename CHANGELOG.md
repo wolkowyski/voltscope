@@ -2,6 +2,21 @@
 
 Lo más nuevo, arriba.
 
+## 0.4.0
+
+**La caja negra**
+- VoltScope guarda cada lectura, una por una, todo el tiempo. Los últimos 7 días quedan enteros; después, solo los 2 minutos antes y después de cada corte, pico o apagón.
+- «Ver de cerca», en cada cosa que pasó, muestra 4 minutos ampliados: lo que entró, lo que salió, el consumo y la batería. Se recorre con el mouse, el dedo o el teclado, y se puede reproducir.
+- Cuenta paso a paso qué cambió: de cuánto a cuánto cayó la tensión, cuándo el UPS empezó a corregir o cuándo quedaron las tomas sin tensión.
+- En el historial de un día, tocar un punto lo abre de cerca.
+
+**Apagones sin aviso**
+- Si la PC se apaga de golpe y el UPS no llegó a avisar, al volver queda anotado, con la hora y la última tensión que se leyó.
+- Los últimos minutos de antes ya no se pierden. Tampoco el perfil de la última hora al reiniciar el programa.
+
+**Arreglos**
+- Mientras algo estaba pasando, la lista de lo último se rehacía a cada segundo, y un clic podía perderse.
+
 ## 0.3.1
 
 **Un corte que apaga la PC ya no se lleva los datos**

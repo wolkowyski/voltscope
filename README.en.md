@@ -77,9 +77,18 @@ If it does not find the UPS, `voltscope diagnose` shows what it answers for 7 se
 | Close to the limit | The load goes over 80 % of what the UPS can give | After 10 seconds |
 | Short spike or dip | The UPS reports a jolt between two readings | No |
 | Outlets off | There is power, but the UPS cut its output | At once |
+| The PC turned off suddenly | When it comes back, if nobody closed the program and the UPS had not told of an outage | No |
 | No data | 10 seconds without an answer. It is not mistaken for an outage | After 2 minutes |
 
 You choose which ones to hear about in *Settings*.
+
+### The black box
+
+Every reading of the UPS is kept, one each second or two. Touch anything that happened to see the 2 minutes before it and the 2 after: what came in, what went out, the consumption and the battery, with what changed told step by step. It can be played again.
+
+![An outage close up: the voltage goes down in steps, the UPS raises it for some seconds and in the end the power goes out](docs/img/closeup.webp)
+
+The last 7 days are kept whole. After that, only what is around the outages, the spikes, the outlets turned off and the times when the PC turned off suddenly.
 
 ## How much to believe each figure
 
@@ -113,7 +122,7 @@ It is the same page, only to look. It comes turned off: turn it on in *Settings*
 ## Privacy
 
 - There are no accounts, telemetry or internet. The page only opens from the same PC, unless you turn the phone on.
-- Everything is kept in `%LOCALAPPDATA%\voltscope`, in text files: `config.txt`, `history.csv`, `events.csv` and `curve.csv`. They are about 6 MB per year.
+- Everything is kept in `%LOCALAPPDATA%\voltscope`, in text files: `config.txt`, `history.csv`, `events.csv`, `curve.csv` and the folder `detail`, with the black box. They are about 6 MB per year, plus some 12 MB of the last 7 days.
 - To erase everything: turn off *Start with Windows*, close it from the icon and delete that folder and the executable. If you let the phone in, delete the `voltscope` rule of the firewall too.
 
 ## Where it works

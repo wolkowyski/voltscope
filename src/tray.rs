@@ -196,10 +196,13 @@ fn line(now_is: &Summary) -> String {
             "{volts:.0} V, outlets off for {long}"
         ),
         // Nothing that the icon has to tell.
-        None | Some(Kind::Boost | Kind::Trim | Kind::Load | Kind::Glitch | Kind::Silent) => say!(
-            "{volts:.0} V, tensión normal{after}",
-            "{volts:.0} V, normal voltage{after}"
-        ),
+        None
+        | Some(Kind::Boost | Kind::Trim | Kind::Load | Kind::Glitch | Kind::Died | Kind::Silent) => {
+            say!(
+                "{volts:.0} V, tensión normal{after}",
+                "{volts:.0} V, normal voltage{after}"
+            )
+        }
     }
 }
 

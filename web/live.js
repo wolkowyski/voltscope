@@ -86,7 +86,8 @@ async function connect() {
     }
     version = state.version;
     adopt(state.now);
-    Object.assign(S, { recent: state.recent, volts: state.volts, events: state.events, alive: true });
+    const { detail, recent, volts, events } = state;
+    Object.assign(S, { detail, recent, volts, events, alive: true });
     noted = state.now.noted;
   } catch {
     lost();
@@ -117,6 +118,7 @@ function hear(now) {
   if (now.reading && now.at !== before) {
     const { input, output, load } = now.reading;
     S.recent.push([now.at, input, output, load]);
+    S.detail ??= now.at;
     while (S.recent[0]?.[0] < now.at - 36e5) S.recent.shift();
     if (!isOpen("outage")) keepStretch(now.at, now.at - before, [input, output, load]);
   }

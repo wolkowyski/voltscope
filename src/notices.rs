@@ -21,14 +21,14 @@ fn patience(kind: Kind) -> Option<u64> {
         Kind::Boost | Kind::Trim | Kind::Load => Some(10_000),
         Kind::Low | Kind::High => Some(30_000),
         Kind::Silent => Some(120_000),
-        Kind::Glitch => None,
+        Kind::Glitch | Kind::Died => None,
     }
 }
 
 /// Its place in `config::TOPICS`.
 pub fn topic(kind: Kind) -> usize {
     match kind {
-        Kind::Outage | Kind::Off => 0,
+        Kind::Outage | Kind::Off | Kind::Died => 0,
         Kind::Low | Kind::High | Kind::Glitch => 1,
         Kind::Boost | Kind::Trim => 2,
         Kind::Silent => 3,
@@ -121,7 +121,7 @@ impl Notices {
                     "You use {volts:.0} % of what it can give. With 110 % it turns off in a minute."
                 ),
             ),
-            Kind::Glitch | Kind::Silent => (
+            Kind::Glitch | Kind::Died | Kind::Silent => (
                 say!("El UPS no contesta", "The UPS does not answer"),
                 say!(
                     "Hace 2 minutos que no manda datos. Revisá el cable USB.",
@@ -148,7 +148,7 @@ impl Notices {
                 "La tensión volvió a la normalidad",
                 "The voltage is back to normal"
             ),
-            Kind::Boost | Kind::Trim | Kind::Load | Kind::Glitch => return None,
+            Kind::Boost | Kind::Trim | Kind::Load | Kind::Glitch | Kind::Died => return None,
         };
         let long = duration(event.end?.saturating_sub(event.start));
         let text = say!("Duró {long}.", "It lasted {long}.");

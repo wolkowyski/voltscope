@@ -8,11 +8,12 @@ use std::time::{Duration, SystemTime};
 use crate::answer::{Answer, Battery, Rating, Reading};
 use crate::config::Config;
 use crate::curve::Curve;
-use crate::events::{Event, Kind, Watch};
-use crate::history::History;
+use crate::events::{Event, Kind, MAINS, Watch};
+use crate::history::{History, STEP};
 use crate::notices::{Notice, Notices};
+use crate::recorder::{Moment, Recorder};
 use crate::ups::{Extras, Ups};
-use crate::win::awake;
+use crate::win::{awake, uptime};
 use crate::{json, lang, say};
 
 /// Each answer of the UPS can be read for about 0.4 s.
@@ -26,6 +27,8 @@ const ASLEEP: u64 = 5_000;
 /// What the page draws reading by reading.
 const RECENT: u64 = 3_600_000;
 const DAY: u64 = 86_400;
+/// The most that is sent reading by reading at once, in milliseconds.
+const CLOSE_UP: u64 = 3_600_000;
 /// A page hears something at least this often, so that both sides notice a lost connection.
 const HEARTBEAT: Duration = Duration::from_secs(10);
 
@@ -34,15 +37,26 @@ pub fn now() -> u64 {
     since.map_or(0, |d| d.as_millis() as u64)
 }
 
+/// What the last reading of the time before means if nobody closed the program. An outage already tells that
+/// it took the PC with it, and if the PC did not start again since then, it was only the program.
+fn died(last: &Moment, started: u64) -> Option<Event> {
+    (started > last.at && last.input >= MAINS).then(|| Event {
+        end: Some(last.at),
+        worst: Some(last.input),
+        ..Event::new(Kind::Died, last.at)
+    })
+}
+
 struct Inner {
     config: Config,
     history: History,
+    recorder: Recorder,
     watch: Watch,
     notices: Notices,
     to_tell: VecDeque<Notice>,
     curve: Curve,
-    /// The input, the output and the load of the last hour.
-    recent: VecDeque<(u64, [f64; 3])>,
+    /// The last hour.
+    recent: VecDeque<Moment>,
     reading: Option<Reading>,
     volts: Option<f64>,
     charge: Option<f64>,
@@ -81,14 +95,25 @@ impl Hub {
     pub fn new(dir: PathBuf) -> Self {
         let _ = std::fs::create_dir_all(&dir);
         let now = now();
+        let mut history = History::load(dir.clone());
+        let (recorder, last) = Recorder::load(&dir);
+        if let Some(last) = last {
+            let step = STEP * 1000;
+            history.recover(&recorder.read(last.at / step * step, last.at));
+            if let Some(event) = died(&last, now.saturating_sub(uptime())) {
+                history.note(event);
+            }
+        }
+        recorder.tidy(now, &history.matters());
         let inner = Inner {
             config: Config::load(&dir),
-            history: History::load(dir.clone()),
+            history,
             watch: Watch::default(),
             notices: Notices::default(),
             to_tell: VecDeque::new(),
             curve: Curve::load(&dir),
-            recent: VecDeque::new(),
+            recent: recorder.read(now.saturating_sub(RECENT), now).into(),
+            recorder,
             reading: None,
             volts: None,
             charge: None,
@@ -174,6 +199,7 @@ impl Hub {
                 inner.history.note(outage.clone());
             }
             inner.history.flush();
+            inner.recorder.close();
             inner.curve.save();
         });
     }
@@ -241,15 +267,13 @@ impl Hub {
     /// Everything that a page needs to begin. `phone`: it is not on this PC.
     pub fn state_json(&self, phone: bool) -> String {
         let inner = self.lock();
-        let point = |(t, [input, output, load]): &(u64, [f64; 3])| {
-            format!("[{t},{input:.0},{output:.0},{load:.0}]")
-        };
-        let recent = inner.recent.iter().map(point);
+        let detail = inner.recorder.since().map(|at| at as f64);
         format!(
-            r#"{{"version":"{}","now":{},"recent":{},"volts":{},"events":{}}}"#,
+            r#"{{"version":"{}","now":{},"detail":{},"recent":{},"volts":{},"events":{}}}"#,
             env!("CARGO_PKG_VERSION"),
             inner.json(phone),
-            json::list(recent),
+            json::number(detail, 0),
+            json::list(inner.recent.iter().map(Moment::json)),
             inner.history.volts_json((now() / 1000).saturating_sub(DAY)),
             inner.history.events_json()
         )
@@ -261,6 +285,13 @@ impl Hub {
 
     pub fn events_json(&self) -> String {
         self.lock().history.events_json()
+    }
+
+    /// Reading by reading, between two moments in milliseconds.
+    pub fn detail_json(&self, from: u64, to: u64) -> String {
+        let to = to.min(from.saturating_add(CLOSE_UP));
+        let found = self.lock().recorder.read(from, to);
+        json::list(found.iter().map(Moment::json))
     }
 
     pub fn curve_json(&self) -> String {
@@ -329,9 +360,22 @@ impl Inner {
             }
         }
         self.last = now;
-        let point = [reading.input, reading.output, reading.load];
-        self.recent.push_back((now, point));
-        while self.recent.front().is_some_and(|(t, ..)| t + RECENT < now) {
+        let moment = Moment {
+            at: now,
+            input: reading.input,
+            output: reading.output,
+            load: reading.load,
+            battery: match reading.battery {
+                Battery::Volts(volts) => Some(volts),
+                Battery::Charge(_) => None,
+            },
+        };
+        let unusual = self.watch.open().next().is_some();
+        if self.recorder.add(moment, unusual) {
+            self.recorder.tidy(now, &self.history.matters());
+        }
+        self.recent.push_back(moment);
+        while self.recent.front().is_some_and(|m| m.at + RECENT < now) {
             self.recent.pop_front();
         }
         self.tell(now);
@@ -519,6 +563,40 @@ mod tests {
         hub.woke(began + 3 * hour, began + 4 * hour);
         let end = format!(r#""end":{}"#, began + 3 * hour);
         assert!(hub.events_json().contains(&end));
+        std::fs::remove_dir_all(&hub.dir).unwrap();
+    }
+
+    #[test]
+    fn a_pc_that_turned_off_suddenly_is_told_when_it_comes_back() {
+        let last = Moment {
+            at: 10_000,
+            input: 204.0,
+            output: 204.0,
+            load: 47.0,
+            battery: None,
+        };
+        let event = died(&last, 60_000).unwrap();
+        assert_eq!((event.kind, event.start), (Kind::Died, 10_000));
+        assert_eq!(event.worst, Some(204.0));
+        assert_eq!(died(&last, 5_000), None); // only the program stopped
+        assert_eq!(died(&Moment { input: 0.0, ..last }, 60_000), None);
+    }
+
+    #[test]
+    fn what_was_read_is_still_there_after_starting_again() {
+        let hub = hub("again");
+        let began = now() - 4_000;
+        for (i, volts) in ["204.0", "190.0", "188.0"].into_iter().enumerate() {
+            hub.take(began + i as u64 * 1000, answer(volts));
+        }
+        // Nobody closes it: it is as if the program had been stopped.
+        let again = Hub::new(hub.dir.clone());
+        let read = again.detail_json(began, began + 60_000);
+        assert_eq!(read.matches("],[").count(), 2, "{read}");
+        let state = again.state_json(false);
+        assert!(state.contains(&format!(r#""detail":{began},"recent":{read}"#)));
+        assert!(again.volts_json(0).contains(",188,"), "the five minutes");
+        assert!(!again.events_json().contains("died"));
         std::fs::remove_dir_all(&hub.dir).unwrap();
     }
 

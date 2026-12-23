@@ -41,10 +41,11 @@ const MOST_W = 510,
 const GAP = 6000; // more than this without a reading, in milliseconds, is a gap
 
 /**
- * What the collector said last. `recent`: `[ms, input, output, load]`. `volts`: each five minutes, as
+ * What the collector said last. `detail`: since when each reading is kept. `recent`: the ones of the last hour,
+ * `[ms, input, output, load]` and the volts of the battery if they came. `volts`: each five minutes, as
  * `[start, seconds, lowest, average, highest]` and the same three of the output and of the load if they are known.
  */
-const S = { config: null, now: null, recent: [], volts: [], events: [], alive: false };
+const S = { config: null, now: null, detail: null, recent: [], volts: [], events: [], alive: false };
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);

@@ -28,6 +28,13 @@
         <symbol id="i-outage" viewBox="0 0 24 24"><path d="M13 2 6 13h5l-1 9 9-12h-6zM3 3l18 18" /></symbol>
         <symbol id="i-glitch" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5" /></symbol>
         <symbol id="i-off" viewBox="0 0 24 24"><path d="M12 3v9M6.5 6.5a8 8 0 1 0 11 0" /></symbol>
+        <symbol id="i-died" viewBox="0 0 24 24">
+          <path
+            d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 21h8M12 17v4M9.5 8l5 5M14.5 8l-5 5"
+          />
+        </symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5v14l11-7z" /></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14" /></symbol>
         <symbol id="i-silent" viewBox="0 0 24 24">
           <path d="M9 3v4M15 3v5M7 8h10v3a5 5 0 0 1-1 3M7 9v2a5 5 0 0 0 7 4.6M12 16v5M3 3l18 18" />
         </symbol>
@@ -887,10 +894,11 @@
               </div>
               <div class="body">
                 <p
-                  data-en="Everything stays on this PC, in text files. They are about 6 MB per year. Each period can be printed or downloaded for Excel from the History."
+                  data-en="Everything stays on this PC, in text files. They are about 6 MB per year, plus some 12 MB with each reading of the last 7 days. Each period can be printed or downloaded for Excel from the History."
                 >
-                  Todo queda en esta PC, en archivos de texto. Son unos 6 MB por año. Cada período se puede
-                  imprimir o descargar para Excel desde el Historial.
+                  Todo queda en esta PC, en archivos de texto. Son unos 6 MB por año, más unos 12 MB con cada
+                  lectura de los últimos 7 días. Cada período se puede imprimir o descargar para Excel desde
+                  el Historial.
                 </p>
                 <dl class="tally" id="kept"></dl>
               </div>
@@ -910,6 +918,65 @@
         <button class="round close" id="close" aria-label="Cerrar" data-en-aria-label="Close"></button>
       </form>
       <div id="sheet-body"></div>
+    </dialog>
+    <dialog id="closeup" class="closeup" aria-labelledby="closeup-title">
+      <form method="dialog">
+        <button
+          class="round close"
+          id="closeup-close"
+          aria-label="Cerrar"
+          data-en-aria-label="Close"
+        ></button>
+      </form>
+      <h2 id="closeup-title"></h2>
+      <p class="note" id="closeup-when"></p>
+      <dl class="tally" id="closeup-figures"></dl>
+      <div class="chart">
+        <canvas id="closeup-chart" aria-hidden="true"></canvas>
+        <p
+          class="note"
+          id="closeup-empty"
+          data-en="There are no readings of this time: VoltScope was not measuring."
+          hidden
+        >
+          No hay lecturas de este rato: VoltScope no estaba midiendo.
+        </p>
+      </div>
+      <input
+        type="range"
+        id="closeup-scrub"
+        min="0"
+        step="500"
+        aria-label="Momento"
+        data-en-aria-label="Moment"
+      />
+      <div class="actions">
+        <button type="button" class="plain" id="closeup-play"></button>
+        <button type="button" class="plain" id="closeup-earlier" data-en="2 minutes before">
+          2 minutos antes
+        </button>
+        <button type="button" class="plain" id="closeup-later" data-en="2 minutes after">
+          2 minutos después
+        </button>
+        <span id="closeup-ends" class="actions" hidden>
+          <button type="button" class="text-link" id="closeup-start" data-en="How it began">
+            Cómo empezó
+          </button>
+          <button type="button" class="text-link" id="closeup-end" data-en="How it ended">
+            Cómo terminó
+          </button>
+        </span>
+      </div>
+      <p
+        class="note key-line"
+        data-en="The thick line is what comes in, the thin one what goes out, and the one below, the consumption."
+      >
+        La línea gruesa es lo que entra; la fina, lo que sale, y la de abajo, el consumo.
+      </p>
+      <section id="closeup-told">
+        <h3 data-en="Step by step">Paso a paso</h3>
+        <ol id="closeup-story" class="story"></ol>
+      </section>
     </dialog>
     <noscript data-en="VoltScope needs JavaScript to show the data."
       >VoltScope necesita JavaScript para mostrar los datos.</noscript

@@ -1,12 +1,12 @@
 //! What is kept on the disk: the voltage in stretches of five minutes, and the events. Both are text
 //! files that only grow, about 6 MB per year.
 
-use std::fs::{File, OpenOptions};
-use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use crate::events::{Event, Kind, join};
+use crate::events::{Event, Kind, MAINS, join};
 use crate::json;
+use crate::recorder::Moment;
+use crate::win::{append, read};
 
 const VOLTS: &str = "history.csv";
 const EVENTS: &str = "events.csv";
@@ -16,6 +16,8 @@ pub const STEP: u64 = 300;
 const LONGEST: u64 = 5_000;
 /// An outage is written again when it has lasted one twentieth more than the last time.
 const FOLLOWED: u64 = 20;
+/// Around what matters, how much is worth seeing reading by reading, in milliseconds.
+const AROUND: u64 = 120_000;
 
 /// Between which voltages it was, and the average.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -134,26 +136,6 @@ pub struct History {
     followed: u64,
 }
 
-/// Adds a line and waits until it is on the disk: the power may go at any moment.
-fn append(path: &Path, line: &str) {
-    let add = || -> std::io::Result<()> {
-        let mut file: File = OpenOptions::new().create(true).append(true).open(path)?;
-        file.write_all(format!("{line}\n").as_bytes())?;
-        file.sync_data()
-    };
-    let _ = add(); // a full disk must not stop the measuring
-}
-
-/// What was being written when the power went can be anything, and may have no end. The next line must
-/// not become part of it.
-fn read(path: &Path) -> String {
-    let bytes = std::fs::read(path).unwrap_or_default();
-    if bytes.last().is_some_and(|last| *last != b'\n') {
-        append(path, "");
-    }
-    String::from_utf8_lossy(&bytes).into_owned()
-}
-
 impl History {
     pub fn load(dir: PathBuf) -> Self {
         let (volts, events) = (read(&dir.join(VOLTS)), read(&dir.join(EVENTS)));
@@ -228,6 +210,28 @@ impl History {
             append(&self.dir.join(VOLTS), &done.text());
             self.keep(done);
         }
+    }
+
+    /// The five minutes that were going on when the PC turned off, out of the readings that were kept of them.
+    pub fn recover(&mut self, readings: &[Moment]) {
+        let start = |m: &Moment| m.at / 1000 / STEP * STEP;
+        let written = |start| self.volts.binary_search_by_key(&start, |s| s.start).is_ok();
+        // An outage leaves its half written.
+        if readings.first().is_none_or(|first| written(start(first))) {
+            return;
+        }
+        for m in readings.iter().filter(|m| m.input >= MAINS) {
+            self.add(m.at, m.input, m.output, m.load);
+        }
+        self.flush();
+    }
+
+    /// From when to when was everything that matters for ever, with what led to it and what came after.
+    pub fn matters(&self) -> Vec<(u64, u64)> {
+        const KINDS: [Kind; 4] = [Kind::Outage, Kind::Off, Kind::Glitch, Kind::Died];
+        let all = self.events.iter().filter(|e| KINDS.contains(&e.kind));
+        all.map(|e| (e.start.saturating_sub(AROUND), e.until() + AROUND))
+            .collect()
     }
 
     /// Something that began or ended. Only an outage is written as soon as it begins, and with it what was
@@ -390,6 +394,29 @@ mod tests {
         // Not once for each reading.
         let lines = std::fs::read_to_string(dir.join(EVENTS)).unwrap();
         assert!(lines.lines().count() < 100);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_last_minutes_come_back_out_of_the_readings() {
+        let dir = folder("recover");
+        let mut history = History::load(dir.clone());
+        let reading = |second: u64, input| Moment {
+            at: (600 + second) * 1000,
+            input,
+            output: input,
+            load: 20.0,
+            battery: None,
+        };
+        let readings = [reading(0, 210.0), reading(2, 186.0), reading(4, 0.0)];
+        history.recover(&readings);
+        history.recover(&readings); // they are written already
+        let volts = History::load(dir.clone()).volts;
+        assert_eq!(
+            (volts.len(), volts[0].start, volts[0].seconds),
+            (1, 600, 2.0)
+        );
+        assert_eq!((volts[0].input.low, volts[0].input.high), (186.0, 210.0));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

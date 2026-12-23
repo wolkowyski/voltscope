@@ -2,8 +2,9 @@
 /**
  * A canvas as sharp as the screen and clean, or null if it does not show. `k`: how big a letter is here. `from` and `to`
  * are the times at its sides, `bottom` and `top` its lowest and highest values: `x` and `y` say where each one goes.
+ * `under`: how much is left free between them and the hours.
  */
-function paperOf(canvas, { from, to, bottom, top }) {
+function paperOf(canvas, { from, to, bottom, top, under = 0 }) {
   const W = canvas.clientWidth,
     H = canvas.clientHeight,
     pen = canvas.getContext("2d");
@@ -19,7 +20,7 @@ function paperOf(canvas, { from, to, bottom, top }) {
     pen.font = `${weight} ${px * k}px Bahnschrift, "DIN Alternate", system-ui, sans-serif`;
   };
   const pad = { l: 44 * k, r: 14 * k, t: 14 * k, b: 28 * k },
-    end = H - pad.b,
+    end = H - pad.b - under * k,
     right = W - pad.r;
   style(12.5);
   pen.textBaseline = "middle";
@@ -62,20 +63,58 @@ function clipTo({ pen, H, k, pad, right }, shown) {
   pen.rect(pad.l - 2 * k, 0, (right - pad.l) * shown + 4 * k, H);
   pen.clip();
 }
-/** The hours along the foot. `step`: seconds between two of them. */
-function drawHours({ pen, H, k, pad, end, right, x }, { from, to, step }) {
+/** The hours along the foot. `step`: seconds between two of them. `zero` and `name`: from where they are counted, if it is not midnight, and how each one is said. */
+function drawHours({ pen, H, k, pad, right, x }, { from, to, step, zero, name = clock }) {
   pen.textAlign = "center";
   pen.fillStyle = colourOf("ink-2");
-  const zone = new Date(from).getTimezoneOffset() * 60;
+  const zone = zero == null ? new Date(from).getTimezoneOffset() * 60 : zero / 1000,
+    foot = H - pad.b;
   for (let t = Math.ceil((from / 1000 - zone) / step) * step + zone; t * 1000 < to; t += step) {
     const at = x(t * 1000);
     if (at < pad.l + 18 * k || at > right - 18 * k) continue;
-    pen.fillText(clock(t * 1000), at, H - 11 * k);
+    pen.fillText(name(t * 1000), at, H - 11 * k);
     pen.strokeStyle = colourOf("rule");
     pen.beginPath();
-    pen.moveTo(at, end);
-    pen.lineTo(at, end + 5 * k);
+    pen.moveTo(at, foot);
+    pen.lineTo(at, foot + 5 * k);
     pen.stroke();
+  }
+}
+/** Outages and silences take the whole height: they are not a voltage. What the UPS corrects goes at the foot. */
+function drawEvents({ pen, k, pad, end, x }, from, to) {
+  for (const e of allEvents()) {
+    const until = Math.min(untilOf(e), to);
+    if (until < from || e.start > to) continue;
+    const a = Math.max(x(e.start), pad.l),
+      b = Math.max(x(until), a + 3);
+    if (e.kind === "silent") hatch(pen, a, b, pad.t, end, colourOf("ink-2"));
+    else if (e.kind === "boost" || e.kind === "trim") {
+      pen.fillStyle = colourOf("ink");
+      pen.fillRect(a, end - 4 * k, b - a, 4 * k);
+    } else if (["outage", "off", "died"].includes(e.kind)) {
+      pen.globalAlpha = 0.28;
+      pen.fillStyle = colourOf("outage");
+      pen.fillRect(a, pad.t, b - a, end - pad.t);
+      pen.globalAlpha = 1;
+      pen.fillRect(a, pad.t, 2, end - pad.t);
+    }
+  }
+}
+/** Draws the same thing once for each zone, with its colour and only where it is. */
+function inZones({ pen, W, H, pad, y }, draw) {
+  const { low, high } = S.config;
+  for (const [name, a, b] of [
+    ["high", pad.t - 10, y(high)],
+    ["normal", y(high), y(low)],
+    ["low", y(low), H],
+  ]) {
+    pen.save();
+    pen.beginPath();
+    pen.rect(0, a, W, b - a);
+    pen.clip();
+    pen.strokeStyle = pen.fillStyle = colourOf(name);
+    draw();
+    pen.restore();
   }
 }
 /** What can be joined with a line: more than `gap` between two points is a hole. */
@@ -130,8 +169,7 @@ function plotVolts(canvas, { from, to, runs, step, hover, shown = 1 }) {
     top = Math.ceil((most + 3) / 10) * 10,
     paper = paperOf(canvas, { from, to, bottom, top });
   if (!paper) return null;
-  const { pen, W, H, k, style, pad, end, right, x, y } = paper,
-    ink = colourOf("ink-2");
+  const { pen, k, style, pad, end, right, x, y } = paper;
 
   // The normal, and what is out of it.
   pen.globalAlpha = 0.09;
@@ -143,24 +181,7 @@ function plotVolts(canvas, { from, to, runs, step, hover, shown = 1 }) {
   drawHours(paper, { from, to, step });
   clipTo(paper, shown);
 
-  // Outages and silences take the whole height: they are not a voltage. What the UPS corrects goes at the foot.
-  for (const e of allEvents()) {
-    const until = Math.min(untilOf(e), to);
-    if (until < from || e.start > to) continue;
-    const a = Math.max(x(e.start), pad.l),
-      b = Math.max(x(until), a + 3);
-    if (e.kind === "silent") hatch(pen, a, b, pad.t, end, ink);
-    else if (e.kind === "boost" || e.kind === "trim") {
-      pen.fillStyle = colourOf("ink");
-      pen.fillRect(a, end - 4 * k, b - a, 4 * k);
-    } else if (e.kind === "outage" || e.kind === "off") {
-      pen.globalAlpha = 0.28;
-      pen.fillStyle = colourOf("outage");
-      pen.fillRect(a, pad.t, b - a, end - pad.t);
-      pen.globalAlpha = 1;
-      pen.fillRect(a, pad.t, 2, end - pad.t);
-    }
-  }
+  drawEvents(paper, from, to);
 
   const trace = (run, value, shift = 0) =>
     run.forEach((p, i) => pen[i ? "lineTo" : "moveTo"](x(p[0]), y(p[value]) + shift));
@@ -177,16 +198,7 @@ function plotVolts(canvas, { from, to, runs, step, hover, shown = 1 }) {
     pen.stroke();
   }
   pen.globalAlpha = 1;
-  for (const [name, a, b] of [
-    ["high", pad.t - 10, y(high)],
-    ["normal", y(high), y(low)],
-    ["low", y(low), H],
-  ]) {
-    pen.save();
-    pen.beginPath();
-    pen.rect(0, a, W, b - a);
-    pen.clip();
-    pen.strokeStyle = pen.fillStyle = colourOf(name);
+  inZones(paper, () => {
     for (const run of runs) {
       // Between the lowest and the highest, if each point is a while, and down to the ground if it is a moment.
       const wide = run[0][5];
@@ -208,8 +220,7 @@ function plotVolts(canvas, { from, to, runs, step, hover, shown = 1 }) {
       if (run.length === 1) pen.lineTo(x(run[0][0]) + 0.1, y(run[0][2]));
       pen.stroke();
     }
-    pen.restore();
-  }
+  });
   pen.restore();
 
   // The summit and the valley of what shows.
@@ -257,15 +268,17 @@ const asPoints = (volts) =>
   volts.map(([t, , low, average, high, , out]) => [t * 1000 + HALF, low, average, high, out, true]);
 /**
  * A profile that says what is under the mouse. `spec` gives what to draw, or nothing. `plot` draws it and `tell` says a
- * point in words. What it gives draws it again and says what it was, and `reveal` does it from the beginning to the end.
+ * point in words. `pick` does something with the point that is touched. What it gives draws it again and says what it was,
+ * and `reveal` does it from the beginning to the end.
  */
-function profile(canvas, tip, spec, plot, tell) {
+function profile(canvas, tip, spec, plot, tell, pick) {
   let hover = null,
     shown = 1,
-    turn = 0;
+    turn = 0,
+    drawn = null;
   function draw() {
-    const what = S.config && spec(),
-      drawn = what && plot(canvas, { ...what, hover, shown });
+    const what = S.config && spec();
+    drawn = what && plot(canvas, { ...what, hover, shown });
     tip.hidden = !drawn?.point;
     if (tip.hidden) return what;
     setText(tip, tell(drawn.point));
@@ -273,10 +286,16 @@ function profile(canvas, tip, spec, plot, tell) {
     tip.style.left = `${Math.min(Math.max(drawn.px - wide / 2, drawn.left), drawn.right - wide)}px`;
     return what;
   }
-  canvas.addEventListener("pointermove", (e) => {
+  const follow = (e) => {
     hover = e.clientX - canvas.getBoundingClientRect().left;
     draw();
-  });
+  };
+  canvas.addEventListener("pointermove", follow);
+  if (pick)
+    canvas.addEventListener("click", (e) => {
+      follow(e);
+      if (drawn?.point) pick(drawn.point);
+    });
   canvas.addEventListener("pointerleave", () => {
     hover = null;
     draw();

@@ -8,6 +8,7 @@ const TITLES = {
   trim: L("El UPS bajó la tensión", "The UPS lowered the voltage"),
   off: L("Tomas apagadas con luz", "Outlets off with power"),
   load: L("Cerca del límite del UPS", "Close to the limit of the UPS"),
+  died: L("La PC se apagó de golpe", "The PC turned off suddenly"),
   silent: L("Sin datos del UPS", "No data from the UPS"),
 };
 const GOING_ON = {
@@ -45,6 +46,11 @@ function tellEvent(e) {
     return L(`Le sumó hasta ${fmtV(e.worst)}. ${lasted}`, `It added up to ${fmtV(e.worst)}. ${lasted}`);
   if (e.kind === "trim")
     return L(`Le sacó hasta ${fmtV(e.worst)}. ${lasted}`, `It took away up to ${fmtV(e.worst)}. ${lasted}`);
+  if (e.kind === "died")
+    return L(
+      `El UPS no llegó a avisar de un corte. Lo último que se leyó fue ${fmtV(e.worst)}.`,
+      `The UPS had no time to tell of an outage. The last thing that was read was ${fmtV(e.worst)}.`,
+    );
   if (e.kind === "glitch")
     return L(
       `Llegó a ${fmtV(e.worst)} por un instante, según el UPS.`,
@@ -64,8 +70,43 @@ function eventItem(e) {
     { data: { tone: e.kind } },
     icon(e.kind),
     el("div", {}, el("strong", {}, title), el("p", {}, tellEvent(e))),
-    el("time", {}, when(e.start)),
+    el(
+      "div",
+      { className: "event-side" },
+      el("time", {}, when(e.start)),
+      isKept(e.start, e.kind) &&
+        el(
+          "button",
+          {
+            type: "button",
+            className: "text-link",
+            data: { event: `${e.kind} ${e.start}` },
+            "aria-label": L(
+              `Ver de cerca: ${title}, ${when(e.start)}`,
+              `See it close up: ${title}, ${when(e.start)}`,
+            ),
+          },
+          L("Ver de cerca", "Close up"),
+        ),
+    ),
   );
+}
+/**
+ * A list of them, with something to say at the end. While they are the same ones only their words change, so that whoever
+ * is touching one does not lose it. Tells whether it was made again.
+ */
+function listEvents(box, events, more = "") {
+  const wanted = JSON.stringify([
+    events.map((e) => [e.kind, e.start, isGoing(e), when(e.start), isKept(e.start, e.kind)]),
+    more,
+  ]);
+  if (box.dataset.has === wanted) {
+    events.forEach((e, i) => setText(box.children[i].querySelector("p"), tellEvent(e)));
+    return false;
+  }
+  box.dataset.has = wanted;
+  box.replaceChildren(...events.map(eventItem), ...(more ? [el("li", { className: "empty" }, more)] : []));
+  return true;
 }
 
 /* What comes in, what comes out, and the step that there is between them. */
@@ -352,36 +393,18 @@ function renderBattery() {
   );
 }
 
-let latestFor = "",
-  newest = null; // the last thing that is on the list: whatever comes after it is told with a flash
+let newest = null; // the last thing that is on the list: whatever comes after it is told with a flash
 function renderLatest() {
   const events = allEvents().slice(0, 5),
-    wanted = JSON.stringify([
-      events.map((e) => [e.start, e.end]),
-      S.now?.open.length ? Math.floor(Date.now() / 1000) : 0,
-    ]);
-  if (wanted === latestFor) return;
-  latestFor = wanted;
-  const before = newest;
-  newest = events[0]?.start ?? 0;
-  $("latest").replaceChildren(
-    ...(events.length
-      ? events.map((e) => {
-          const item = eventItem(e);
-          item.classList.toggle("fresh", before != null && e.start > before);
-          return item;
-        })
-      : [
-          el(
-            "li",
-            { className: "empty" },
-            L(
-              "Nada raro hasta ahora. Los cortes, las subas y las bajas van a quedar anotados acá.",
-              "Nothing unusual so far. Outages, high and low voltages will be written down here.",
-            ),
-          ),
-        ]),
+    none = L(
+      "Nada raro hasta ahora. Los cortes, las subas y las bajas van a quedar anotados acá.",
+      "Nothing unusual so far. Outages, high and low voltages will be written down here.",
+    );
+  if (!listEvents($("latest"), events, events.length ? "" : none)) return;
+  events.forEach((e, i) =>
+    $("latest").children[i].classList.toggle("fresh", newest != null && e.start > newest),
   );
+  newest = events[0]?.start ?? 0;
 }
 
 /** After an outage that turned the PC off, nothing is measured until somebody opens VoltScope, unless it starts alone. */
@@ -389,7 +412,8 @@ function renderAlone() {
   const box = $("alone");
   if (box.dataset.done) return;
   box.hidden =
-    startsAlone !== false || !allEvents().some((e) => tookPc(e) && Date.now() - e.start < 7 * 864e5);
+    startsAlone !== false ||
+    !allEvents().some((e) => (tookPc(e) || e.kind === "died") && Date.now() - e.start < 7 * 864e5);
 }
 $("alone-on").addEventListener("click", async () => {
   const why = await send("/autostart", "on");

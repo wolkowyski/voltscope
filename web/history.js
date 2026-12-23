@@ -14,7 +14,10 @@ const KINDS = {
   silent: L("Sin datos", "No data"),
 };
 const isKind = (e) =>
-  shownKind === "all" || e.kind === shownKind || (shownKind === "help" && ["boost", "trim"].includes(e.kind));
+  shownKind === "all" ||
+  e.kind === shownKind ||
+  (shownKind === "help" && ["boost", "trim"].includes(e.kind)) ||
+  (shownKind === "outage" && e.kind === "died");
 
 /** From the first moment of the day, week, month or year of a date, to the first one of the next. `move`: how many further. */
 function periodOf(date, move = 0, span = scale) {
@@ -77,7 +80,12 @@ function renderHistory(moved = false) {
   setText(
     $("past-note"),
     scale === "day"
-      ? L("Cada punto son 5 minutos.", "Each point is 5 minutes.")
+      ? isKept(to - 1)
+        ? L(
+            "Cada punto son 5 minutos. Tocá uno para verlo de cerca.",
+            "Each point is 5 minutes. Touch one to see it close up.",
+          )
+        : L("Cada punto son 5 minutos.", "Each point is 5 minutes.")
       : L(
           `Cada barra es un ${scale === "year" ? "mes" : "día"}. Tocá una para verlo.`,
           `Each bar is a ${scale === "year" ? "month" : "day"}. Touch one to see it.`,
@@ -107,6 +115,9 @@ const plotPast = profile(
       : null,
   plotVolts,
   tellVolts,
+  ([t]) => {
+    if (isKept(t)) openCloseup(t);
+  },
 );
 
 /* ---------- bars ---------- */
@@ -302,6 +313,16 @@ function renderTicket(sum, title) {
       L("Tensión alta", "High voltage"),
       ...times(of.high, L("vez", "time"), L("veces", "times"), L("Nunca", "Never")),
     ),
+    ...(of.died
+      ? [
+          tally(
+            L("La PC se apagó de golpe", "The PC turned off suddenly"),
+            count(of.died.n, L("vez", "time"), L("veces", "times")),
+            "",
+            "outage",
+          ),
+        ]
+      : []),
     ...(of.glitch ? [tally(L("Picos breves", "Short spikes"), nf0.format(of.glitch.n))] : []),
     tally(
       L("El UPS la subió", "The UPS raised it"),
@@ -329,28 +350,17 @@ function renderEvents() {
   mark($("kinds"), "kind", shownKind);
   const inside = allEvents().filter((e) => isKind(e) && e.start < past.to && untilOf(e) >= past.from),
     MOST = 200;
-  const empty = (text) => el("li", { className: "empty" }, text);
-  $("events").replaceChildren(
-    ...inside.slice(0, MOST).map(eventItem),
-    ...(inside.length
-      ? []
-      : [
-          empty(
-            shownKind === "all"
-              ? L("No pasó nada para anotar.", "Nothing happened to write down.")
-              : L("No hubo ninguno de estos.", "There were none of these."),
-          ),
-        ]),
-    ...(inside.length > MOST
-      ? [
-          empty(
-            L(
-              `Y ${inside.length - MOST} más, en la descarga para Excel.`,
-              `And ${inside.length - MOST} more, in the download for Excel.`,
-            ),
-          ),
-        ]
-      : []),
+  const more = inside.length - MOST;
+  listEvents(
+    $("events"),
+    inside.slice(0, MOST),
+    !inside.length
+      ? shownKind === "all"
+        ? L("No pasó nada para anotar.", "Nothing happened to write down.")
+        : L("No hubo ninguno de estos.", "There were none of these.")
+      : more > 0
+        ? L(`Y ${more} más, en la descarga para Excel.`, `And ${more} more, in the download for Excel.`)
+        : "",
   );
 }
 

@@ -6,7 +6,7 @@ use crate::json;
 
 /// Below this there is no mains, whatever the flags say: with its battery spent, the UPS reported 0 V
 /// and mains at the same time.
-const MAINS: f64 = 50.0;
+pub const MAINS: f64 = 50.0;
 /// The steps of the UPS. Coming back needs one more, so that a voltage on the edge is one event.
 const STEP: f64 = 2.0;
 /// Readings in a row that something needs to begin or to end. An outage begins with the first one.
@@ -41,11 +41,13 @@ pub enum Kind {
     Off,
     /// What is plugged in uses almost all that the UPS can give.
     Load,
+    /// The PC turned off without closing anything, and the UPS had said nothing.
+    Died,
     Silent,
 }
 
 impl Kind {
-    pub const ALL: [(&'static str, Self); 9] = [
+    pub const ALL: [(&'static str, Self); 10] = [
         ("outage", Self::Outage),
         ("low", Self::Low),
         ("high", Self::High),
@@ -54,6 +56,7 @@ impl Kind {
         ("trim", Self::Trim),
         ("off", Self::Off),
         ("load", Self::Load),
+        ("died", Self::Died),
         ("silent", Self::Silent),
     ];
 
@@ -74,8 +77,8 @@ pub struct Event {
     /// None while it goes on, and for ever if the PC turned off during it. While nobody is sure that it is
     /// over, since when it seems so.
     pub end: Option<u64>,
-    /// The voltage that was furthest from the usual one, the most that the UPS added or took away, or the
-    /// highest load.
+    /// The voltage that was furthest from the usual one, the most that the UPS added or took away, the
+    /// highest load, or the last voltage before the PC turned off.
     pub worst: Option<f64>,
     /// How long the outlets had power during an outage, if they lost it.
     pub held: Option<u64>,
@@ -84,7 +87,7 @@ pub struct Event {
 }
 
 impl Event {
-    fn new(kind: Kind, start: u64) -> Self {
+    pub fn new(kind: Kind, start: u64) -> Self {
         Self {
             kind,
             start,
@@ -93,6 +96,12 @@ impl Event {
             held: None,
             curve: Vec::new(),
         }
+    }
+
+    /// The last moment that is known of it.
+    pub fn until(&self) -> u64 {
+        let seen = self.curve.last().map_or(0, |(long, _)| *long);
+        self.end.unwrap_or(self.start + seen)
     }
 
     /// One line of the file.

@@ -66,7 +66,8 @@
   --tone: var(--high);
 }
 [data-tone="outage"],
-[data-tone="off"] {
+[data-tone="off"],
+[data-tone="died"] {
   --tone: var(--outage);
 }
 [data-tone="battery"] {
@@ -906,6 +907,7 @@ a {
 }
 
 .events li {
+  position: relative;
   display: grid;
   grid-template-columns: 1.5rem minmax(0, 1fr) auto;
   gap: 0 1rem;
@@ -927,9 +929,20 @@ a {
   color: var(--ink-2);
   font-size: var(--t-sm);
 }
-.events time {
-  text-align: right;
+.event-side {
+  display: grid;
+  justify-items: end;
+  gap: 0.15rem;
   font-variant-numeric: tabular-nums;
+}
+/* The whole row can be touched. */
+.event-side button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.events li:has(button):hover {
+  background: var(--shade);
 }
 .events .empty {
   display: block;
@@ -2045,6 +2058,78 @@ dialog[open]::backdrop {
 #sheet-body .trust {
   display: inline-block;
   margin-top: 0.75rem;
+}
+
+/* ---------- a moment, reading by reading ---------- */
+.closeup {
+  width: min(68rem, 100vw);
+}
+.closeup h2 {
+  font-size: 1.75rem;
+  margin-right: 2.5rem;
+}
+.closeup .tally {
+  margin-top: 1.25rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+}
+.closeup .chart {
+  height: clamp(18rem, 44vh, 28rem);
+  margin: 1.25rem 0 0.25rem;
+}
+.closeup .chart canvas {
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+#closeup-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+/* As wide as the paper of the drawing over it. */
+#closeup-scrub {
+  display: block;
+  width: calc(100% - 58rem / 16 + 1rem);
+  margin: 0 0 1rem calc(44rem / 16 - 0.5rem);
+}
+#closeup-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 8.5rem;
+}
+#closeup-play .icon {
+  width: 1rem;
+  height: 1rem;
+}
+.key-line {
+  margin-top: 1rem;
+}
+.closeup h3 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: var(--t-md);
+}
+.story button {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border-left: 2px solid var(--rule);
+  text-align: left;
+}
+.story button:hover {
+  background: var(--shade);
+}
+.story button[aria-current] {
+  border-color: var(--ink);
+  background: var(--panel-2);
+}
+.story b {
+  font: 600 var(--t-base) / 1.5 var(--figures);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- from one page to another ---------- */

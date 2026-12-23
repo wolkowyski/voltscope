@@ -222,6 +222,8 @@ El 23-12-2026 a las 14:24:35. Es el primero que VoltScope vio sin que nadie lo p
 - El comienzo del corte llegó al disco. Los 4 minutos anteriores y lo que hizo la batería se perdieron: por eso la 0.3.1 los guarda apenas empieza.
 - Más de un minuto de tensión baja antes del corte puede servir de aviso. Con un solo caso no alcanza para saberlo.
 
+Ese mismo día, cerca de las 14:56, la PC se apagó otra vez sin aviso. VoltScope estaba midiendo y no llegó a leer nada raro: entre una respuesta del UPS y la siguiente pasan 1 o 2 segundos, y la batería agotada no aguantó ni eso. No se sabe si fue un corte, porque el UPS no lo dijo. Desde la 0.4 la caja negra guarda lo que se leyó hasta el último momento.
+
 ## Cómo repetir las pruebas
 
 La PC va directo a la pared. Al UPS se le deja solo el USB y una carga chica, como una lámpara o un cargador. Así se puede hacer el autotest y probar las órdenes. Para cortar la luz, antes hay que poner la acción de batería crítica de Windows en «no hacer nada», y después volver a dejarla como estaba.

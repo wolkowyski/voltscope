@@ -42,6 +42,7 @@ UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events 
 | `collector` | Preguntarle todo el tiempo, juntar todo y avisarle a la página |
 | `events` | Decidir qué es una suba, una baja, un corte o un hueco sin datos. No toca Windows |
 | `history` | El historial y los eventos, en disco |
+| `recorder` | La caja negra: cada lectura de los últimos días |
 | `curve` | Cuántas veces salió cada tensión para cada una que entró |
 | `notices` | Cuándo avisar, y qué decir |
 | `config` | Lo que eligió el usuario |
@@ -69,6 +70,7 @@ UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events 
 | Pico o caída breve | El valor de «falla» difiere 10 V o más de la entrada y está fuera de los límites | Es un instante. Mientras lo repita, es el mismo |
 | Cerca del límite | Dos respuestas seguidas con 80 % de carga o más | Dos seguidas con menos de 75 % |
 | Tomas apagadas | Dos respuestas seguidas sin salida, con red y sin un corte en curso | Dos seguidas con salida |
+| La PC se apagó de golpe | Al arrancar, si el programa no se había cerrado, la PC se prendió después de la última lectura y en esa había luz | Es un instante |
 | Sin datos | 10 s sin una respuesta válida | La primera respuesta válida |
 
 - **202 a 238 V** es 220 V ± 8 %. Es donde el ENRE empieza a penalizar a Edenor y Edesur ([Resolución 538/2025, anexo 1](https://servicios.infoleg.gob.ar/infolegInternet/anexos/415000-419999/415729/res538-1.pdf)), sobre promedios de 15 minutos. En otras provincias puede ser distinto, así que se puede cambiar.
@@ -87,11 +89,17 @@ En `%LOCALAPPDATA%\voltscope`, o en la carpeta que diga `VOLTSCOPE_DATA`:
 | `history.csv` | Cinco minutos: comienzo, segundos medidos, y la mínima, el promedio y la máxima de la entrada, de la salida y de la carga. Las líneas de la 0.1 no tienen la salida ni las de la 0.2 la carga, y siguen valiendo |
 | `events.csv` | Un evento: tipo, comienzo, fin, peor tensión o cuánto corrigió, cuánto aguantaron las tomas y la curva de la batería |
 | `curve.csv` | Una tensión de entrada, una de salida y cuántas veces se vieron juntas |
+| `detail\<día>.csv` | Una lectura: milisegundos desde que empezó el día (UTC), entrada, salida, carga y tensión de la batería si vino. La última línea es `closed` si el programa se cerró bien |
 | `config.txt` | Un ajuste: `nombre=valor` |
 
 Al historial y a los eventos solo se les agregan líneas; los otros dos se reemplazan enteros. De un evento con varias líneas vale la última.
 
 **La luz se puede ir en cualquier momento**, y con ella la PC. Por eso cada línea espera a estar en el disco. Los cinco minutos en curso solo están en memoria, así que se escriben apenas empieza un corte: son los que muestran qué pasó antes. Mientras dura, el corte se vuelve a escribir con cada lectura al principio y cada vez más espaciado después, así se conoce la batería con un error de un 5 % y el archivo no crece de más.
+
+**La caja negra se escribe todo el tiempo, no cuando pasa algo.** El 23-12 la PC se apagó dos veces: una con el corte apenas anotado y otra sin que llegara a leerse nada raro. Si las lecturas estuvieran solo en memoria, se perderían justo ahí. Cada una va al disco en el acto si algo está pasando o si la tensión saltó 6 V; si no, cada 5 segundos.
+
+- Un día entero son 1,5 MB. A los 7 días se deja solo lo que rodea a los cortes, los picos, las tomas apagadas y los apagones: 2 minutos para cada lado.
+- Al arrancar, si la última línea no es `closed`, con esas lecturas se completan los cinco minutos que faltaban en el historial. Si además la PC se prendió después, se anota que se apagó de golpe.
 
 ## La página
 
@@ -116,6 +124,7 @@ No usa librerías ni se compila. Los scripts viajan juntos en un solo archivo, d
 | `sums.js` | De la carga a los watts, y cuánto suma un rato: extremos, promedio, energía, tiempo dentro de lo normal y eventos |
 | `now.js`, `power.js`, `history.js`, `facts.js`, `settings.js`, `phone.js` | Cada parte de la página |
 | `chart.js`, `curve.js` | Los perfiles y la curva del UPS |
+| `closeup.js` | Un momento de cerca, lectura por lectura |
 | `hello.js` | La bienvenida, con su propio dibujo del UPS mientras se la ve |
 | `ground.js` | El relieve del fondo |
 | `solid.js`, `ups.js`, `engine.js`, `scene.js` | El dibujo en 3D: las formas, el UPS, WebGL y cómo se maneja |

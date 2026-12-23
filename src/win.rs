@@ -1,6 +1,6 @@
 //! Small helpers shared by the modules that talk to Windows.
 
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::Path;
 
@@ -11,6 +11,7 @@ use windows_sys::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey,
     RegEnumValueW, RegGetValueW, RegOpenKeyExW,
 };
+use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
 
 pub fn wide(s: &str) -> Vec<u16> {
@@ -104,6 +105,11 @@ pub fn awake() -> u64 {
     tenths / 10_000
 }
 
+/// Milliseconds since the PC started, asleep or not.
+pub fn uptime() -> u64 {
+    unsafe { GetTickCount64() }
+}
+
 /// Bytes that nobody can guess.
 pub fn random<const N: usize>() -> [u8; N] {
     let mut bytes = [0; N];
@@ -117,6 +123,26 @@ pub fn random<const N: usize>() -> [u8; N] {
     };
     assert_eq!(status, 0, "Windows gave no random bytes");
     bytes
+}
+
+/// Adds some lines and waits until they are on the disk: the power may go at any moment.
+pub fn append(path: &Path, line: &str) {
+    let add = || -> std::io::Result<()> {
+        let mut file: File = OpenOptions::new().create(true).append(true).open(path)?;
+        file.write_all(format!("{line}\n").as_bytes())?;
+        file.sync_data()
+    };
+    let _ = add(); // a full disk must not stop the measuring
+}
+
+/// What was being written when the power went can be anything, and may have no end. The next line must
+/// not become part of it.
+pub fn read(path: &Path) -> String {
+    let bytes = std::fs::read(path).unwrap_or_default();
+    if bytes.last().is_some_and(|last| *last != b'\n') {
+        append(path, "");
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// Writes another file that then takes the place of that one: if the power goes halfway, the old one is

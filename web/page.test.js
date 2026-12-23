@@ -51,7 +51,7 @@ function page({ input = 220, output = 220, load = 22, open = [], alive = true, l
     ),
   });
   const names =
-    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, wattsOf, charted, stepsOf, curveSaid, METERS, Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD, TRUST, GROUPS, SIGNALS, PLATE, TITLES, ZONE_TOLD, PANES, YOURS";
+    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, wattsOf, charted, changesOf, storyOf, offsetOf, isKept, stepsOf, curveSaid, METERS, Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD, TRUST, GROUPS, SIGNALS, PLATE, TITLES, ZONE_TOLD, PANES, YOURS";
   const app = runInContext(`${scripts.map(read).join("")};({ ${names} })`, context);
   const reading = { input, fault: input, output, load, hertz: 49.7, bits: 8 };
   app.adopt({
@@ -170,6 +170,66 @@ test("an outage without an end is one that turned the PC off, unless it is the o
   assert.match(tellEvent(died), /^La PC se apagó a los 4 s del corte\.$/);
   assert.equal(sumUp([], [died], 0, 60_000).of.outage.ms, 4000);
   assert.match(tellEvent({ ...now, start: 1000, end: 126_000 }), /^Duró 2 min 5 s/);
+});
+
+/** What a moment had, reading by reading: the seconds, what came in, what went out and the load. */
+const readings = (...all) =>
+  all.map(([s, input, output, load = 20]) => [1e6 + s * 1000, input, output, load, null]);
+test("a moment is told by what changed from a reading to the next one", () => {
+  const { changesOf, storyOf } = page();
+  const told = changesOf(
+    readings(
+      [0, 204, 204],
+      [2, 190, 204], // the output has not caught up yet
+      [4, 190, 218],
+      [6, 192, 220],
+      [8, 194, 194],
+      [10, 194, 194, 60],
+      [12, 0, 220, 60],
+      [14, 0, 0, 0],
+      [40, 212, 212, 60],
+    ),
+  );
+  assert.deepEqual(
+    told.map(([t, text]) => [(t - 1e6) / 1000, text]),
+    [
+      [2, "La entrada cae de 204 a 190 V"],
+      [2, "El UPS empieza a subirla: le suma 28 V"],
+      [8, "El UPS la deja pasar como viene"],
+      [10, "El consumo sube de 230 W a 400 W"],
+      [12, "Se corta la luz"],
+      [14, "Las tomas quedan sin tensión"],
+      [14, "El UPS no contesta por 26 s"],
+      [40, "Vuelve la luz, con 212 V"],
+      [40, "Las tomas vuelven a tener tensión"],
+    ],
+  );
+  const { S } = page();
+  assert.equal(S.detail, null);
+  const app = page();
+  app.S.events = [{ kind: "died", start: 1e6 + 5000, end: 1e6 + 5000, worst: 204, held: null, curve: [] }];
+  assert.deepEqual([...app.storyOf([], 1e6, 2e6)[0]], [1e6 + 5000, "La PC se apagó de golpe"]);
+  assert.equal(storyOf([], 1e6, 2e6).length, 0);
+  // The low voltage ended because the power went out, and the outage took the PC with it.
+  const cut = 1e6 + 6000,
+    event = (kind, start, end) => ({ kind, start, end, worst: 190, held: null, curve: [] });
+  app.S.events = [event("low", 1e6, cut), event("outage", cut, null)];
+  assert.deepEqual(
+    app.storyOf(readings([0, 196, 196], [6, 0, 220], [8, 0, 218]), 1e6, 2e6).map(([, text]) => text),
+    ["Queda por debajo de lo normal", "Se corta la luz", "La PC se apaga"],
+  );
+});
+
+test("only what the black box keeps can be seen close up", () => {
+  const { S, isKept, offsetOf } = page(),
+    ago = (days) => Date.now() - days * 864e5;
+  assert.equal(isKept(ago(0)), false); // nothing was kept yet
+  S.detail = ago(30);
+  assert.deepEqual(
+    [isKept(ago(1)), isKept(ago(20)), isKept(ago(20), "outage"), isKept(ago(40), "outage")],
+    [true, false, true, false],
+  );
+  assert.deepEqual([-75_000, 0, 4000, 3_725_000].map(offsetOf), ["−1:15", "0:00", "+0:04", "+1:02:05"]);
 });
 
 test("each part of the drawing that has a name is there and can be explained", () => {
@@ -293,6 +353,8 @@ test("in English nothing is left in Spanish", () => {
       for (const text of textsOf(name === "METERS" ? app.METERS.map((m) => m.name) : app[name]))
         assert.ok(!spanish.test(text), `${name}: ${text}`);
     for (const text of textsOf(app.status())) assert.ok(!spanish.test(text), text);
+    const moment = readings([0, 204, 204], [2, 180, 210], [4, 180, 210, 60], [6, 0, 0], [30, 210, 210]);
+    for (const [, text] of app.changesOf(moment)) assert.ok(!spanish.test(text), text);
     for (const kind of Object.keys(app.TITLES))
       assert.ok(!spanish.test(app.tellEvent({ kind, start: 1000, end: 9000, worst: 190, held: 5 })), kind);
   }

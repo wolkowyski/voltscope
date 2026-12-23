@@ -20,6 +20,7 @@ mod http;
 mod json;
 mod lang;
 mod notices;
+mod recorder;
 mod tray;
 mod ups;
 mod win;
