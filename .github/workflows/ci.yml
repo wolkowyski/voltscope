@@ -1,9 +1,11 @@
 name: CI
 
+# Not with every change: before a version, by hand, or when somebody else proposes something.
 on:
   push:
-    branches: [main]
+    tags: ["v*"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
