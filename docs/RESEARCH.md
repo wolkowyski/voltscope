@@ -69,9 +69,13 @@ El primer byte cuenta cuánto llegó de la respuesta: 47 es una completa. Con ot
 | Alarma sonora | `0x13` | Buena: 2 = habilitada, 3 = silenciada |
 | Porcentaje de carga | `0x1F` | **Grueso y corto**: ver abajo |
 | Autonomía | `0x37` | **Falsa**: siempre 8 s × porcentaje de batería. Da 800 s con cualquier consumo |
-| Temperatura | `0x2C` | **No usar**: alterna entre 25 y 49, y ese 49 es la frecuencia mal copiada |
-| Marca y modelo | USB | «POWERCOM Co.,LTD», «HID UPS Battery». No dice que es un TRV ni cuántos VA tiene |
+| Temperatura | `0x2C` y respuesta original | **Fija**: 25,0 °C en todas las respuestas, ver abajo. El campo `0x2C` alterna entre 25 y 49, y ese 49 es la frecuencia mal copiada |
+| Marca y modelo | USB | «POWERCOM Co.,LTD», «HID UPS Battery». No dice que es un TRV ni cuántos VA tiene. Por dentro se presenta como `RPT-800AP`, ver abajo |
 | Fecha de batería, número de serie | `0x0D`, USB | **De fábrica**: otro modelo Powercom informa [los mismos](https://networkupstools.org/ddl/Powercom/RPT-600AP.html): 15-01-2014, `004-0D9F-000`, 800 s |
+
+### La temperatura es siempre 25 grados
+
+En las 262 respuestas completas y grabadas que traen ese dato, el UPS dijo 25,0 °C: recién encendido, después de horas, subiendo la tensión y a batería. El protocolo le reserva un lugar, así que el que no tiene sensor lo completa con un valor fijo (**deducido**). Otros Powercom sí la miden: en las capturas del manual de UPSMON Pro se ven 27 y 31 °C. Por eso VoltScope no la descarta por modelo, sino por lo que hace: mientras nunca se mueva de 25,0 la marca como no real, y si cambia la muestra como cualquier otro dato.
 
 ### El elevador, medido
 
@@ -162,6 +166,17 @@ Un enlace fallado puede cortar entonces a los demás dispositivos del mismo cont
 ## UPSMON Pro
 
 `Display.exe` es la ventana y `UPSMONProSer.exe` el servicio que habla con el UPS, también con `HidD_GetFeature`. Se pasan los datos por archivos en `C:\Users\Public\UPSMON-Pro`. El último dato es del 31-08. Reinstalarlo hoy no volvió a habilitar el servicio, y reiniciar tampoco lo va a hacer. No se pudo saber quién lo deshabilitó: el registro de Windows empieza el 03-09.
+
+El 24-12 volvió a andar, y dejó en `DisData.Dat` lo que el UPS contesta cuando se le pregunta quién es:
+
+```
+#POWERCOM        RPT-800AP  RPT8-V1.34
+#220.0 004 12.00 50.0
+```
+
+O sea que por dentro es un Powercom RPT-800AP, con la versión 1.34 de su programa. Ese texto no está en ninguno de los archivos de UPSMON Pro, así que vino del UPS. **VoltScope no hace esa pregunta**, porque hay que escribirle al UPS: el nombre que muestra en Datos es este.
+
+Viene configurado para apagar Windows a los 5 minutos de un corte, y el UPS 2 minutos después. Conviene saberlo si se deja instalado.
 
 ## Riesgos de protección hoy
 

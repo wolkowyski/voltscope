@@ -4,7 +4,7 @@
 
 **Español** &nbsp;|&nbsp; [English](README.en.md)
 
-**Qué tensión le llega a tu UPS, qué les da a tus equipos y cuánto estás usando.**
+**Qué tensión recibe el UPS, qué entrega a los equipos y cuánto consumen.**
 
 ![Windows 11](https://img.shields.io/badge/Windows-11-1c67b0?style=flat-square)
 [![Última versión](https://img.shields.io/github/v/release/wolkowyski/voltscope?style=flat-square&label=versi%C3%B3n&color=af4610)](https://github.com/wolkowyski/voltscope/releases/latest)
@@ -12,105 +12,113 @@
 ![Rust](https://img.shields.io/badge/Rust-2024-866100?style=flat-square)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-5a6a6f?style=flat-square)](LICENSE)
 
-[**Descargar**](https://github.com/wolkowyski/voltscope/releases/latest) &nbsp;|&nbsp; [Empezar](#empezar) &nbsp;|&nbsp; [Qué muestra](#página-por-página) &nbsp;|&nbsp; [Cuánto creerle](#cuánto-creerle-a-cada-dato) &nbsp;|&nbsp; [Cómo está hecho](#cómo-está-hecho) &nbsp;|&nbsp; [Novedades](CHANGELOG.md)
+[**Descargar**](https://github.com/wolkowyski/voltscope/releases/latest) &nbsp;|&nbsp; [Empezar](#empezar) &nbsp;|&nbsp; [Qué muestra](#página-por-página) &nbsp;|&nbsp; [Confiabilidad](#confiabilidad-de-cada-dato) &nbsp;|&nbsp; [Cómo está hecho](#cómo-está-hecho) &nbsp;|&nbsp; [Novedades](CHANGELOG.md)
 
 </div>
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/now.webp">
-  <img src="docs/img/anim-now.webp" alt="Entran 194 V, el UPS les suma 28 y salen 222, con unos 230 W en uso. Debajo, el UPS en 3D gira, se abre y se desarma en sus piezas" width="100%">
+  <img src="docs/img/anim-now.webp" alt="Entrada de 194 V, que el UPS eleva a 222, con unos 230 W de consumo. Debajo, el UPS en 3D gira, se abre y se separa en sus componentes" width="100%">
 </picture>
 
-VoltScope lee tu UPS por USB y muestra en vivo lo que entra, lo que sale y cuánto corrige. Guarda las subas, las bajas y los cortes, y mide cómo respondió la batería en cada uno. Se mira desde la PC o el celular, en español o en inglés.
+VoltScope lee el UPS por USB y muestra en vivo la tensión de entrada, la de salida y cuánto corrige. Registra las tensiones altas y bajas y los cortes, y mide cómo respondió la batería en cada uno. Se consulta desde la PC o el teléfono, en español o en inglés.
 
-Está hecho para los **TRV NEO 850 y 650**, que por dentro son Powercom.
+Está hecho para los **TRV NEO 850 y 650**, con electrónica de Powercom.
 
-| <img src="docs/img/icon-reads.svg" alt="" width="40"><br>Solo lee | <img src="docs/img/icon-honest.svg" alt="" width="40"><br>Avisa si un dato no es real | <img src="docs/img/icon-file.svg" alt="" width="40"><br>Es un solo archivo |
+| <img src="docs/img/icon-reads.svg" alt="" width="40"><br>Solo lee | <img src="docs/img/icon-honest.svg" alt="" width="40"><br>Indica qué datos no son reales | <img src="docs/img/icon-file.svg" alt="" width="40"><br>Es un solo archivo |
 |---|---|---|
-| Le manda algo al UPS solo si se lo pedís: silenciar la alarma o hacer un autotest. No puede apagar las tomas. | Lo que el UPS informa mal va tachado y con el porqué. Lo que se estima se muestra como un rango. | Pesa 1,5 MB. Sin instalador, drivers, permisos de administrador, cuentas ni internet. |
+| Envía una orden al UPS solo si se la pide el usuario: silenciar la alarma o hacer un autotest. No puede apagar las tomas. | Lo que el UPS informa mal aparece marcado y con su motivo. Lo que se estima se muestra como un rango. | Pesa 1,7 MB. Sin instalador, drivers, permisos de administrador, cuentas ni internet. |
 
 ## Por qué existe
 
-El 23 de diciembre de 2026, un NEO 850 informaba 100 % de batería y esa misma mañana había aprobado su autotest. Se cortó la luz con un solo monitor enchufado, y a los 7 segundos se apagó.
+El 23 de diciembre de 2026, un NEO 850 informaba 100 % de batería y esa misma mañana había aprobado su autotest. Hubo un corte con un solo monitor conectado, y a los 7 segundos se apagó.
 
-Con luz, este UPS no sabe cómo está su batería: los 13,7 V que informa son los del cargador. VoltScope separa lo que es cierto de lo que no, y guarda cada lectura para que un corte se pueda volver a ver. Este es aquel, repetido sobre el UPS desarmado:
+Con red eléctrica, este UPS no conoce el estado de su batería: los 13,7 V que informa son los del cargador. VoltScope separa los datos reales de los que no lo son, y guarda cada lectura para poder volver a ver un corte. Este es aquel, repetido sobre el UPS en 3D:
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/replay.webp">
-  <img src="docs/img/anim-cut.webp" alt="Un corte paso a paso: la entrada cae a 0 V, los relés sueltan la red, los transistores arman los 220 V, la batería se hunde de 13,6 a 10,3 V y las tomas quedan sin tensión" width="100%">
+  <img src="docs/img/anim-cut.webp" alt="Un corte paso a paso: la entrada cae a 0 V, los relés se separan de la red, los transistores generan los 220 V, la batería cae de 13,6 a 10,3 V y las tomas quedan sin tensión" width="100%">
 </picture>
 
-Podés ver así cualquiera de los tuyos. Si todavía no tuviste ninguno, vienen este y un ejemplo con una batería sana.
+Cualquier corte del historial se puede ver de esta forma. Si todavía no hay ninguno, se incluyen este y un ejemplo con una batería sana.
 
 ## Qué hace el UPS con cada tensión
 
-Que la tensión ande mal no quiere decir que el UPS use la batería. Su transformador tiene un escalón para subirla y otro para bajarla, y con eso la corrige sin gastarla. VoltScope te dice en cuál está y cuántos volts suma o resta.
+Una tensión anormal no siempre activa la batería. El transformador tiene un escalón para elevarla y otro para reducirla, y con eso la corrige sin descargarla. VoltScope indica en cuál está y cuántos volts suma o resta.
 
-<img src="docs/img/zones.es.svg" alt="Lo que sale según lo que entra. Debajo de 165 V usa la batería; de 165 a 200 la sube un 14 %; de 200 a 240 pasa como viene; de 240 a 275 la baja un 13 %; arriba de 275 usa la batería" width="100%">
+<img src="docs/img/zones.es.svg" alt="Tensión de salida según la de entrada. Por debajo de 165 V usa la batería; de 165 a 200 la eleva un 14 %; de 200 a 240 pasa sin cambios; de 240 a 275 la reduce un 13 %; por encima de 275 usa la batería" width="100%">
 
-La franja verde es lo normal: 220 V, 8 % para cada lado. Los tramos se pisan porque el UPS recuerda su escalón, para no cambiar a cada rato: empieza a subirla cerca de 200 V y la suelta cerca de 208.
+La franja verde es el rango normal: 220 V, con un 8 % en ambos sentidos. Los tramos se superponen porque el UPS conserva su escalón, para no conmutar de forma continua: empieza a elevarla cerca de 200 V y deja de hacerlo cerca de 208.
 
-<sub>La subida está medida en un NEO 850. Los límites de la batería salen de su manual. La bajada, de los manuales de otros Powercom: todavía no se vio en este.</sub>
+<sub>La elevación está medida en un NEO 850. Los límites de la batería provienen de su manual. La reducción, de los manuales de otros Powercom: todavía no se registró en este.</sub>
 
 > El fondo de la página es un mapa donde la altura es la tensión, con una curva de nivel cada 2 V. Si la tensión sube, el terreno sube. Cuanto más inestable, más rápido se mueve, y en un corte queda plano.
 
 ## Un vistazo
 
+### El circuito, en vivo
+
+El mismo UPS como esquema eléctrico: por dónde circula la energía en este momento, con la tensión de cada tramo, el escalón del transformador y el estado de la batería. Cada componente abre su propia página.
+
+![El esquema con 194 V de entrada: la red en azul pasa por el fusible y los relés, el transformador suma 28 V y las tomas reciben 222 V, en verde. Debajo, la batería, el inversor, el controlador y la PC](docs/img/diagram.webp)
+
 ### El laboratorio
 
-Un UPS que calcula la página, para probar sin riesgo: nada le llega al tuyo. Movés la tensión que entra, los watts enchufados o la edad de la batería, y el UPS en 3D, los números y la electricidad responden como lo haría el de verdad. Cada control muestra su cuenta.
+Un UPS simulado por la página, para probar sin riesgo: ninguna acción llega al real. Al cambiar la tensión de entrada, la carga conectada o la edad de la batería, el UPS en 3D, los valores y la electricidad responden como lo haría el equipo. Cada control muestra su cálculo.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/lab.webp">
-  <img src="docs/img/anim-lab.webp" alt="El laboratorio: la tensión baja y el UPS la sube, sube y el UPS la baja, se corta la luz y trabaja la batería. Al envejecerla a 5 años, se hunde" width="100%">
+  <img src="docs/img/anim-lab.webp" alt="El laboratorio: la tensión baja y el UPS la eleva, sube y el UPS la reduce, se corta la energía y trabaja la batería. Con 5 años de antigüedad, su tensión se desploma" width="100%">
 </picture>
 
-Con luz, una batería de 5 años marca lo mismo que una nueva. En un corte, se hunde en segundos. Cómo envejece cada una es un ejemplo; lo que dura una nueva sale de la tabla de su fabricante.
+Con red eléctrica, una batería de 5 años marca lo mismo que una nueva. En un corte, cae en segundos. El envejecimiento es un ejemplo; la duración de una nueva proviene de la tabla de su fabricante.
 
-### Pieza por pieza
+### Cada componente
 
-Tocá una pieza del UPS desarmado para verla sola, de cerca y abierta. Al costado hay algo para probar, y lo que hacés pasa también en la pieza. Más abajo está la física con tus números, cómo se dibuja en un plano, qué hizo en tu UPS y cómo se nota si falla.
+Al seleccionar un componente del UPS se lo ve de cerca y por dentro. Al costado hay una prueba interactiva que se refleja en el modelo. Más abajo están la física con los valores actuales, su símbolo en un plano, su actividad en el UPS y los síntomas de falla.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/part.webp">
-  <img src="docs/img/anim-part.webp" alt="La cámara se acerca a los relés, que se vuelven transparentes. Al darle corriente a la bobina, la chapa baja y los contactos se tocan" width="100%">
+  <img src="docs/img/anim-part.webp" alt="La cámara se acerca a los relés, que se vuelven transparentes. Al dar corriente a la bobina, la chapa baja y los contactos se tocan" width="100%">
 </picture>
 
 > [!WARNING]
-> No abras tu UPS para compararlo: guarda tensión peligrosa aun desenchufado. El tipo de cada pieza es real, pero su lugar exacto es de ejemplo.
+> No abras el UPS para compararlo: conserva tensión peligrosa incluso desconectado. El tipo de cada componente es real, pero su ubicación es ilustrativa.
 
 ### Lo demás
 
-| ![Los watts de cada media hora sobre los 510 que puede dar, con los ratos sin medir rayados](docs/img/power.webp) | ![Una consola, un monitor y un router sumados a lo que ya se usa: entra, pero justo](docs/img/plan.webp) |
+| ![Los watts de cada media hora sobre los 510 que puede entregar, en verde, amarillo, naranja y rojo según el uso, con los períodos sin medir rayados](docs/img/power.webp) | ![Una consola, un monitor y un router sumados al consumo actual: es posible, con poco margen](docs/img/plan.webp) |
 |:---:|:---:|
-| **El consumo,** en porcentaje, watts y VA, con lo que suma por día y por mes | **¿Y si enchufo esto?** Elegís equipos y dice si el UPS los aguanta y cuánto duraría un corte |
-| ![Un mes hora por hora: cada cuadrado tiene el color de su tensión y los cortes van en rojo](docs/img/history.webp) | ![Dos reglas unidas por líneas: arriba lo que entra, abajo lo que sale](docs/img/curve.webp) |
-| **El mapa de un mes,** hora por hora, con los cortes y a qué hora anda peor | **Cómo corrige tu UPS:** las líneas inclinadas son las veces que movió la tensión |
-| ![La batería en 3D, qué se sabe de ella y su libreta con cada corte](docs/img/battery.webp) | ![Un corte de cerca: la tensión baja en escalones, el UPS la sube por unos segundos y al final se corta la luz](docs/img/closeup.webp) |
-| **La batería,** qué hay que creerle al UPS y una libreta con su edad y cada corte | **La caja negra:** los 2 minutos de antes y los 2 de después de cualquier cosa que haya pasado |
+| **El consumo,** en porcentaje, watts y VA, con el total por día y por mes. El color cambia al 50, 80 y 90 % | **¿Qué más se puede conectar?** Indica si el UPS admite los equipos elegidos y cuánto duraría un corte |
+| ![Dos semanas lado a lado: tiempo en tensión normal, promedio, mínima, máxima, cortes y su diferencia](docs/img/compare.webp) | ![Un mes hora por hora: cada cuadrado tiene el color de su tensión y los cortes van en rojo](docs/img/history.webp) |
+| **La comparación entre períodos:** un día, semana, mes o año contra otro, con lo que mejoró o empeoró | **El mapa de un mes,** hora por hora, con los cortes y las mejores y peores horas |
+| ![La batería en 3D, qué se sabe de ella y su registro con cada corte](docs/img/battery.webp) | ![Un corte en detalle: la tensión baja, el UPS la eleva por unos segundos y al final se corta la energía](docs/img/closeup.webp) |
+| **La batería:** su estado real, su antigüedad, su garantía y cada corte que enfrentó | **La caja negra:** los 2 minutos anteriores y los 2 posteriores a cualquier evento |
+| ![Dos reglas unidas por líneas, arriba la entrada y abajo la salida, con la de 204 V señalada: el UPS le sumó 30 V](docs/img/curve.webp) | ![Las ocho luces que envía el UPS, con su color y su significado: red presente, corrección activa, sin alertas](docs/img/signals.webp) |
+| **Cómo corrige el UPS:** las líneas inclinadas son las veces que modificó la tensión | **Las ocho señales del UPS,** en vivo, con lo que significa cada una |
 
 <img src="docs/img/mini.webp" alt="194 V que salen como 222, 230 W, 44 %" align="right">
 
-**La mini ventana** deja los volts y los watts a la vista, por encima de todo, para cuando jugás. No usa la placa de video: se dibuja solo cuando un número cambia. En pantalla completa exclusiva, el juego la tapa; en ventana sin bordes se ve.
+**La mini ventana** mantiene los volts y los watts a la vista, por encima de las demás, durante un juego. No usa la placa de video: se dibuja solo cuando un valor cambia. En pantalla completa exclusiva, el juego la tapa; en ventana sin bordes se ve.
 
-<sub>Las imágenes son con datos de ejemplo, menos el corte repetido.</sub>
+<sub>Las imágenes usan datos de ejemplo, salvo el corte repetido.</sub>
 
 ## Empezar
 
-Hace falta Windows 11 de 64 bits y un [UPS compatible](#en-qué-equipos-anda) conectado por USB.
+Requiere Windows 11 de 64 bits y un [UPS compatible](#equipos-compatibles) conectado por USB.
 
-1. Descargá `voltscope.exe` de la [última versión](https://github.com/wolkowyski/voltscope/releases/latest) y guardalo donde lo quieras dejar.
-2. Abrilo. Se abre su ventana y queda un ícono al lado del reloj con los volts de ahora. Cerrar la ventana no lo cierra: sigue midiendo, y desde el ícono la volvés a abrir.
-3. La primera vez, una bienvenida te pregunta lo que el UPS no puede saber: qué hay en cada toma, cuánto pagás el kWh, si arranca con Windows y si lo querés en el celular. Todo se puede saltar.
-4. Si tu UPS no es un NEO 850, elegí cuál es en *Ajustes*, **Tu UPS**: de ahí salen los límites y los avisos.
+1. Descarga `voltscope.exe` de la [última versión](https://github.com/wolkowyski/voltscope/releases/latest) y guárdalo en su ubicación definitiva.
+2. Ábrelo. Aparece su ventana y un ícono junto al reloj con los volts actuales. Cerrar la ventana no detiene la medición: desde el ícono se vuelve a abrir.
+3. La primera vez, una bienvenida pide lo que el UPS no puede conocer: qué hay en cada toma, el precio del kWh, si se inicia con Windows y si se consulta desde el teléfono. Todo es opcional.
+4. Si el UPS no es un NEO 850, indica el modelo en *Ajustes*, **Tu UPS**: de él dependen los límites y los avisos.
 
-Conviene activar **Iniciar con Windows** en *Ajustes*: el historial solo se arma mientras VoltScope está abierto.
+Conviene activar **Iniciar con Windows** en *Ajustes*: el historial solo se registra mientras VoltScope está abierto.
 
 <details>
 <summary><b>Windows muestra un aviso al abrirlo</b></summary>
 <br>
 
-Es SmartScreen, y aparece porque el archivo no está firmado: un certificado para firmarlo se paga. Lo que sí tiene es un certificado de GitHub que dice de qué código salió. Se comprueba con [GitHub CLI](https://cli.github.com/):
+Es SmartScreen, y aparece porque el archivo no está firmado: un certificado de firma es pago. Lo que sí incluye es un certificado de GitHub que indica de qué código proviene. Se comprueba con [GitHub CLI](https://cli.github.com/):
 
 ```powershell
 gh attestation verify voltscope.exe --repo wolkowyski/voltscope
@@ -122,123 +130,134 @@ gh attestation verify voltscope.exe --repo wolkowyski/voltscope
 <summary><b>Actualizarlo</b></summary>
 <br>
 
-Cerralo desde el ícono y reemplazá el archivo por el nuevo. Tus datos están en otra carpeta y se conservan.
+Ciérralo desde el ícono y reemplaza el archivo por el nuevo. Los datos están en otra carpeta y se conservan.
 
 </details>
 
 <details>
-<summary><b>No encuentra el UPS, o se desconecta a cada rato</b></summary>
+<summary><b>No encuentra el UPS, o se desconecta con frecuencia</b></summary>
 <br>
 
-`voltscope diagnose` muestra durante 7 segundos lo que contesta.
+`voltscope diagnose` muestra durante 7 segundos lo que responde.
 
-Si va y viene, probá primero con otro cable USB. El chip que habla con la PC se alimenta por ese mismo cable: uno malo le corta los datos y la energía a la vez. VoltScope lo anota como un rato sin datos y no lo confunde con un corte.
+Si la conexión es intermitente, prueba primero con otro cable USB. El chip que se comunica con la PC se alimenta por ese mismo cable: uno defectuoso interrumpe los datos y la energía a la vez. VoltScope lo registra como un período sin datos y no lo confunde con un corte.
 
-No hace falta UPSMON Pro ni ningún driver: alcanza con el que Windows instala solo.
+No se necesita UPSMON Pro ni ningún driver: basta con el que Windows instala por sí solo.
+
+</details>
+
+<details>
+<summary><b>Que la PC se encienda sola al volver la energía</b></summary>
+<br>
+
+Se configura en el BIOS de la PC, en la opción «Restore on AC Power Loss» o una equivalente: el nombre cambia según el fabricante. Con **Iniciar con Windows** activado, VoltScope vuelve a medir desde ese momento.
 
 </details>
 
 ## Página por página
 
-| Página | Qué tiene |
+| Página | Contenido |
 |:---:|---|
-| <img src="docs/img/icon-now.svg" alt="" width="36"><br>**Ahora** | Cuánto entra, cuánto sale, la diferencia y cuánto se usa. El UPS en 3D, con la electricidad corriendo por los cables según lo que está pasando. El resumen de hoy, el perfil de los últimos 5 minutos a 24 horas, lo último que pasó y la batería |
-| <img src="docs/img/icon-power.svg" alt="" width="36"><br>**Consumo** | Los watts y los VA sobre los que puede dar, y cuánto queda antes del límite. Los kWh y el gasto de hoy, del mes y a fin de mes. Y una lista de equipos para saber qué más podés enchufar |
-| <img src="docs/img/icon-history.svg" alt="" width="36"><br>**Historial** | Cada día, semana, mes o año: qué parte del tiempo anduvo bien, los extremos, los cortes, cuánto corrigió el UPS y a qué hora anda peor. Se imprime o se descarga para Excel |
-| <img src="docs/img/icon-data.svg" alt="" width="36"><br>**Datos** | Todo lo que informa el UPS y lo que dice su manual, qué quiere decir cada cosa y cuánto se le puede creer |
-| <img src="docs/img/icon-lab.svg" alt="" width="36"><br>**Laboratorio** | Un UPS calculado, para mover la tensión, lo que enchufás y la edad de la batería, y cortarle la luz |
-| <img src="docs/img/icon-settings.svg" alt="" width="36"><br>**Ajustes** | Tomas, qué UPS tenés, tensión normal, avisos, mini ventana, precio del kWh, celular, apariencia, idioma y copia de los datos. Se guardan solos |
+| <img src="docs/img/icon-now.svg" alt="" width="36"><br>**Ahora** | Entrada, salida, corrección, consumo y frecuencia. El UPS en 3D o su esquema eléctrico, con la electricidad según lo que ocurre. El resumen del día, los eventos recientes, la batería y un gráfico de tensión, consumo, batería o frecuencia de los últimos 5 minutos a 24 horas |
+| <img src="docs/img/icon-power.svg" alt="" width="36"><br>**Consumo** | Los watts y los VA sobre la capacidad del UPS, y el margen antes del límite. Los kWh y el costo del día, del mes y su proyección. Y una lista de equipos para saber qué más se puede conectar |
+| <img src="docs/img/icon-history.svg" alt="" width="36"><br>**Historial** | Cada día, semana, mes o año: tiempo en valores normales, extremos, cortes, correcciones y mejores horas. Se compara con otro período, se ordena y se filtra en una tabla, se imprime o se descarga para Excel |
+| <img src="docs/img/icon-data.svg" alt="" width="36"><br>**Datos** | Todo lo que informa el UPS y lo que indica su manual, qué significa cada dato y qué tan confiable es |
+| <img src="docs/img/icon-lab.svg" alt="" width="36"><br>**Laboratorio** | Un UPS simulado, para cambiar la tensión, la carga y la edad de la batería, y probar un corte |
+| <img src="docs/img/icon-settings.svg" alt="" width="36"><br>**Ajustes** | Tomas, modelo de UPS, compra y garantías, rango normal, avisos, mini ventana, precio del kWh, teléfono, apariencia, idioma y copia de los datos. Se guardan de forma automática |
 
 <details>
-<summary><b>Qué anota, y cuándo te avisa Windows</b></summary>
+<summary><b>Qué registra, y cuándo envía un aviso de Windows</b></summary>
 <br>
 
 | Evento | Cuándo | Aviso |
 |---|---|---|
-| Corte de luz | Apenas el UPS dice que no hay red. Se guarda en el acto y mientras dura, por si la PC se apaga | Enseguida |
-| Tensión baja o alta | Fuera de lo normal: 202 a 238 V, o lo que elijas. Termina cuando vuelve por 2 minutos | A los 30 segundos |
-| El UPS sube o baja la tensión | La salida se aleja de la entrada. Anota cuánto | A los 10 segundos |
-| Cerca del límite | El consumo pasa del 90 % de los watts que el UPS puede dar | A los 10 segundos |
-| Pico o caída breve | El UPS informa un sobresalto entre dos lecturas | No |
-| Tomas apagadas | Hay luz, pero el UPS cortó su salida | Enseguida |
-| La PC se apagó de golpe | Al volver, si nadie cerró el programa y el UPS no había avisado de un corte | No |
-| Sin datos | 10 segundos sin una respuesta. No se confunde con un corte | A los 2 minutos |
+| Corte de energía | Cuando el UPS informa que no hay red. Se guarda al instante y mientras dura, por si la PC se apaga | De inmediato |
+| Tensión baja o alta | Fuera del rango normal: 202 a 238 V, o el elegido. Termina cuando vuelve durante 2 minutos | A los 30 segundos |
+| El UPS eleva o reduce la tensión | La salida se aleja de la entrada. Registra cuánto | A los 10 segundos |
+| Cerca del límite | El consumo supera el 90 % de los watts que el UPS puede entregar | A los 10 segundos |
+| Pico o caída breve | El UPS informa una variación entre dos lecturas | No |
+| Tomas apagadas | Hay red, pero el UPS cortó su salida | De inmediato |
+| La PC se apagó de forma repentina | Al volver, si nadie cerró el programa y el UPS no había informado un corte | No |
+| Sin datos | 10 segundos sin respuesta. No se confunde con un corte | A los 2 minutos |
+| Garantías y cambio de batería | Con las fechas cargadas en *Ajustes* | Un mes antes, y en la fecha de cambio |
 
-En *Ajustes* se elige de cuáles enterarse. Además de los eventos se guarda cada lectura, una cada uno o dos segundos. Los últimos 7 días quedan enteros; después, solo lo que rodea a los cortes, los picos, las tomas apagadas y los apagones de la PC.
+En *Ajustes* se elige cuáles recibir. Además de los eventos se guarda cada lectura, una cada uno o dos segundos. Los últimos 7 días se conservan completos; después, solo lo que rodea a los cortes, los picos, las tomas apagadas y los apagones de la PC.
 
 </details>
 
-## Cuánto creerle a cada dato
+## Confiabilidad de cada dato
 
-Cada dato lleva su marca, y al tocarlo cuenta por qué. Lo que se midió y cómo está en la [investigación](docs/RESEARCH.md).
+Cada dato lleva una marca, y al seleccionarlo explica por qué. Lo que se midió, y cómo, está en la [investigación](docs/RESEARCH.md).
 
-| Marca | Qué quiere decir | Datos |
+| Marca | Qué significa | Datos |
 |:---:|---|---|
-| **Firme**<br><img src="docs/img/mark-firm.svg" alt="Línea entera" width="48"> | Se comprobó con mediciones en este UPS | Tensión de entrada y de salida, corrección, tensión de batería, estado, alarma |
-| **Orientativo**<br><img src="docs/img/mark-rough.svg" alt="Línea cortada" width="48"> | Es un indicio, no una medida | Watts, VA y su porcentaje, frecuencia, último pico |
-| **De su manual**<br><img src="docs/img/mark-spec.svg" alt="Línea doble" width="48"> | Lo promete el fabricante | Potencia máxima, factor de potencia |
-| **No es real**<br><img src="docs/img/mark-false.svg" alt="Línea de puntos" width="48"> | El UPS lo informa, pero no se corresponde con lo que pasa | Porcentaje de carga, carga de la batería, autonomía, autotest, temperatura, fecha |
+| **Firme**<br><img src="docs/img/mark-firm.svg" alt="Línea entera" width="48"> | Comprobado con mediciones | Tensión de entrada y de salida, corrección, tensión de batería, estado, alarma |
+| **Orientativo**<br><img src="docs/img/mark-rough.svg" alt="Línea cortada" width="48"> | Es un indicio, no una medida exacta | Watts, VA y su porcentaje, frecuencia, último pico |
+| **De su manual**<br><img src="docs/img/mark-spec.svg" alt="Línea doble" width="48"> | Dato del fabricante | Potencia máxima, factor de potencia |
+| **No es real**<br><img src="docs/img/mark-false.svg" alt="Línea de puntos" width="48"> | El UPS lo informa, pero no coincide con la realidad | Porcentaje de carga, carga de la batería, autonomía, autotest, temperatura, fecha |
 
-**Los watts son una estimación.** El UPS solo informa un porcentaje, y encima se queda corto: con 10 %, el procesador y la placa de video solos ya usaban más que el 10 % de 510 W. VoltScope lo corrige, y la cuenta puede errar un 20 % para cada lado. Se afina en *Ajustes* con un medidor de enchufe, o con lo que dice [WattScope](https://github.com/wolkowyski/wattscope) si está abierto en la misma PC.
+**Los watts son una estimación.** El UPS solo informa un porcentaje, menor que el real: con 10 %, el procesador y la placa de video ya consumían más que el 10 % de 510 W. VoltScope lo corrige, con un error posible del 20 % en ambos sentidos. Se ajusta en *Ajustes* con un medidor de enchufe, o con el valor de [WattScope](https://github.com/wolkowyski/wattscope) si está abierto en la misma PC.
+
+**La temperatura es fija en este modelo.** El NEO 850 informa 25,0 °C en todas las lecturas, porque no tiene sensor. Otros Powercom sí la miden: si el valor cambia, VoltScope lo muestra como un dato real.
 
 ## Cómo está hecho
 
-<img src="docs/img/flow.es.svg" alt="El UPS se lee por USB, solo lectura. voltscope.exe lee 5 veces por segundo, descarta lo dañado, decide qué pasó y lo guarda en el disco. De ahí sale a su ventana, al ícono y los avisos, a la mini ventana y, si se activa, al celular" width="100%">
+<img src="docs/img/flow.es.svg" alt="El UPS se lee por USB, solo lectura. voltscope.exe lee 5 veces por segundo, descarta lo dañado, decide qué ocurrió y lo guarda en el disco. De ahí llega a su ventana, al ícono y los avisos, a la mini ventana y, si se activa, al teléfono" width="100%">
 
 - **Una sola dependencia:** `windows-sys`, las funciones de Windows para Rust. El dibujo en 3D es WebGL 2 y la página no usa ninguna librería.
-- **No molesta.** De fondo usa 2 MB de memoria y casi nada de procesador, medido durante 12 segundos en un Ryzen 5 7600. La ventana abierta gasta más: es el motor de Edge.
-- **Aguanta un corte.** El principio de un corte se escribe en el disco en el acto, porque la PC se puede apagar en ese instante.
-- **Se prueba con cortes reales.** Las pruebas repiten [grabaciones de este UPS](data/README.md), y corren antes de que salga cada versión.
+- **Bajo consumo.** En segundo plano usa 2 MB de memoria y casi nada de procesador, medido durante 12 segundos en un Ryzen 5 7600. La ventana abierta consume más: es el motor de Edge.
+- **Resiste un corte.** El inicio de un corte se escribe en el disco al instante, porque la PC se puede apagar en ese momento.
+- **Se prueba con cortes reales.** Las pruebas repiten [grabaciones de este UPS](data/README.md), y se ejecutan antes de publicar cada versión.
 
-El detalle y el porqué de cada decisión están en la [arquitectura](docs/ARCHITECTURE.md). Qué se midió, y cómo, en la [investigación](docs/RESEARCH.md).
+El detalle y el motivo de cada decisión están en la [arquitectura](docs/ARCHITECTURE.md). Qué se midió, y cómo, en la [investigación](docs/RESEARCH.md).
 
-## Lo que le podés pedir al UPS
+## Órdenes al UPS
 
-Desde la PC, tocando el botón del frente en el dibujo:
+Desde la PC, al seleccionar el botón frontal en el dibujo:
 
 - **Silenciar o activar la alarma.**
-- **Hacer un autotest:** unos segundos a batería. Hay que mantener apretado, y queda apagado si en el último corte la batería no aguantó, porque te apagaría la PC.
+- **Hacer un autotest:** unos segundos con batería. Hay que mantener presionado, y queda bloqueado si en el último corte la batería no resistió, porque apagaría la PC.
 
-VoltScope abre el UPS para escribir en ese instante y nada más. En esa misma ventana podés apretar un botón de mentira para ver qué hace el de verdad según cuánto lo mantengas.
+VoltScope abre el UPS para escribir solo en ese instante. En la misma ventana hay un simulador del botón, para ver qué hace el real según cuánto se lo mantenga presionado.
 
-### Qué no hace
+### Lo que no hace
 
-- **No apaga las tomas** ni programa horarios: de ellas cuelga la PC.
-- **No apaga la PC.** Eso lo hace Windows cuando el UPS informa batería crítica. Con la batería agotada puede no llegar a tiempo.
-- **No mide la autonomía.** La que informa el UPS es falsa. VoltScope calcula cuánto daría una batería nueva con tu consumo; la tuya se conoce en cada corte.
-- **No reemplaza a un tester.** Mide lo que ve el UPS, en pasos de 2 V.
+- **No apaga las tomas** ni programa horarios: alimentan la PC.
+- **No apaga la PC.** De eso se encarga Windows cuando el UPS informa batería crítica. Con la batería agotada puede no llegar a tiempo.
+- **No mide la autonomía.** La que informa el UPS es falsa. VoltScope calcula cuánto duraría una batería nueva con el consumo actual; la real se conoce en cada corte.
+- **No reemplaza un multímetro.** Mide lo que ve el UPS, en pasos de 2 V.
 
-## Desde el celular
+## Desde el teléfono
 
-Es la misma página, solo para mirar. Viene apagado: se activa en *Ajustes*, **Celular**, y se entra escaneando un código.
+Es la misma página, solo de consulta. Viene desactivado: se activa en *Ajustes*, **Teléfono**, y se accede al escanear un código.
 
-![La página en una pantalla angosta: ahora, el consumo, el historial y los relés de cerca](docs/img/phone.webp)
+![La página en una pantalla angosta: ahora, el consumo, el historial y el esquema eléctrico](docs/img/phone.webp)
 
-- **En casa,** con el celular en el mismo wifi. Los datos viajan sin cifrar, así que usalo en una red de confianza. La primera vez, Windows pide permiso para dejarlo pasar por el firewall: vale solo para este programa y tu red.
-- **Afuera,** con [Tailscale](https://tailscale.com/download) en los dos equipos. Va cifrado y no hay que abrir puertos.
+- **En la red local,** con el teléfono en la misma red wifi. Los datos viajan sin cifrar, por lo que conviene usarlo en una red de confianza. La primera vez, Windows pide permiso para habilitarlo en el firewall: vale solo para este programa y esa red.
+- **Fuera de la red,** con [Tailscale](https://tailscale.com/download) en ambos equipos. La conexión va cifrada y no requiere abrir puertos.
 
 ## Privacidad
 
-No hay cuentas, telemetría ni internet. Los datos se ven solo desde la misma PC, salvo que actives el celular.
+No hay cuentas, telemetría ni internet. Los datos se ven solo desde la misma PC, salvo que se active el acceso desde el teléfono.
 
 <details>
-<summary><b>Dónde quedan tus datos, y cómo llevarlos o borrarlos</b></summary>
+<summary><b>Dónde se guardan los datos, y cómo trasladarlos o borrarlos</b></summary>
 <br>
 
-- Todo se guarda en `%LOCALAPPDATA%\voltscope`, en archivos de texto: `config.txt`, `history.csv`, `events.csv`, `curve.csv` y la carpeta `detail`, con la caja negra. Son unos 6 MB por año, más unos 12 MB de los últimos 7 días. En `webview`, Windows guarda lo que necesita la ventana.
-- Para llevarlo a otra PC, en *Ajustes*, **Tus datos**, guardás una copia en un solo archivo y la traés allá. Se suma a lo que haya sin repetir nada. No lleva la clave del celular.
-- Para borrar todo: desactivá *Iniciar con Windows*, cerralo desde el ícono y eliminá esa carpeta y el ejecutable. Si dejaste entrar al celular, borrá también la regla `voltscope` del firewall.
+- Todo se guarda en `%LOCALAPPDATA%\voltscope`, en archivos de texto: `config.txt`, `history.csv`, `events.csv`, `curve.csv` y la carpeta `detail`, con la caja negra. Ocupan unos 9 MB por año, más unos 15 MB de los últimos 7 días. En `webview`, Windows guarda lo que necesita la ventana.
+- Para pasarlos a otra PC, en *Ajustes*, **Tus datos**, se guarda una copia en un solo archivo y se carga en la otra. Se suma a lo existente sin duplicados. No incluye la clave del teléfono.
+- Para borrar todo: desactiva *Iniciar con Windows*, cierra el programa desde el ícono y elimina esa carpeta y el ejecutable. Si se habilitó el teléfono, borra también la regla `voltscope` del firewall.
 
 </details>
 
-## En qué equipos anda
+## Equipos compatibles
 
 | | Probado | Sin probar |
 |---|---|---|
-| UPS | TRV NEO 850 (USB `0D9F:0004`) | TRV NEO 650, con sus límites en *Ajustes*. Otros Powercom (`0D9F`): VoltScope prueba leerlos y, si no puede, lo dice. Los NEO 650A y 850A no tienen USB |
+| UPS | TRV NEO 850 (USB `0D9F:0004`) | TRV NEO 650, con sus límites en *Ajustes*. Otros Powercom (`0D9F`): VoltScope intenta leerlos y, si no puede, lo indica. Los NEO 650A y 850A no tienen USB |
 | Órdenes | Alarma y autotest, con la sonda y en un NEO 850 | Las mismas desde VoltScope |
 | Ventana | La propia, con el WebView2 que trae Windows 11, Chrome y la mini ventana | Firefox, Edge. La mini ventana sobre un juego |
-| Celular | La página en una ventana angosta y el acceso por la red, desde la misma PC | Un celular real, Tailscale |
+| Teléfono | La página en una ventana angosta y el acceso por la red, desde la misma PC | Un teléfono real, Tailscale |
 
 ## Desarrollo
 
@@ -252,18 +271,18 @@ cargo test                       # lectura, eventos, historial y servidor
 node --test web/page.test.js     # lo que dice la página; no instala nada
 ```
 
-También tienen que pasar `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` y `npx prettier@3.10.3 --check web`.
+También deben pasar `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` y `npx prettier@3.10.3 --check web`.
 
-Para ver un corte sin cortar la luz, la versión de desarrollo repite una grabación real. Con otra carpeta de datos se abre al lado de la de siempre, en el puerto siguiente.
+Para ver un corte sin interrumpir la energía, la versión de desarrollo repite una grabación real. Con otra carpeta de datos se abre junto a la habitual, en el puerto siguiente.
 
 ```powershell
 $env:VOLTSCOPE_PLAY='data\corte-monitor.csv'; $env:VOLTSCOPE_DATA="$env:TEMP\voltscope-prueba"; cargo run
 ```
 
-| Carpeta | Qué hay |
+| Carpeta | Contenido |
 |---|---|
-| `src/` | El programa: leer el UPS, decidir qué pasó, guardarlo, servir la página y el ícono |
-| `web/` | La página, sin librerías ni compilación: lo común en `base`, el dibujo en 3D en `ups3d`, y cada página en `now` y `pages`. Va adentro del ejecutable |
+| `src/` | El programa: lee el UPS, decide qué ocurrió, lo guarda, y sirve la página y el ícono |
+| `web/` | La página, sin librerías ni compilación: lo común en `base`, el dibujo en 3D en `ups3d`, y cada página en `now` y `pages`. Va dentro del ejecutable |
 | `assets/` | El ícono y los datos del ejecutable |
 | `data/` | [Grabaciones reales](data/README.md) de este UPS, que usan las pruebas |
 | `tools/` | La sonda de solo lectura con la que se investigó el UPS |

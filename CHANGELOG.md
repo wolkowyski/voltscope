@@ -2,6 +2,35 @@
 
 Lo más nuevo, arriba.
 
+## 1.1.0
+
+**Esquema eléctrico en vivo**
+- Una vista nueva en Ahora: el circuito del UPS como en un plano, con la energía circulando según lo que ocurre. Muestra la tensión de cada tramo, el escalón del transformador, si los relés están abiertos y el estado de la batería. Cada componente abre su página. También es lo que se ve en los equipos donde el dibujo en 3D no funciona.
+
+**Más datos a la vista**
+- Frecuencia, batería y temperatura junto a la tensión y el consumo. Los que no son reales van marcados.
+- El consumo cambia de color según la capacidad usada: verde hasta 49 %, amarillo de 50 a 79 %, naranja de 80 a 89 % y rojo desde 90 %.
+- Los gráficos de Ahora y del Historial muestran la tensión, el consumo, la batería o la frecuencia. La frecuencia y la batería se guardan a largo plazo desde esta versión.
+- Las ocho señales del UPS se rehicieron: un panel de luces con color que se actualiza con cada lectura, y qué significa cada una.
+- La temperatura fija de 25 °C está explicada: este modelo no tiene sensor. Si otro UPS informa valores que cambian, se muestran como reales.
+
+**Historial**
+- Comparación entre períodos: un día, semana, mes o año contra cualquier otro, con lo que mejoró o empeoró y la tensión de cada hora.
+- Los datos en una tabla, para ordenar, buscar y ver solo lo que estuvo fuera de lo normal.
+
+**Compra y garantías**
+- En Ajustes se cargan la fecha de compra, las garantías y cada cuánto se reemplaza la batería. VoltScope avisa un mes antes.
+
+**Textos**
+- Toda la aplicación usa un español neutro y más formal, sin regionalismos ni referencias a pruebas internas.
+
+**Arreglos**
+- La luz frontal del dibujo se veía recortada.
+- En «Cómo corrige el UPS», al pasar el mouse las líneas se encimaban. Ahora solo se destaca la que se señala, con sus valores.
+- El cambio de un componente a otro ya no se ve pixelado: uno se desvanece mientras llega el siguiente.
+- En la repetición de un corte, si el UPS estaba reduciendo la tensión, el texto decía que pasaba sin cambios.
+- En el laboratorio, con la ventana angosta, el botón de salir quedaba cortado y la unidad de una cuenta pasaba sola a otro renglón.
+
 ## 1.0.1
 
 - Con la ventana a la vista y sin usarla, por ejemplo en otro monitor, la línea entre lo que entra y lo que sale seguía corriendo y gastaba procesador y placa de video. Ahora se frena, como todo lo demás.

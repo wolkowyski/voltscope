@@ -27,7 +27,7 @@ It is made for the **TRV NEO 850 and 650**, sold in Argentina, which are Powerco
 
 | <img src="docs/img/icon-reads.svg" alt="" width="40"><br>It only reads | <img src="docs/img/icon-honest.svg" alt="" width="40"><br>It tells when a figure is not real | <img src="docs/img/icon-file.svg" alt="" width="40"><br>It is a single file |
 |---|---|---|
-| It sends something to the UPS only if you ask: silence the alarm or run a self-test. It cannot turn the outlets off. | What the UPS reports wrong is crossed out, with the reason. What is estimated is shown as a range. | 1.5 MB. No installer, drivers, administrator rights, accounts or internet. |
+| It sends something to the UPS only if you ask: silence the alarm or run a self-test. It cannot turn the outlets off. | What the UPS reports wrong is crossed out, with the reason. What is estimated is shown as a range. | 1.7 MB. No installer, drivers, administrator rights, accounts or internet. |
 
 ## Why it exists
 
@@ -56,6 +56,12 @@ The green band is the normal: 220 V, 8 % to each side. The stretches overlap bec
 
 ## At a glance
 
+### The circuit, live
+
+The same UPS as an electrical diagram: where the electricity goes right now, with the voltage of each stretch, the step of the transformer and how the battery is. Each component opens its own page.
+
+![The diagram with 194 V in: the mains, in blue, goes through the fuse and the relays, the transformer adds 28 V and the outlets get 222 V, in green. Below, the battery, the inverter, the controller and the PC](docs/img/diagram.webp)
+
 ### The lab
 
 A UPS that the page works out, to try things without risk: nothing gets to yours. You move the voltage that comes in, the watts that are plugged in or the age of the battery, and the UPS in 3D, the figures and the electricity respond as the real one would. Each control shows its sum.
@@ -81,13 +87,15 @@ Touch a part of the UPS taken apart to see it alone, close up and opened. Beside
 
 ### The rest
 
-| ![The watts of each half hour over the 510 that it can give, with the times that were not measured hatched](docs/img/power.webp) | ![A console, a monitor and a router added to what is used already: it fits, but barely](docs/img/plan.webp) |
+| ![The watts of each half hour over the 510 that it can give, in green, yellow, orange and red, with the times that were not measured hatched](docs/img/power.webp) | ![A console, a monitor and a router added to what is used already: it fits, but barely](docs/img/plan.webp) |
 |:---:|:---:|
-| **The consumption,** in percent, watts and VA, with what it adds up to per day and per month | **What if I plug this in?** Choose devices and it tells whether the UPS stands them and how long an outage would last |
-| ![A month hour by hour: each square has the colour of its voltage and the outages are in red](docs/img/history.webp) | ![Two rules joined by lines: what comes in at the top, what goes out at the bottom](docs/img/curve.webp) |
-| **The map of a month,** hour by hour, with the outages and the worst hours | **How your UPS corrects:** the slanted lines are the times that it moved the voltage |
+| **The consumption,** in percent, watts and VA, with what it adds up to per day and per month. The colour changes at 50, 80 and 90 % | **What else can I plug in?** Choose devices and it tells whether the UPS stands them and how long an outage would last |
+| ![Two weeks side by side: time within the normal, average, lowest, highest, outages and their difference](docs/img/compare.webp) | ![A month hour by hour: each square has the colour of its voltage and the outages are in red](docs/img/history.webp) |
+| **One time next to another:** a day, week, month or year against any other, with what got better or worse | **The map of a month,** hour by hour, with the outages and the best and worst hours |
 | ![The battery in 3D, what is known of it and its log with each outage](docs/img/battery.webp) | ![An outage close up: the voltage goes down in steps, the UPS raises it for some seconds and in the end the power goes out](docs/img/closeup.webp) |
-| **The battery,** what to believe of what the UPS says, and a log with its age and each outage | **The black box:** the 2 minutes before and the 2 after anything that happened |
+| **The battery:** how it really is, its age, its warranty and each outage that it faced | **The black box:** the 2 minutes before and the 2 after anything that happened |
+| ![Two rules joined by lines, what comes in at the top and what goes out at the bottom, with the one of 204 V pointed at: the UPS added 30 V](docs/img/curve.webp) | ![The eight lights that the UPS sends, with their colour and their meaning: mains present, correction active, no alerts](docs/img/signals.webp) |
+| **How the UPS corrects:** the slanted lines are the times that it moved the voltage | **The eight signals of the UPS,** live, with what each one means |
 
 <img src="docs/img/mini.webp" alt="194 V that go out as 222, 230 W, 44 %" align="right">
 
@@ -138,16 +146,24 @@ Neither UPSMON Pro nor any driver is needed: the one that Windows installs by it
 
 </details>
 
+<details>
+<summary><b>Turning the PC on by itself when the power comes back</b></summary>
+<br>
+
+It is set in the BIOS of the PC, as «Restore on AC Power Loss» or something like it: the name depends on the maker. With **Start with Windows** on, VoltScope measures again from that moment.
+
+</details>
+
 ## Page by page
 
 | Page | What is in it |
 |:---:|---|
-| <img src="docs/img/icon-now.svg" alt="" width="36"><br>**Now** | How much comes in, how much goes out, the difference and how much is used. The UPS in 3D, with the electricity running along the cables according to what is going on. The summary of today, the profile from the last 5 minutes to 24 hours, the last things that happened and the battery |
+| <img src="docs/img/icon-now.svg" alt="" width="36"><br>**Now** | How much comes in, how much goes out, the difference, how much is used and the frequency. The UPS in 3D or its electrical diagram, with the electricity running according to what is going on. The summary of today, the last events, the battery, and a chart of the voltage, the consumption, the battery or the frequency from the last 5 minutes to 24 hours |
 | <img src="docs/img/icon-power.svg" alt="" width="36"><br>**Consumption** | The watts and the VA over the ones that it can give, and how much is left before the limit. The kWh and the cost of today, of the month and by the end of it. And a list of devices to know what else you can plug in |
-| <img src="docs/img/icon-history.svg" alt="" width="36"><br>**History** | Each day, week, month or year: how much of the time it was fine, the extremes, the outages, how much the UPS corrected and the worst hours. It can be printed or downloaded for Excel |
+| <img src="docs/img/icon-history.svg" alt="" width="36"><br>**History** | Each day, week, month or year: how much of the time it was fine, the extremes, the outages, how much the UPS corrected and the worst hours. It can be compared with another time, sorted and filtered in a table, printed or downloaded for Excel |
 | <img src="docs/img/icon-data.svg" alt="" width="36"><br>**Data** | Everything that the UPS reports and what its manual says, what each thing means and how much it can be believed |
 | <img src="docs/img/icon-lab.svg" alt="" width="36"><br>**Lab** | A UPS that is worked out, to move the voltage, what you plug in and the age of the battery, and to cut its power |
-| <img src="docs/img/icon-settings.svg" alt="" width="36"><br>**Settings** | Outlets, which UPS you have, normal voltage, notifications, small window, price of the kWh, phone, looks, language and copy of the data. They save themselves |
+| <img src="docs/img/icon-settings.svg" alt="" width="36"><br>**Settings** | Outlets, which UPS you have, purchase and warranties, normal voltage, notifications, small window, price of the kWh, phone, looks, language and copy of the data. They save themselves |
 
 <details>
 <summary><b>What it writes down, and when Windows tells you</b></summary>
@@ -163,6 +179,7 @@ Neither UPSMON Pro nor any driver is needed: the one that Windows installs by it
 | Outlets off | There is power, but the UPS cut its output | At once |
 | The PC turned off suddenly | When it comes back, if nobody closed the program and the UPS had not told of an outage | No |
 | No data | 10 seconds without an answer. It is not mistaken for an outage | After 2 minutes |
+| Warranties and battery replacement | With the dates that are set in *Settings* | A month before, and on the day of the replacement |
 
 You choose which ones to hear about in *Settings*. Besides the events, every reading is kept, one each second or two. The last 7 days stay whole; after that, only what is around the outages, the spikes, the outlets turned off and the times when the PC turned off suddenly.
 
@@ -180,6 +197,8 @@ Each figure carries its mark, and tells why when you touch it. What was measured
 | **Not real**<br><img src="docs/img/mark-false.svg" alt="Dotted line" width="48"> | The UPS reports it, but it does not match what happens | Load percentage, battery charge, runtime, self-test, temperature, date |
 
 **The watts are an estimate.** The UPS only reports a percentage, and it falls short: with 10 %, the processor and the graphics card alone were already using more than 10 % of 510 W. VoltScope corrects it, and the sum can be wrong by 20 % to each side. It can be corrected in *Settings* with a plug-in meter, or with what [WattScope](https://github.com/wolkowyski/wattscope) says if it is open on the same PC.
+
+**The temperature is fixed on this model.** The NEO 850 reports 25.0 °C in every reading, because it has no sensor. Other Powercom units do measure it: if the value changes, VoltScope shows it as a real figure.
 
 ## How it is made
 
@@ -225,7 +244,7 @@ There are no accounts, telemetry or internet. The data can only be seen from the
 <summary><b>Where your data is, and how to move it or erase it</b></summary>
 <br>
 
-- Everything is kept in `%LOCALAPPDATA%\voltscope`, in text files: `config.txt`, `history.csv`, `events.csv`, `curve.csv` and the folder `detail`, with the black box. They are about 6 MB per year, plus some 12 MB of the last 7 days. In `webview`, Windows keeps what the window needs.
+- Everything is kept in `%LOCALAPPDATA%\voltscope`, in text files: `config.txt`, `history.csv`, `events.csv`, `curve.csv` and the folder `detail`, with the black box. They are about 9 MB per year, plus some 15 MB of the last 7 days. In `webview`, Windows keeps what the window needs.
 - To take it to another PC, in *Settings*, **Your data**, save a copy in a single file and bring it there. It adds to what there is without repeating anything. The key of the phone is not in it.
 - To erase everything: turn off *Start with Windows*, close it from the icon and delete that folder and the executable. If you let the phone in, delete the `voltscope` rule of the firewall too.
 

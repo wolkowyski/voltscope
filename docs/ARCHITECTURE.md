@@ -46,6 +46,7 @@ UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events 
 | `curve` | Cuántas veces salió cada tensión para cada una que entró |
 | `notices` | Cuándo avisar, y qué decir |
 | `config` | Lo que eligió el usuario |
+| `dates` | Las garantías y el cambio de batería: qué hay que avisar hoy |
 | `lang` | En qué idioma hablan los avisos, el menú y los errores |
 | `http` | La página y sus datos: la puerta de esta PC y la del celular |
 | `firewall` | Si Windows deja entrar al celular, y pedir el permiso |
@@ -90,10 +91,10 @@ En `%LOCALAPPDATA%\voltscope`, o en la carpeta que diga `VOLTSCOPE_DATA`:
 
 | Archivo | Cada línea |
 |---|---|
-| `history.csv` | Cinco minutos: comienzo, segundos medidos, y la mínima, el promedio y la máxima de la entrada, de la salida y de la carga. Las líneas de la 0.1 no tienen la salida ni las de la 0.2 la carga, y siguen valiendo |
+| `history.csv` | Cinco minutos: comienzo, segundos medidos, y la mínima, el promedio y la máxima de la entrada, de la salida, de la carga, de la frecuencia y de la batería. Las de versiones anteriores tienen menos columnas y siguen valiendo; si falta una en el medio, queda vacía |
 | `events.csv` | Un evento: tipo, comienzo, fin, peor tensión o cuánto corrigió, cuánto aguantaron las tomas y la curva de la batería |
 | `curve.csv` | Una tensión de entrada, una de salida y cuántas veces se vieron juntas |
-| `detail\<día>.csv` | Una lectura: milisegundos desde que empezó el día (UTC), entrada, salida, carga y tensión de la batería si vino. La última línea es `closed` si el programa se cerró bien |
+| `detail\<día>.csv` | Una lectura: milisegundos desde que empezó el día (UTC), entrada, salida, carga, tensión de la batería si vino y frecuencia, que no está en las anteriores a la 1.1. La última línea es `closed` si el programa se cerró bien |
 | `config.txt` | Un ajuste: `nombre=valor` |
 
 Al historial y a los eventos solo se les agregan líneas; los otros dos se reemplazan enteros. De un evento con varias líneas vale la última.
@@ -134,6 +135,10 @@ El relieve fluye solo, y más rápido cuanto más se mueve la tensión. Todo lo 
 
 **Cuánto puede dar viaja en la página.** El UPS no lo dice, así que lo elige el usuario y llega escrito en el `<html>`, igual que el idioma: los textos y las escalas se arman una sola vez con eso. Al cambiarlo, las páginas abiertas se cargan de nuevo.
 
+**Dos períodos se comparan por lo que se midió de cada uno.** Los tiempos van como parte del tiempo medido, no en horas, porque la PC no está prendida lo mismo todos los días. Si el período que se mira no terminó, el otro se corta en el mismo punto. Los cortes se cuentan enteros, y si se midió mucho más de uno que del otro, la página lo dice.
+
+**Las fechas se avisan una sola vez.** `dates` mira cada hora si falta un mes para que termine una garantía o si ya hay que cambiar la batería. Lo que avisó queda anotado en `config.txt`, en `reminded`: cambiar la fecha es otra fecha, y se avisa de nuevo.
+
 **Un corte repetido y el laboratorio son la misma página en otro momento.** `S.live` es siempre lo último que dijo el programa, y `S.now` lo que se muestra. Mientras se repite un corte, `S.now` sale de la caja negra; en el laboratorio, de los tres controles. El dibujo, los números y el fondo se comportan como si fuera ahora sin saberlo. `pretend.js` dice qué tiene que traer cada uno. Si se corta la luz de verdad, se cierran, y mientras tanto no se le puede dar ninguna orden al UPS.
 
 **La batería del laboratorio** es una fuente con una resistencia adentro: `V = E − I · r`, y como lo que se pide son watts, sale de una ecuación de segundo grado. Cuando no tiene solución, no hay corriente que dé esos watts y la tensión se hunde. Nueva resiste 23 mΩ, como dice la [ficha de la CSB GP1272](https://csb-battery.com/wp-content/uploads/2026/03/CSB-Datasheet-GP1272-01312026.pdf), y dura lo que dice su tabla. A los 3 años del manual conserva un 80 %, que es donde se la da por gastada. Desde ahí es un ejemplo, elegido para que termine como la que se midió: se hunde con un monitor.
@@ -153,25 +158,26 @@ No usa librerías ni se compila. Los scripts viajan juntos en un solo archivo, d
 | `live.js` | Las páginas y la conexión con el programa |
 | `motion.js` | Cómo se pasa de un estado a otro: páginas, números, botones y gráficos |
 | `sums.js` | De la carga a los watts, y cuánto suma un rato: extremos, promedio, energía, tiempo dentro de lo normal y eventos |
-| `ground.js`, `chart.js` | El relieve del fondo, y los perfiles de tensión |
+| `ground.js`, `chart.js`, `series.js` | El relieve del fondo, el perfil de tensión, y los de consumo, batería y frecuencia |
 | **`ups3d/`** | **El dibujo en 3D** |
 | `solid.js` | Las formas: cajas, tornos, cables, alambre enrollado |
 | `ups.js`, `inside.js` | La caja con sus cables, y lo que tiene adentro |
 | `engine.js` | WebGL: la luz, las sombras y qué se toca |
 | `scene.js`, `still.js` | Cómo se maneja el dibujo grande, y los más chicos |
 | **`now/`** | **La página de Ahora** |
-| `now.js`, `battery.js`, `orders.js` | Qué está pasando, la batería con su libreta, y lo que se le puede pedir al UPS |
+| `now.js`, `battery.js`, `orders.js` | Qué está pasando, la batería con su registro, y lo que se le puede pedir al UPS |
+| `diagram.js` | El esquema eléctrico en vivo. También es lo que se ve donde no hay WebGL 2 |
 | `parts.js`, `trials.js`, `part.js` | Cada pieza: qué se dice de ella, qué se puede probar, y cómo se muestra |
 | `pretend.js`, `replay.js`, `lab.js` | La página en otro momento: un corte repetido en 3D, y el laboratorio |
 | `hello.js` | La bienvenida |
-| **`pages/`** | **Las demás:** consumo (`power.js`, `plan.js`), historial (`history.js`, `week.js`, `closeup.js`), datos (`facts.js`, `curve.js`) y ajustes (`settings.js`, `phone.js`) |
+| **`pages/`** | **Las demás:** consumo (`power.js`, `plan.js`), historial (`history.js`, `week.js`, `closeup.js`, `table.js`, `compare.js`), datos (`facts.js`, `curve.js`) y ajustes (`settings.js`, `papers.js`, `phone.js`) |
 | `pair.html`, `pair.js` | Lo que ve un celular hasta que muestra su clave |
 
 El UPS está hecho a partir de las fotos y medidas del fabricante. Se ilumina como en un estudio: refleja lámparas que no se ven, y la sombra de los rincones sale de dividir lo que se ve en celdas, 72 de punta a punta, que solo se calculan cuando cambia. Para el UPS entero son de 5 mm; para un chip, de menos de medio. Las sombras y las lámparas se achican igual, así una pieza de 2 cm se ilumina como el UPS. Por dentro, el tipo y el tamaño de las partes son reales, pero no su lugar exacto, y la página lo dice.
 
 Para desarmarlo, cada pieza dice con qué parte va, y cada parte, cuánto se aleja y en qué momento. Los cables se estiran: una punta sigue a una parte y la otra a otra. Mientras se mueve, las sombras se calculan en cada cuadro y la de los rincones solo de a ratos, porque tarda más.
 
-**Una pieza sola.** La dirección dice cuál es: `#/ahora/relays`. La cámara se acerca, y lo demás se deshace grano a grano: así no hay que ordenar lo transparente de atrás para adelante. Lo que una pieza tiene adentro está siempre en el modelo, y se dibuja solo cuando su tapa se vuelve transparente. Cómo se hace cada una es real en su tipo, no una foto de la de este UPS, y la página lo dice.
+**Una pieza sola.** La dirección dice cuál es: `#/ahora/relays`. La cámara se acerca y lo demás se desvanece como una sola imagen: primero se dibuja qué tan cerca está cada punto, sin color, y después solo lo que quedó adelante, con su transparencia. Así no hay que ordenar los triángulos de atrás para adelante, ni se ve una pieza a través de sí misma. Al pasar de una pieza a otra, la primera se va antes de que llegue la segunda. Lo que una pieza tiene adentro está siempre en el modelo, y se dibuja solo cuando su tapa se vuelve transparente. Cómo se hace cada una es real en su tipo, no una foto de la de este UPS, y la página lo dice.
 
 **Lo que se prueba al costado pasa en la pieza.** Cada prueba le dice al dibujo cuánto se movió algo (`act.slides`) y por dónde corre la electricidad (`act.bits`). La chapa del relé, el disco de la alarma y las placas de la batería son sólidos aparte que se deslizan.
 
