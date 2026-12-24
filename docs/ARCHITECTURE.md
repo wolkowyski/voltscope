@@ -15,7 +15,7 @@ Que se pueda responder, con la PC prendida:
 
 | Principio | Qué implica |
 |---|---|
-| No puede hacer daño | Abre el UPS con permiso de lectura solamente. No hay ninguna orden en el código |
+| No hace daño | Abre el UPS con permiso de lectura. Para una orden que pide el usuario lo abre para escribir, la manda y lo cierra. Solo hay dos: la alarma y el autotest |
 | Nada inventado | Un dato que el UPS informa mal se muestra tachado, con el porqué. Un rato sin datos es un hueco, nunca 0 V |
 | Aguanta un corte | El principio de un corte llega al disco en el acto. Una línea a medio escribir no arruina la siguiente, y los ajustes se reemplazan enteros o no se tocan |
 | Liviano | Un ejecutable y una sola dependencia, `windows-sys`. La página frena las animaciones cuando no se la mira |
@@ -57,6 +57,7 @@ UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events 
 - Cada respuesta del UPS queda legible unos 0,4 s. Consultando cada 0,5 s se perdió una de cada tres.
 - Por eso se mira **un solo reporte cinco veces por segundo**, el que dice si la respuesta está completa, y recién ahí se lee el resto. Son unas 10 consultas por segundo.
 - Una respuesta vale si está completa, tiene el formato exacto y no cambió mientras se leía. Todo lo demás se descarta.
+- Busca primero la unidad conocida (`0D9F:0004`). Si hay otra de Powercom la prueba igual, y la página dice cuál es si no contesta algo que se entienda.
 - No se usan los campos HID para decidir: dieron 165 % de carga y sobrecarga sin que fuera cierto, y «con red» cuando no había.
 - **Si la PC durmió, no es que el UPS estuvo callado.** Se sabe comparando el reloj con el tiempo que la PC estuvo despierta. Un USB que tarda en contestar no se confunde con una siesta.
 
@@ -68,7 +69,7 @@ UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events 
 | Tensión baja o alta | Dos respuestas seguidas fuera de los límites | Cuando pasa 2 minutos adentro, con 2 V de margen. Se anota que terminó al empezar esos 2 minutos |
 | El UPS sube o baja la tensión | Dos respuestas seguidas con la salida a 10 V o más de la entrada, o a 2 V o más si además prende la señal de corrección. Sin contar los cortes | Dos seguidas sin eso |
 | Pico o caída breve | El valor de «falla» difiere 10 V o más de la entrada y está fuera de los límites | Es un instante. Mientras lo repita, es el mismo |
-| Cerca del límite | Dos respuestas seguidas con 90 % o más de los 510 W, estimado | Cuando pasa 2 minutos con menos de 85 % |
+| Cerca del límite | Dos respuestas seguidas con 90 % o más de los watts que puede dar, estimado | Cuando pasa 2 minutos con menos de 85 % |
 | Tomas apagadas | Dos respuestas seguidas sin salida, con red y sin un corte en curso | Dos seguidas con salida |
 | La PC se apagó de golpe | Al arrancar, si el programa no se había cerrado, la PC se prendió después de la última lectura y en esa había luz | Es un instante |
 | Sin datos | 10 s sin una respuesta válida | La primera respuesta válida |
@@ -107,7 +108,11 @@ Al historial y a los eventos solo se les agregan líneas; los otros dos se reemp
 
 El relieve fluye solo, y más rápido cuanto más se mueve la tensión. Todo lo que se mueve se frena cuando la página no está a la vista, y cada uno elige cuánto.
 
-**Los watts son una estimación y se nota.** El porcentaje que se muestra es el de los watts sobre los 510 que puede dar, no el que informa el UPS, que se queda corto. Se guarda el porcentaje que informa el UPS, no los watts: si la cuenta mejora o alguien la afina con un medidor, también se corrige lo que ya pasó. De dónde sale está en la [investigación](RESEARCH.md#el-porcentaje-de-carga-y-los-watts). La página los muestra como un rango y los redondea a decenas.
+**Los watts son una estimación y se nota.** El porcentaje que se muestra es el de los watts sobre los que puede dar, no el que informa el UPS, que se queda corto. Se guarda el porcentaje que informa el UPS, no los watts: si la cuenta mejora o alguien la afina con un medidor, también se corrige lo que ya pasó. De dónde sale está en la [investigación](RESEARCH.md#el-porcentaje-de-carga-y-los-watts). La página los muestra como un rango y los redondea a decenas.
+
+**Cuánto puede dar viaja en la página.** El UPS no lo dice, así que lo elige el usuario y llega escrito en el `<html>`, igual que el idioma: los textos y las escalas se arman una sola vez con eso. Al cambiarlo, las páginas abiertas se cargan de nuevo.
+
+**Un corte repetido es la misma página en otro momento.** `S.live` es siempre lo último que dijo el programa, y `S.now` lo que se muestra. Mientras se repite un corte, `S.now` sale de la caja negra, y el dibujo, los números y el fondo se comportan como ese día sin saberlo. Si se corta la luz de verdad, la repetición se cierra.
 
 **Dos idiomas, uno al lado del otro.** Cada texto se escribe en español y en inglés en el mismo lugar: `L("Hoy", "Today")` en los scripts, `data-en` en la página y `say!` en el programa. Una prueba busca español en la página en inglés. El idioma se guarda en la PC; un celular puede elegir el suyo.
 
@@ -123,12 +128,14 @@ No usa librerías ni se compila. Los scripts viajan juntos en un solo archivo, d
 | `motion.js` | Cómo se pasa de un estado a otro: páginas, números, botones y gráficos |
 | `sums.js` | De la carga a los watts, y cuánto suma un rato: extremos, promedio, energía, tiempo dentro de lo normal y eventos |
 | `now.js`, `power.js`, `history.js`, `facts.js`, `settings.js`, `phone.js` | Cada parte de la página |
-| `chart.js`, `curve.js` | Los perfiles y la curva del UPS |
-| `closeup.js` | Un momento de cerca, lectura por lectura |
+| `chart.js`, `curve.js`, `week.js` | Los perfiles, qué hace el UPS con cada tensión, y el mapa hora por hora |
+| `closeup.js`, `replay.js` | Un momento de cerca, lectura por lectura, y un corte repetido en 3D |
+| `battery.js`, `plan.js` | La batería con su libreta, y qué más se puede enchufar |
+| `orders.js` | Lo que se le puede pedir al UPS |
 | `hello.js` | La bienvenida, con su propio dibujo del UPS mientras se la ve |
 | `ground.js` | El relieve del fondo |
 | `parts.js` | Cada pieza por su cuenta: qué es, qué hizo, y algo para probar |
-| `solid.js`, `ups.js`, `engine.js`, `scene.js` | El dibujo en 3D: las formas, el UPS, WebGL y cómo se maneja |
+| `solid.js`, `ups.js`, `engine.js`, `scene.js`, `still.js` | El dibujo en 3D: las formas, el UPS, WebGL, cómo se maneja y los dibujos más chicos |
 | `pair.html`, `pair.js` | Lo que ve un celular hasta que muestra su clave |
 
 El UPS está hecho a partir de las fotos y medidas del fabricante. Se ilumina como en un estudio: refleja lámparas que no se ven, y la sombra de los rincones sale de dividir el modelo en celdas de 5 mm, que solo se calculan cuando cambia. Por dentro, el tipo y el tamaño de las partes son reales, pero no su lugar exacto, y la página lo dice.
@@ -136,6 +143,10 @@ El UPS está hecho a partir de las fotos y medidas del fabricante. Se ilumina co
 Para desarmarlo, cada pieza dice con qué parte va, y cada parte, cuánto se aleja y en qué momento. Los cables se estiran: una punta sigue a una parte y la otra a otra. Mientras se mueve, las sombras se calculan en cada cuadro y la de los rincones solo de a ratos, porque tarda más.
 
 **Una pieza sola.** La dirección dice cuál es: `#/ahora/relays`. La cámara se acerca, y lo demás se deshace grano a grano: así no hay que ordenar lo transparente de atrás para adelante. Lo que una pieza tiene adentro está siempre en el modelo, y se dibuja solo cuando su tapa se vuelve transparente. Cómo se hace cada una es real en su tipo, no una foto de la de este UPS, y la página lo dice.
+
+**Los dibujos chicos**, el de la batería y el de la ficha, empiezan cuando se los ve y se sueltan al cambiar de página: cada uno ocupa un lugar en la placa de video.
+
+**En la bienvenida, la cámara es el scroll.** Entre dos paradas está en el punto del camino que marca la página, y se dibuja con cada cuadro de la pantalla mientras se mueve. Antes saltaba de parada en parada, despacio y a 30 cuadros, y se sentía trabada.
 
 **Una página no se ve hasta que tiene algo para mostrar.** Primero se piden sus datos y después se cambia: vacía, se la veía comprimida por un instante.
 
@@ -147,9 +158,11 @@ La página se entera de cada cambio por una conexión que queda abierta (`/live`
 |---|---|---|
 | Dónde escucha | `127.0.0.1`, puertos 8887 a 8896 | Toda la red, puertos 8897 a 8906, solo si el usuario lo activa |
 | Quién entra | Páginas propias: revisa `Host` y `Origin` para que otro sitio abierto en el navegador no pueda | Direcciones de la red de la casa o de Tailscale, con la clave |
-| Qué puede | Todo | Mirar. No cambia ajustes ni recibe la clave |
+| Qué puede | Todo, también darle órdenes al UPS | Mirar. No cambia ajustes, no da órdenes ni recibe la clave |
 
 La clave tiene 80 bits y va en el código QR después del `#`, la parte de la dirección que el navegador no manda. Después queda en una cookie que ningún script puede leer. Cambiarla o desactivar el acceso corta en el momento a quien esté mirando.
+
+**Las órdenes.** `POST /order` acepta `alarm-on`, `alarm-off` y `test`; nada más. La alarma se lee antes de mandarla, porque cualquier valor la alterna. La versión de desarrollo hace como que las manda y no toca el UPS. La página no ofrece el autotest si en el último corte la batería no aguantó.
 
 El permiso del firewall lo pide Windows, una sola vez: vale para este programa, ese puerto y las redes privadas. VoltScope nunca corre como administrador.
 
@@ -158,8 +171,8 @@ El permiso del firewall lo pide Windows, una sola vez: vale para este programa, 
 | Qué | Necesita |
 |---|---|
 | Un día entero sin desconexiones | El cable USB nuevo. Si sigue igual, el problema es la placa USB del UPS |
-| Autonomía y salud de la batería propias, y apagar la PC antes que Windows | La batería nueva |
-| Órdenes al UPS: alarma, autotest, apagar y volver a prender, ahorro de energía y horarios | Probar las que faltan con la PC en la pared. Cómo las manda UPSMON está en la [investigación](RESEARCH.md#cómo-las-manda-upsmon-pro) |
+| Apagar la PC antes que Windows, y comparar la autonomía real con la calculada | La batería nueva |
+| Probar la alarma y el autotest desde VoltScope. Después, ver si suman el ahorro de energía y los horarios | La PC en la pared. Cómo las manda UPSMON está en la [investigación](RESEARCH.md#cómo-las-manda-upsmon-pro) |
 
 ## Riesgos conocidos
 

@@ -2,6 +2,38 @@
 
 Lo más nuevo, arriba.
 
+## 0.6.0
+
+**Un corte, paso a paso**
+- «Ver un corte paso a paso» repite un corte sobre el UPS desarmado: se va la luz, los relés sueltan la red, los transistores arman los 220 V y la batería cae como cayó. Lo que pasa en milésimas va en cámara lenta; lo demás, con lo que leyó la caja negra.
+- Si todavía no tuviste ninguno, vienen dos: el que grabamos con una batería agotada y un ejemplo con una sana.
+
+**La batería y su libreta**
+- La batería tiene su lugar en Ahora, en 3D y con sus celdas a la vista: si está puesta, si carga, con qué tensión, cuánto guarda y cuánto daría una nueva con lo que usás. Lo que el UPS dice y no es cierto va tachado.
+- Anotá qué día la pusiste: muestra su edad, cuánto le da el manual, cada corte que enfrentó y si se va cansando.
+
+**¿Y si enchufo esto?**
+- En Consumo, elegís equipos y dice si el UPS los aguanta, cuánto duraría un corte con una batería nueva y qué no va nunca ahí.
+
+**El botón del UPS**
+- Tocándolo en el dibujo se silencia la alarma o se hace un autotest. El autotest queda apagado si tu batería no aguantó el último corte, porque te apagaría la PC. Solo desde la PC.
+- Se puede apretar uno de mentira para ver qué hace el de verdad según cuánto lo mantengas.
+
+**Otros UPS**
+- En Ajustes elegís si es un NEO 650, un 850 u otro: cambian los límites, los porcentajes y los avisos.
+- Si encuentra otro Powercom prueba leerlo, y si no puede lo dice.
+
+**Más claro**
+- El UPS arranca de frente y en diagonal.
+- La bienvenida: el UPS se arma solo al entrar, la cámara sigue al scroll sin esperar, y lo que preguntaba en una lista se contesta ahí mismo.
+- «Dónde estás parado» muestra cuánto tiempo estuviste en cada tensión, sobre lo que hace el UPS en cada una.
+- Lo último que pasó: un corte ocupa su renglón entero, una baja lleva su color y lo que el UPS resolvió solo queda en segundo plano.
+- El consumo de 24 horas son barras de media hora, con los ratos sin medir rayados y una frase que lo resume.
+- La semana y el mes tienen un mapa, hora por hora.
+- «La curva de tu UPS» ahora es «Cómo corrige tu UPS»: dos reglas y una línea por cada tensión, derecha si la dejó pasar e inclinada si la movió.
+- La ficha del manual tiene al UPS en 3D con sus medidas.
+- Cada pieza suma la física que hay detrás, con tus números. La batería y el transformador tienen más detalle.
+
 ## 0.5.0
 
 **Pieza por pieza**

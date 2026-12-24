@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use crate::answer::{NEO_850, Power};
 use crate::events::{Kind, Limits};
 use crate::lang::Lang;
 use crate::notices::topic;
@@ -26,6 +27,10 @@ pub const TOPICS: [&str; 5] = ["outage", "range", "correction", "silent", "load"
 const DEAREST: f64 = 1e6;
 /// How far from the estimate a meter can be before it is a mistake.
 const GAUGES: std::ops::RangeInclusive<f64> = 0.4..=2.5;
+/// What the UPS that this protocol is used in can give.
+const SIZES: std::ops::RangeInclusive<f64> = 100.0..=5000.0;
+/// The batteries that the UPS had, each one with the day when it was put in.
+const BATTERIES: usize = 8;
 const NEW_KEY: &str = "new";
 const KEY_LENGTH: usize = 16;
 /// 32 letters that are not mistaken for one another, in case the key has to be typed.
@@ -55,6 +60,9 @@ pub struct Config {
     pub tariff: Option<f64>,
     /// The watts of a meter over the ones that were worked out at that moment: it corrects the estimate.
     pub gauge: Option<f64>,
+    pub power: Power,
+    /// `2027-01-15 name`, one after another, with `|` between them.
+    pub batteries: String,
 }
 
 impl Default for Config {
@@ -70,6 +78,8 @@ impl Default for Config {
             lang: Lang::default(),
             tariff: None,
             gauge: None,
+            power: NEO_850,
+            batteries: String::new(),
         }
     }
 }
@@ -95,6 +105,26 @@ fn number(value: &str, range: std::ops::RangeInclusive<f64>) -> Result<f64, Stri
     })
 }
 
+/// A day and what is written of it, or why not.
+fn battery(text: &str) -> Result<(), String> {
+    let (day, name) = text.split_once(' ').unwrap_or((text, ""));
+    let fits = |(i, b): (usize, u8)| match i {
+        4 | 7 => b == b'-',
+        _ => b.is_ascii_digit(),
+    };
+    let valid = day.len() == 10 && day.bytes().enumerate().all(fits);
+    if !valid {
+        return Err(say!("Falta el día.", "The day is missing."));
+    }
+    if name.chars().count() > LONGEST_NAME {
+        return Err(say!(
+            "El nombre puede tener hasta {LONGEST_NAME} letras.",
+            "The name can have up to {LONGEST_NAME} letters."
+        ));
+    }
+    Ok(())
+}
+
 impl Config {
     fn set(&mut self, name: &str, value: &str) -> Result<(), String> {
         match name {
@@ -104,6 +134,24 @@ impl Config {
             "tariff" => self.tariff = Some(number(value, 0.0..=DEAREST)?).filter(|t| *t > 0.0),
             "gauge" if value.is_empty() => self.gauge = None,
             "gauge" => self.gauge = Some(number(value, GAUGES)?),
+            "power" => {
+                let (va, watts) = value.split_once(',').unwrap_or((value, ""));
+                let va = number(va, SIZES)?;
+                let watts = number(watts, *SIZES.start()..=va)?;
+                self.power = Power { va, watts };
+            }
+            "batteries" => {
+                let all = value.split('|').filter(|one| !one.is_empty());
+                let all: Vec<&str> = all.map(str::trim).collect();
+                if all.len() > BATTERIES {
+                    return Err(say!(
+                        "Entran hasta {BATTERIES} baterías.",
+                        "There is room for {BATTERIES} batteries."
+                    ));
+                }
+                all.iter().try_for_each(|one| battery(one))?;
+                self.batteries = all.join("|");
+            }
             "lang" if value == Lang::English.id() => self.lang = Lang::English,
             "lang" => self.lang = Lang::Spanish,
             "notices" => self.notices = switch(value)?,
@@ -165,6 +213,11 @@ impl Config {
             ("lang".into(), self.lang.id().into()),
             ("tariff".into(), optional(self.tariff)),
             ("gauge".into(), optional(self.gauge)),
+            (
+                "power".into(),
+                format!("{},{}", self.power.va, self.power.watts),
+            ),
+            ("batteries".into(), self.batteries.clone()),
         ];
         let topics = TOPICS.iter().zip(self.topics);
         all.extend(topics.map(|(name, on)| (format!("notice_{name}"), switch(on))));
@@ -212,7 +265,7 @@ mod tests {
     fn what_is_saved_comes_back() {
         let dir = std::env::temp_dir().join(format!("voltscope-config-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let changes = "low=205\nhigh=235\nnotice_range=off\nwelcomed=on\noutlets=Alargue|PC|Monitor 1|\nlang=en\ntariff=150,5\ngauge=1.12";
+        let changes = "low=205\nhigh=235\nnotice_range=off\nwelcomed=on\noutlets=Alargue|PC|Monitor 1|\nlang=en\ntariff=150,5\ngauge=1.12\npower=650,390\nbatteries=2023-05-01 Ritar 7 Ah|2027-01-15";
         let config = Config::default().with(changes).unwrap();
         assert_eq!((config.lang, config.tariff), (Lang::English, Some(150.5)));
         config.save(&dir).unwrap();
@@ -261,6 +314,10 @@ mod tests {
             "tariff=-1",
             "gauge=0",
             "gauge=x",
+            "power=650",
+            "power=650,900",
+            "batteries=ayer",
+            "batteries=2027-1-5 x",
         ] {
             assert!(Config::default().with(changes).is_err(), "{changes}");
         }

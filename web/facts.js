@@ -2,7 +2,12 @@
 const TRUST = {
   firm: [
     L("Firme", "Solid"),
-    L("Lo comprobamos con mediciones en este UPS.", "We checked it with measurements on this UPS."),
+    IS_MEASURED
+      ? L("Lo comprobamos con mediciones en este UPS.", "We checked it with measurements on this UPS.")
+      : L(
+          "Lo comprobamos con mediciones en un NEO 850, que lleva la misma electrónica.",
+          "We checked it with measurements on a NEO 850, which has the same electronics.",
+        ),
   ],
   rough: [
     L("Orientativo", "Rough"),
@@ -178,10 +183,10 @@ const FACTS = {
       const [least, , most] = wattsNow()?.map((w) => nf0.format(shareOf(w))) ?? [];
       return least ? L(`Entre ${least} y ${most} %`, `Between ${least} and ${most} %`) : "";
     },
-    brief: L("De los 510 W que puede dar.", "Of the 510 W that it can give."),
+    brief: L(`De los ${MOST_W} W que puede dar.`, `Of the ${MOST_W} W that it can give.`),
     what: L(
-      "Son los watts que usan tus equipos sobre los 510 W que el UPS puede dar. Es lo que hay que mirar para saber cuánto margen te queda.",
-      "It is the watts that your devices use over the 510 W that the UPS can give. It is what to look at to know how much room is left.",
+      `Son los watts que usan tus equipos sobre los ${MOST_W} W que el UPS puede dar. Es lo que hay que mirar para saber cuánto margen te queda.`,
+      `It is the watts that your devices use over the ${MOST_W} W that the UPS can give. It is what to look at to know how much room is left.`,
     ),
     mind: () =>
       L(
@@ -200,8 +205,8 @@ const FACTS = {
     extremes: () => range(3, "%"),
     brief: L("Se queda corta: no la uses.", "It falls short: do not use it."),
     what: L(
-      "Es el porcentaje que manda el UPS, el mismo que muestran otros programas. Parece decir cuánto usás de los 510 W, pero no: con poco consumo marca mucho menos de lo que es.",
-      "It is the percentage that the UPS sends, the same one that other programs show. It seems to tell how much of the 510 W you use, but it does not: with little consumption it says much less than it is.",
+      `Es el porcentaje que manda el UPS, el mismo que muestran otros programas. Parece decir cuánto usás de los ${MOST_W} W, pero no: con poco consumo marca mucho menos de lo que es.`,
+      `It is the percentage that the UPS sends, the same one that other programs show. It seems to tell how much of the ${MOST_W} W you use, but it does not: with little consumption it says much less than it is.`,
     ),
     mind: () =>
       L(
@@ -227,15 +232,15 @@ const FACTS = {
         ? L(`Entre ${fmtW(watts[0])} y ${fmtW(watts[2])}`, `Between ${fmtW(watts[0])} and ${fmtW(watts[2])}`)
         : "";
     },
-    brief: L("Lo que usan tus equipos de los 510 W.", "What your devices use of the 510 W."),
+    brief: L(`Lo que usan tus equipos de los ${MOST_W} W.`, `What your devices use of the ${MOST_W} W.`),
     what: L(
       "Es la potencia real, la misma que cobra la distribuidora. El UPS no la informa: VoltScope la calcula con la carga que informa y la tensión de salida. No incluye la toma blanca.",
       "It is the real power, the one on the electricity bill. The UPS does not report it: VoltScope works it out from the load that it reports and the output voltage. It does not include the white outlet.",
     ),
     mind: () =>
       L(
-        "Si se acerca a 510 W, un corte puede apagar todo aunque la batería esté sana. Jugando, una PC con una placa de video grande llega sola.",
-        "If it gets close to 510 W, an outage can turn everything off even with a healthy battery. When gaming, a PC with a big graphics card gets there by itself.",
+        `Si se acerca a ${MOST_W} W, un corte puede apagar todo aunque la batería esté sana. Jugando, una PC con una placa de video grande llega sola.`,
+        `If it gets close to ${MOST_W} W, an outage can turn everything off even with a healthy battery. When gaming, a PC with a big graphics card gets there by itself.`,
       ),
     get why() {
       return S.config.gauge
@@ -257,7 +262,7 @@ const FACTS = {
       const watts = wattsNow();
       return watts ? `≈ ${nf0.format(roundTen(watts[1] / USUAL_FACTOR))} VA` : "—";
     },
-    extremes: () => L("De 850 VA", "Of 850 VA"),
+    extremes: () => L(`De ${MOST_VA} VA`, `Of ${MOST_VA} VA`),
     brief: L("La tensión por la corriente.", "The voltage times the current."),
     what: L(
       "Los VA son lo que tienen que aguantar los cables y el UPS; los watts, lo que de verdad se gasta. La diferencia es el factor de potencia de tus equipos. VoltScope supone 0,95, el de las fuentes de PC de hoy.",
@@ -277,24 +282,24 @@ const FACTS = {
     group: "out",
     name: L("Potencia máxima", "Highest power"),
     trust: "spec",
-    value: () => "510 W",
-    extremes: () => "850 VA",
+    value: () => `${MOST_W} W`,
+    extremes: () => `${MOST_VA} VA`,
     brief: L(
       "Lo que puede darles a tus equipos en un corte.",
       "What it can give to your devices in an outage.",
     ),
     what: L(
-      "Son dos límites a la vez: 510 W de potencia real y 850 VA de potencia aparente, que es la tensión por la corriente. El que se alcanza primero es el que manda.",
-      "They are two limits at once: 510 W of real power and 850 VA of apparent power, which is the voltage times the current. The one that is reached first is the one that counts.",
+      `Son dos límites a la vez: ${MOST_W} W de potencia real y ${MOST_VA} VA de potencia aparente, que es la tensión por la corriente. El que se alcanza primero es el que manda.`,
+      `They are two limits at once: ${MOST_W} W of real power and ${MOST_VA} VA of apparent power, which is the voltage times the current. The one that is reached first is the one that counts.`,
     ),
     mind: () =>
       L(
-        "Con una PC de escritorio, casi siempre manda el de los watts. Jugando, una con placa de video grande puede acercarse sola a los 510 W: los monitores se suman.",
-        "With a desktop PC, it is almost always the one of the watts. When gaming, one with a big graphics card can get close to 510 W by itself: the monitors add to it.",
+        `Con una PC de escritorio, casi siempre manda el de los watts. Jugando, una con placa de video grande puede acercarse sola a los ${MOST_W} W: los monitores se suman.`,
+        `With a desktop PC, it is almost always the one of the watts. When gaming, one with a big graphics card can get close to ${MOST_W} W by itself: the monitors add to it.`,
       ),
     why: L(
-      "Sale del manual del NEO 850: 850 VA por un factor de potencia de 0,6.",
-      "It comes from the manual of the NEO 850: 850 VA with a power factor of 0.6.",
+      `Sale de su manual o de su etiqueta: ${MOST_VA} VA por un factor de potencia de ${number(2).format(OWN_FACTOR)}.`,
+      `It comes from its manual or its label: ${MOST_VA} VA with a power factor of ${number(2).format(OWN_FACTOR)}.`,
     ),
   },
   factor: {
@@ -303,10 +308,13 @@ const FACTS = {
     trust: "spec",
     value: () => nf1.format(OWN_FACTOR),
     extremes: () => L("Del UPS, no de tus equipos", "Of the UPS, not of your devices"),
-    brief: L("Qué parte de los 850 VA son watts de verdad.", "What part of the 850 VA are real watts."),
+    brief: L(
+      `Qué parte de los ${MOST_VA} VA son watts de verdad.`,
+      `What part of the ${MOST_VA} VA are real watts.`,
+    ),
     what: L(
-      "Es lo que convierte sus VA en watts: 850 VA por 0,6 son 510 W. Es una característica del UPS, así que no cambia.",
-      "It is what turns its VA into watts: 850 VA times 0.6 is 510 W. It is a characteristic of the UPS, so it does not change.",
+      `Es lo que convierte sus VA en watts: ${MOST_VA} VA por ${number(2).format(OWN_FACTOR)} son ${MOST_W} W. Es una característica del UPS, así que no cambia.`,
+      `It is what turns its VA into watts: ${MOST_VA} VA times ${number(2).format(OWN_FACTOR)} is ${MOST_W} W. It is a characteristic of the UPS, so it does not change.`,
     ),
     mind: () =>
       L(
@@ -454,7 +462,7 @@ const FACTS = {
       "They are the factory data: what voltage it works with, how much current it can give and what battery it takes.",
     ),
     mind: () => "",
-    why: L("Coinciden con el manual del NEO 850.", "They match the manual of the NEO 850."),
+    why: L("Coinciden con su manual.", "They match its manual."),
   },
   runtime: {
     group: "false",
@@ -548,6 +556,7 @@ const FACTS = {
       ),
   },
   button: {
+    more: () => orderBox(),
     name: L("Botón del frente", "Front button"),
     what: L(
       "Prende el UPS si lo mantenés apretado hasta que se encienda la luz. Para apagarlo, lo mismo, hasta que se apague.",
@@ -591,8 +600,8 @@ const FACTS = {
     ),
     mind: () =>
       L(
-        "Si hacen clic a cada rato, tu tensión anda justo en el borde donde el UPS cambia de escalón. En Datos, «La curva de tu UPS» muestra cuál es.",
-        "If they click all the time, your voltage is right at the edge where the UPS changes its step. In Data, «The curve of your UPS» shows where it is.",
+        "Si hacen clic a cada rato, tu tensión anda justo en el borde donde el UPS cambia de escalón. En Datos, «Cómo corrige tu UPS» muestra cuál es.",
+        "If they click all the time, your voltage is right at the edge where the UPS changes its step. In Data, «How your UPS corrects» shows where it is.",
       ),
   },
   mosfets: {
@@ -745,21 +754,30 @@ function renderSignals() {
     setText(item.children[2], on == null ? "—" : on ? L("Sí", "Yes") : "No");
   });
 }
-/** What the manual of the NEO 850 says. */
+/** What its manual says, or what can be worked out from its power if it is another one. */
 const PLATE = [
-  [L("Potencia aparente", "Apparent power"), "850 VA"],
-  [L("Potencia real", "Real power"), "510 W"],
+  [L("Potencia aparente", "Apparent power"), `${MOST_VA} VA`],
+  [L("Potencia real", "Real power"), `${MOST_W} W`],
   [L("Factor de potencia", "Power factor"), nf1.format(OWN_FACTOR)],
-  [L("Corriente máxima", "Highest current"), L("3,86 A", "3.86 A")],
-  [L("Trabaja con la red", "Works with the mains"), L("165 a 275 V", "165 to 275 V")],
-  [L("Frecuencia", "Frequency"), "50 Hz ± 10 %"],
-  [L("Batería", "Battery"), L("12 V, 7,2 Ah", "12 V, 7.2 Ah")],
-  [L("Se recarga en", "Recharges in"), L("4 h, al 90 %", "4 h, to 90 %")],
-  [L("Autonomía", "Runtime"), L("9 a 11 min", "9 to 11 min")],
-  [L("Pasa a batería en", "Goes to battery in"), L("2 a 4 ms", "2 to 4 ms")],
-  [L("Corrige la tensión", "Corrects the voltage"), L("± 1 escalón", "± 1 step")],
-  [L("Aguanta de más", "Stands more"), "110 %, 1 min"],
+  [
+    L("Corriente máxima", "Highest current"),
+    `${number(2).format(Math.floor((MOST_VA / NOMINAL) * 100) / 100)} A`,
+  ],
+  ...(MODEL
+    ? [
+        [L("Trabaja con la red", "Works with the mains"), L("165 a 275 V", "165 to 275 V")],
+        [L("Frecuencia", "Frequency"), "50 Hz ± 10 %"],
+        [L("Corrige la tensión", "Corrects the voltage"), L("± 1 escalón", "± 1 step")],
+        [L("Pasa a batería en", "Goes to battery in"), L("2 a 4 ms", "2 to 4 ms")],
+        [L("Batería", "Battery"), `12 V, ${fmtHours(MODEL.ah)}`],
+        [L("Se recarga en", "Recharges in"), L("4 h, al 90 %", "4 h, to 90 %")],
+        [L("Autonomía, nueva", "Runtime, new"), `${MODEL.minutes.join(L(" a ", " to "))} min`],
+        [L("Aguanta de más", "Stands more"), "110 %, 1 min"],
+        [L("Pesa", "It weighs"), `${nf1.format(MODEL.kilos)} kg`],
+      ]
+    : []),
 ];
+$("plate-title").append(MODEL?.name ?? `${MOST_VA} VA`);
 const trustMark = (trust) =>
   el("span", { className: `trust ${trust}`, title: TRUST[trust][1] }, TRUST[trust][0]);
 
@@ -812,10 +830,15 @@ function renderFacts() {
 
 const sheet = $("fact-sheet");
 let sheetFact = null;
+let sheetFor = "";
 function renderSheet() {
   const f = FACTS[sheetFact],
     mind = f.mind(),
-    part = (title, text) => (text ? [el("h3", {}, title), el("p", {}, text)] : []);
+    wanted = JSON.stringify([sheetFact, f.value?.(), f.extremes?.(), mind, f.why]);
+  renderOrders();
+  if (sheetFor === wanted) return;
+  sheetFor = wanted;
+  const part = (title, text) => (text ? [el("h3", {}, title), el("p", {}, text)] : []);
   $("sheet-body").replaceChildren(
     el("h2", { id: "sheet-title" }, f.name),
     ...[
@@ -825,11 +848,13 @@ function renderSheet() {
       ...part(L("Qué es", "What it is"), f.what),
       ...part(L("Cuándo prestarle atención", "When to pay attention to it"), mind),
       ...part(L("Cuánto creerle", "How much to believe it"), f.why),
+      f.more?.(),
     ].filter(Boolean),
   );
 }
 function openFact(key) {
   sheetFact = key;
+  sheetFor = "";
   renderSheet();
   if (!sheet.open) sheet.showModal();
 }

@@ -11,7 +11,7 @@ const NEVER = L("Todavía no", "Not yet");
 
 /**
  * `look`: from where it is seen. `lead`: what it is. `now`: the colour and the words of what it is doing. `stats`: what
- * it did here. `mind`: what to have in mind. `tags`: the names of what it has within, with their place. `solid`: it has
+ * it did here. `mind`: what to have in mind. `physics`: the formula behind it, with the figures of now, and what it says. `tags`: the names of what it has within, with their place. `solid`: it has
  * nothing to open.
  */
 const PARTS = {
@@ -56,8 +56,20 @@ const PARTS = {
       "Con luz no hay forma de saber si está sana: el UPS muestra la tensión del cargador. Si en un corte cae por debajo de 11 V en segundos, hay que cambiarla. Lleva una de 12 V y 7 Ah.",
       "With power there is no way to know if it is healthy: the UPS shows the voltage of the charger. If in an outage it falls below 11 V in seconds, it has to be replaced. It takes one of 12 V and 7 Ah.",
     ),
+    physics: () => {
+      const ah = MODEL?.ah ?? 7.2,
+        watts = wattsNow()?.[1];
+      return [
+        `E = V · Q = 12 V × ${fmtHours(ah)} = ${nf0.format(12 * ah)} Wh`,
+        L(
+          `Las seis celdas están en serie: sus tensiones se suman, 6 × 2 V = 12 V, y por todas pasa la misma corriente.${watts ? ` Para dar los ${fmtW(watts)} de ahora tendría que entregar I = P / V, unos ${nf0.format(watts / ON_THE_WAY / 12)} A. Una de este tamaño se agota en minutos.` : ""}`,
+          `The six cells are in series: their voltages add up, 6 × 2 V = 12 V, and the same current goes through all of them.${watts ? ` To give the ${fmtW(watts)} of now it would have to deliver I = P / V, about ${nf0.format(watts / ON_THE_WAY / 12)} A. One of this size runs out in minutes.` : ""}`,
+        ),
+      ];
+    },
     tags: [
       [L("Una celda, 2 V", "One cell, 2 V"), [50, 86, 37]],
+      [L("Válvula", "Valve"), [50, 99.4, 115]],
       [L("Placas de plomo", "Lead plates"), [21, 46, 98]],
       [L("Puente entre celdas", "Bridge between cells"), [71, 87, 147]],
     ],
@@ -104,6 +116,19 @@ const PARTS = {
       "Es la pieza más pesada. Un zumbido parejo es normal, y también que esté tibio cuando corrige.",
       "It is the heaviest part. A steady hum is normal, and so is being warm while it corrects.",
     ),
+    physics: () => {
+      const r = fresh(),
+        by = correction();
+      return [
+        by
+          ? `V₂ / V₁ = N₂ / N₁ = ${r.output} / ${r.input} = ${number(2).format(r.output / r.input)}`
+          : "V₂ / V₁ = N₂ / N₁",
+        L(
+          "Es la ley de Faraday: el mismo campo magnético atraviesa los dos alambres, y cada vuelta aporta la misma tensión. Para subir un 14 % alcanza con usar 114 vueltas por cada 100. La potencia no cambia: si sube la tensión, baja la corriente en la misma proporción.",
+          "It is Faraday's law: the same magnetic field goes through both wires, and each turn gives the same voltage. To raise it 14 % it is enough to use 114 turns for each 100. The power does not change: if the voltage goes up, the current goes down by the same proportion.",
+        ),
+      ];
+    },
     tags: [
       [L("Núcleo de hierro", "Iron core"), [50, 61, 214]],
       [L("Pocas vueltas gruesas, 12 V", "A few thick turns, 12 V"), [34.4, 48, 214]],
@@ -149,6 +174,13 @@ const PARTS = {
       ];
     },
     mind: FACTS.relays.mind(),
+    physics: () => [
+      "B = μ · N · I / ℓ",
+      L(
+        "El imán de una bobina crece con la cantidad de vueltas N y con la corriente I, y el hierro lo multiplica. Por eso una bobina de 12 V que gasta menos de medio watt alcanza para mover una llave de 10 A y 250 V, sin que los dos circuitos se toquen nunca.",
+        "The magnet of a coil grows with its number of turns N and with the current I, and the iron multiplies it. That is why a 12 V coil that uses less than half a watt is enough to move a switch of 10 A and 250 V, without the two circuits ever touching.",
+      ),
+    ],
     tags: [
       [L("Bobina", "Coil"), [68, 112, 214.4]],
       [L("Chapa que se mueve", "Plate that moves"), [68, 118.4, 218]],
@@ -178,17 +210,28 @@ const PARTS = {
         [L("La última vez", "The last time"), ago(cuts, NEVER), ""],
         [
           L("Lo que pueden dar", "What they can give"),
-          "510 W",
+          `${MOST_W} W`,
           L("Según su manual", "According to its manual"),
         ],
         [
           L("Salen de la batería", "They take from the battery"),
           L("Más de 40 A", "Over 40 A"),
-          L("A 510 W y 12 V", "At 510 W and 12 V"),
+          L(`A ${MOST_W} W y 12 V`, `At ${MOST_W} W and 12 V`),
         ],
       ];
     },
     mind: FACTS.mosfets.mind(),
+    physics: () => {
+      const watts = wattsNow()?.[1] || MOST_W,
+        amps = watts / ON_THE_WAY / 12;
+      return [
+        `P = I² · R = (${nf0.format(amps)} A)² × 10 mΩ = ${number(1).format(amps ** 2 * 0.01)} W`,
+        L(
+          `Es el calor que harían con ${fmtW(watts)} a batería, si entre todos sumaran 10 milésimas de ohm, un valor típico. Con el doble de corriente el calor se multiplica por cuatro: de ahí el aluminio, y que haya varios en paralelo para repartirse la corriente.`,
+          `It is the heat that they would make with ${fmtW(watts)} on battery, if all together they had 10 thousandths of an ohm, a typical value. With twice the current the heat is four times as much: hence the aluminium, and several of them in parallel to share the current.`,
+        ),
+      ];
+    },
     tags: [
       [L("El silicio", "The silicon"), [13.8, 117, 213]],
       [L("Cobre que se lleva el calor", "Copper that takes the heat"), [14.4, 124, 191]],
@@ -218,6 +261,13 @@ const PARTS = {
       "Son, después de la batería, lo que primero envejece. Si alguna vez ves uno hinchado arriba, es hora de llevar el UPS a revisar. VoltScope no puede medirlos desde la PC.",
       "After the battery, they are the first thing to age. If you ever see one swollen at the top, it is time to have the UPS checked. VoltScope cannot measure them from the PC.",
     ),
+    physics: () => [
+      "Q = C · V,   ΔV = I · Δt / C",
+      L(
+        `Entre un pico y otro pasan 10 milésimas. Uno de 2200 µF que alimenta 0,3 A cae ΔV = 0,3 × 0,01 / 0,0022 = ${number(1).format(1.36)} V en ese rato; con el doble de capacidad, la mitad. En paralelo las capacidades se suman; en serie se suman sus inversas, al revés que las resistencias.`,
+        `Between one peak and the next there are 10 thousandths of a second. One of 2200 µF that feeds 0.3 A falls ΔV = 0.3 × 0.01 / 0.0022 = ${number(1).format(1.36)} V in that time; with twice the capacity, half of it. In parallel their capacities add up; in series, their inverses do, the opposite of resistors.`,
+      ),
+    ],
     tags: [
       [L("Aluminio y papel, enrollados", "Aluminium and paper, rolled up"), [33, BOARD_TOP + 19, 246]],
       [L("Una pata para cada lámina", "A leg for each sheet"), [34.6, BOARD_TOP - 1, 246]],
@@ -250,6 +300,13 @@ const PARTS = {
       ];
     },
     mind: FACTS.chip.mind(),
+    physics: () => [
+      L("escalón = rango / (2ⁿ − 1)", "step = range / (2ⁿ − 1)"),
+      L(
+        "El chip no ve volts, ve números: un conversor corta la tensión en escalones. Este UPS informa siempre de 2 en 2 volts, lo que daría un conversor de 8 bits repartiendo unos 510 V en 255 escalones. Es una deducción, pero explica por qué nunca vas a ver un número impar.",
+        "The chip does not see volts, it sees numbers: a converter cuts the voltage into steps. This UPS always reports 2 by 2 volts, which is what a converter of 8 bits would give by sharing some 510 V among 255 steps. It is a deduction, but it explains why you will never see an odd number.",
+      ),
+    ],
     tags: [
       [L("El chip de verdad", "The real chip"), [49.5, BOARD_TOP + 3, 226.6]],
       [L("Hilos más finos que un pelo", "Wires thinner than a hair"), [53, BOARD_TOP + 3.8, 219]],
@@ -276,6 +333,13 @@ const PARTS = {
       ];
     },
     mind: FACTS.beeper.mind(),
+    physics: () => [
+      L("λ = v / f = 343 m/s ÷ 2700 Hz ≈ 13 cm", "λ = v / f = 343 m/s ÷ 2700 Hz ≈ 13 cm"),
+      L(
+        "La cerámica es piezoeléctrica: si le ponés tensión se deforma, y si la deformás da tensión. Suelen sonar cerca de los 2700 Hz, porque ahí el disco resuena y con muy poca energía hace mucho ruido, justo donde el oído es más sensible.",
+        "The ceramic is piezoelectric: if you put a voltage on it, it bends, and if you bend it, it gives a voltage. They usually sound near 2700 Hz, because there the disc resonates and makes a lot of noise with very little energy, right where the ear is most sensitive.",
+      ),
+    ],
     tags: [
       [L("Disco que vibra", "Disc that vibrates"), [27, BOARD_TOP + 4.6, 262]],
       [L("Cerámica", "Ceramic"), [22.4, BOARD_TOP + 5.1, 258.6]],
@@ -310,6 +374,13 @@ const PARTS = {
       ];
     },
     mind: FACTS.usb.mind(),
+    physics: () => [
+      L("t = 64 bits ÷ 1,5 Mbit/s ≈ 43 µs", "t = 64 bits ÷ 1.5 Mbit/s ≈ 43 µs"),
+      L(
+        "Es un USB de baja velocidad, como el de un teclado viejo. Cada respuesta son 8 bytes, y viajan como diferencia de tensión entre dos hilos: si el cable toma ruido, lo toman los dos por igual y al restarlos desaparece. Un contacto flojo, en cambio, corta uno solo.",
+        "It is a low speed USB, like the one of an old keyboard. Each answer is 8 bytes, and they travel as a difference of voltage between two wires: if the cable picks up noise, both get the same and it disappears when they are subtracted. A loose contact, instead, cuts only one.",
+      ),
+    ],
     tags: [
       [L("Chip USB", "USB chip"), [20, 114, 258]],
       [L("Donde va el cable", "Where the cable goes"), [30, 125, 268]],
@@ -348,6 +419,19 @@ const PARTS = {
       ];
     },
     mind: FACTS.board.mind(),
+    physics: () => {
+      const r = fresh(),
+        watts = wattsNow()?.[1];
+      return [
+        watts
+          ? `ΣI = 0,   I = P / (V · cos φ) = ${nf0.format(roundTen(watts))} / (${r.output} × ${number(2).format(USUAL_FACTOR)}) = ${number(1).format(watts / r.output / USUAL_FACTOR)} A`
+          : "ΣI = 0",
+        L(
+          "Es la primera ley de Kirchhoff: en cada nudo de la placa, la corriente que entra es la que sale. Tus equipos cuelgan en paralelo de las tomas negras: todos reciben la misma tensión y sus corrientes se suman. Esa suma es la que el UPS tiene que poder dar.",
+          "It is the first law of Kirchhoff: at each node of the board, the current that comes in is the one that goes out. Your devices hang in parallel from the black outlets: all of them get the same voltage and their currents add up. That sum is what the UPS has to be able to give.",
+        ),
+      ];
+    },
     tags: ["mosfets", "relays", "chip", "caps", "buzzer"].map((key) => [
       TOLD[key]()[0],
       {
@@ -1070,10 +1154,13 @@ function showPart(key) {
 }
 function renderPart() {
   if (!partShown) return;
-  const { now, stats } = PARTS[partShown],
+  const { now, stats, physics } = PARTS[partShown],
     [tone, text] = fresh() ? now() : ["quiet", L("Sin datos del UPS", "No data from the UPS")];
   $("part-now").dataset.tone = tone;
   setText($("part-now"), text);
+  const [formula, why] = physics();
+  setText($("part-formula"), formula);
+  setText($("part-physics"), why);
   const cells = stats(),
     wanted = JSON.stringify(cells);
   if ($("part-stats").dataset.for !== wanted) {

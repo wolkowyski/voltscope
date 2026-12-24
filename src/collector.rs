@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -65,6 +66,8 @@ struct Inner {
     ranges: [Option<(f64, f64)>; 4],
     rating: Option<Rating>,
     extras: Option<Extras>,
+    /// Which one of the units of Powercom it is.
+    unit: String,
     /// When the UPS answered for the last time, or when this began.
     last: u64,
     connected: bool,
@@ -79,6 +82,8 @@ struct Inner {
 pub struct Hub {
     inner: Mutex<Inner>,
     changed: Condvar,
+    /// The figures that hardly change have to be read again now.
+    asked: AtomicBool,
     dir: PathBuf,
 }
 
@@ -121,6 +126,7 @@ impl Hub {
             ranges: [None; 4],
             rating: None,
             extras: None,
+            unit: String::new(),
             last: now,
             connected: false,
             began: now,
@@ -131,6 +137,7 @@ impl Hub {
         Self {
             inner: Mutex::new(inner),
             changed: Condvar::new(),
+            asked: AtomicBool::new(false),
             dir,
         }
     }
@@ -213,6 +220,11 @@ impl Hub {
                 "If the power goes out or the voltage is wrong, you will know here."
             ),
         });
+    }
+
+    /// Something was asked of the UPS: what it did has to show at once.
+    pub fn look_again(&self) {
+        self.asked.store(true, Ordering::Relaxed);
     }
 
     pub fn show_folder(&self) {
@@ -316,6 +328,7 @@ impl Hub {
 impl Inner {
     fn read(&mut self, now: u64, reading: Reading) {
         self.watch.gauge = self.config.gauge;
+        self.watch.power = Some(self.config.power);
         let news = self.watch.read(now, &reading, self.config.limits);
         self.note(news);
         self.reading = Some(reading);
@@ -423,21 +436,22 @@ impl Inner {
         let extras = self.extras.map_or("null".into(), |e| {
             let (year, month, day) = (1980 + (e.date >> 9), e.date >> 5 & 15, e.date & 31);
             format!(
-                r#"{{"beeper":{},"test":{},"date":"{year}-{month:02}-{day:02}","runtime":{}}}"#,
-                e.beeper, e.test, e.runtime
+                r#"{{"beeper":{},"test":{},"status":{},"date":"{year}-{month:02}-{day:02}","runtime":{}}}"#,
+                e.beeper, e.test, e.status, e.runtime
             )
         });
         let ranges = self.ranges.iter().map(|range| {
             range.map_or("null".into(), |(low, high)| format!("[{low:.1},{high:.1}]"))
         });
         format!(
-            r#"{{"config":{},"at":{},"reading":{reading},"volts":{},"charge":{},"temperature":{},"ranges":{},"rating":{rating},"extras":{extras},"connected":{},"drops":{},"began":{},"open":{},"noted":{}}}"#,
+            r#"{{"config":{},"at":{},"reading":{reading},"volts":{},"charge":{},"temperature":{},"ranges":{},"rating":{rating},"extras":{extras},"unit":{},"connected":{},"drops":{},"began":{},"open":{},"noted":{}}}"#,
             config.json(),
             self.last,
             n(self.volts, 1),
             n(self.charge, 0),
             n(self.temperature, 1),
             json::list(ranges),
+            json::text(&self.unit),
             self.connected,
             self.drops,
             self.began,
@@ -465,13 +479,14 @@ fn measure(hub: &Hub) {
         if ups.is_none() && long(tried, AGAIN) {
             tried = Some(awake());
             ups = Ups::connect();
-            if ups.is_some() {
+            if let Some(found) = &ups {
+                hub.change(|inner| inner.unit.clone_from(&found.unit));
                 hub.connection(true);
             }
         }
         if let Some(open) = &mut ups {
             let answer = open.next().and_then(|answer| {
-                if long(extras_at, EXTRAS) {
+                if hub.asked.swap(false, Ordering::Relaxed) || long(extras_at, EXTRAS) {
                     let extras = open.extras()?;
                     extras_at = Some(awake());
                     if hub.lock().extras != Some(extras) {

@@ -31,7 +31,7 @@ function paperOf(canvas, { from, to, bottom, top, under = 0 }) {
     y: (v) => pad.t + ((top - v) / (top - bottom)) * (end - pad.t),
   };
 }
-/** A line from side to side at a value, with its figure if it is one of the scale. `strong`: how much it is seen. */
+/** A line from side to side at a value, with its figure if it is one of the scale, or what is said in its place. `strong`: how much it is seen. */
 function drawLevel({ pen, k, pad, right, y }, v, strong, figure = true) {
   const at = Math.round(y(v)) + 0.5;
   pen.globalAlpha = strong;
@@ -44,7 +44,7 @@ function drawLevel({ pen, k, pad, right, y }, v, strong, figure = true) {
   if (!figure) return;
   pen.textAlign = "right";
   pen.fillStyle = colourOf("ink-2");
-  pen.fillText(v, pad.l - 9 * k, y(v));
+  pen.fillText(figure === true ? v : figure, pad.l - 9 * k, y(v));
 }
 /** A value that should not be crossed, with its name over the line or under it. */
 function drawLimit(paper, v, colour, name, up = 1) {

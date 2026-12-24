@@ -4,12 +4,22 @@
 //! was power when there was none.
 
 /// What turns the load that the UPS says into watts: it grows with the square of the current, and this many amps
-/// are its 100 % (docs/RESEARCH.md). web/sums.js has the same sum.
+/// are its 100 % in a NEO 850 (docs/RESEARCH.md). web/sums.js has the same sum.
 const FULL_AMPS: f64 = 2.77;
 /// Of the power supplies of today.
 const FACTOR: f64 = 0.95;
-/// The watts that the UPS can give, according to its manual.
-const MOST: f64 = 510.0;
+
+/// What a UPS can give, according to its manual.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Power {
+    pub va: f64,
+    pub watts: f64,
+}
+/// The TRV NEO 850, which is where everything was measured.
+pub const NEO_850: Power = Power {
+    va: 850.0,
+    watts: 510.0,
+};
 
 const STATUS: usize = 47;
 const RATING: usize = 22;
@@ -42,8 +52,9 @@ impl Reading {
     pub const CORRECTS: u8 = 1 << 5;
 
     /// How much of the watts that the UPS can give are in use, in percent. `gauge`: what a meter said over this.
-    pub fn used(&self, gauge: f64) -> f64 {
-        FULL_AMPS * (self.load / 100.0).sqrt() * self.output * FACTOR * gauge / MOST * 100.0
+    pub fn used(&self, gauge: f64, power: Power) -> f64 {
+        let amps = FULL_AMPS * (power.va / NEO_850.va) * (self.load / 100.0).sqrt();
+        amps * self.output * FACTOR * gauge / power.watts * 100.0
     }
 }
 
@@ -211,9 +222,16 @@ mod tests {
             panic!("a reading");
         };
         // 240 W of the 510: what the processor and the graphics card used at that moment, and the rest.
-        assert!((45.0..50.0).contains(&r.used(1.0)), "{}", r.used(1.0));
-        assert_eq!(r.used(1.5), r.used(1.0) * 1.5);
-        assert_eq!(Reading { output: 0.0, ..r }.used(1.0), 0.0);
+        let used = r.used(1.0, NEO_850);
+        assert!((45.0..50.0).contains(&used), "{used}");
+        assert_eq!(r.used(1.5, NEO_850), used * 1.5);
+        assert_eq!(Reading { output: 0.0, ..r }.used(1.0, NEO_850), 0.0);
+        // The same percentage of a smaller one is the same part of what it can give.
+        let small = Power {
+            va: 650.0,
+            watts: 390.0,
+        };
+        assert!((r.used(1.0, small) - used).abs() < 1e-9);
     }
 
     #[test]

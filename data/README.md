@@ -14,7 +14,7 @@ Lo que contestó un TRV NEO 850 real el 23-12-2026. Las hizo [`tools/ups_probe.p
 
 ## `ordenes-2026-12-23/`
 
-Una grabación por cada orden que se le mandó al UPS, en el segundo 4, con la PC en la pared. VoltScope no manda ninguna.
+Una grabación por cada orden que se le mandó al UPS, en el segundo 4, con la PC en la pared. VoltScope solo puede mandar la de la alarma y la del autotest.
 
 | Archivos | Orden |
 |---|---|

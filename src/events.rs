@@ -1,7 +1,7 @@
 //! Decides what is worth writing down: outages, voltage out of range, what the UPS does to correct it,
 //! short glitches, and the times when the UPS did not answer, which are not outages.
 
-use crate::answer::{Battery, Reading};
+use crate::answer::{Battery, NEO_850, Power, Reading};
 use crate::json;
 
 /// Below this there is no mains, whatever the flags say: with its battery spent, the UPS reported 0 V
@@ -269,6 +269,8 @@ pub fn join(events: Vec<Event>) -> Vec<Event> {
 pub struct Watch {
     /// What a meter said of the consumption over what is worked out here, if there was one.
     pub gauge: Option<f64>,
+    /// What the UPS can give, if it is not a NEO 850.
+    pub power: Option<Power>,
     /// An outage, or a voltage out of range.
     mains: Track,
     /// The UPS raising the voltage, or lowering it.
@@ -317,7 +319,7 @@ impl Watch {
         let correction = correction(r).filter(|_| !outage);
         self.correction.read(now, correction, soon, &mut news);
         let least = self.load.open.as_ref().map_or(HEAVY, |_| LIGHTER);
-        let used = r.used(self.gauge.unwrap_or(1.0));
+        let used = r.used(self.gauge.unwrap_or(1.0), self.power.unwrap_or(NEO_850));
         let heavy = (used >= least).then_some(Kind::Load);
         self.load.read(now, heavy, (SURE, CALM), &mut news);
         if let Some(event) = &mut self.load.open {

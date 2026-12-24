@@ -10,8 +10,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use crate::collector::Hub;
-use crate::lang::Lang;
-use crate::{firewall, json, lang, tray};
+use crate::config::Config;
+use crate::ups::{Order, Ups};
+use crate::{firewall, json, say, tray};
 
 /// The scripts of the page, each one with its topic. They travel as one: that way they share what they
 /// define, and nothing can happen on the page while only some of them have arrived.
@@ -24,14 +25,20 @@ const APP_JS: &str = concat!(
     include_str!("../web/ups.js"),
     include_str!("../web/engine.js"),
     include_str!("../web/scene.js"),
+    include_str!("../web/still.js"),
     include_str!("../web/chart.js"),
     include_str!("../web/power.js"),
+    include_str!("../web/plan.js"),
     include_str!("../web/curve.js"),
     include_str!("../web/facts.js"),
+    include_str!("../web/orders.js"),
     include_str!("../web/now.js"),
+    include_str!("../web/battery.js"),
     include_str!("../web/parts.js"),
+    include_str!("../web/week.js"),
     include_str!("../web/history.js"),
     include_str!("../web/closeup.js"),
+    include_str!("../web/replay.js"),
     include_str!("../web/phone.js"),
     include_str!("../web/settings.js"),
     include_str!("../web/hello.js"),
@@ -179,12 +186,14 @@ impl Request {
     }
 }
 
-/// The page begins in the language that was chosen, so that it is never seen in the other one.
-fn html(text: &str) -> String {
-    match lang::current() {
-        Lang::Spanish => text.into(),
-        Lang::English => text.replacen(r#"<html lang="es""#, r#"<html lang="en""#, 1),
-    }
+/// The page begins knowing the language that was chosen and what the UPS can give, so that it is never seen with others.
+fn html(text: &str, config: &Config) -> String {
+    let (lang, power) = (config.lang.id(), config.power);
+    let start = format!(
+        r#"<html lang="{lang}" data-power="{},{}""#,
+        power.va, power.watts
+    );
+    text.replacen(r#"<html lang="es""#, &start, 1)
 }
 
 /// The figures of WattScope, which measures the PC, if it is open: they help to correct the estimate.
@@ -205,7 +214,7 @@ fn look(stream: &mut TcpStream, hub: &Hub, path: &str, phone: bool) -> Option<st
         "/curve" => (JSON, hub.curve_json()),
         "/version" => (TEXT, format!("{NAME}{}", env!("CARGO_PKG_VERSION"))),
         "/icon.png" => return Some(respond(stream, "200 OK", "image/png", ICON)),
-        _ if let Some((_, kind, body)) = page => (*kind, html(body)),
+        _ if let Some((_, kind, body)) = page => (*kind, html(body, &hub.config())),
         _ if let Some(times) = path.strip_prefix("/detail?from=") => {
             let (from, to) = times.split_once("&to=")?;
             (JSON, hub.detail_json(from.parse().ok()?, to.parse().ok()?))
@@ -239,6 +248,17 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
             Ok(()) => answer(TEXT, ""),
             Err(why) => respond(&mut stream, "400 Bad Request", TEXT, why.as_bytes()),
         },
+        ("POST", "/order") => {
+            let order = Order::parse(request.body.trim());
+            let unknown = || say!("Esa orden no existe.", "There is no such order.");
+            match order.ok_or_else(unknown).and_then(Ups::order) {
+                Ok(()) => {
+                    hub.look_again();
+                    answer(TEXT, "")
+                }
+                Err(why) => respond(&mut stream, "409 Conflict", TEXT, why.as_bytes()),
+            }
+        }
         ("POST", "/notice") => {
             hub.try_notice();
             answer(TEXT, "")
@@ -294,9 +314,12 @@ fn handle_phone(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
         }
         ("GET", "/icon.png") => respond(&mut stream, "200 OK", "image/png", ICON),
         ("GET", "/pair.js") => respond(&mut stream, "200 OK", SCRIPT, PAIR_JS.as_bytes()),
-        ("GET", "/") if !welcome => {
-            respond(&mut stream, "200 OK", HTML, html(PAIR_HTML).as_bytes())
-        }
+        ("GET", "/") if !welcome => respond(
+            &mut stream,
+            "200 OK",
+            HTML,
+            html(PAIR_HTML, &hub.config()).as_bytes(),
+        ),
         _ if !welcome => respond(&mut stream, "401 Unauthorized", TEXT, b"key needed"),
         ("GET", "/live") => {
             PHONES_LOOKING.fetch_add(1, Ordering::Relaxed);
@@ -483,6 +506,7 @@ mod tests {
             "POST /autostart",
             "POST /phone/allow",
             "POST /notice",
+            "POST /order",
             "POST /folder",
             "GET /phone",
             "GET /wattscope",

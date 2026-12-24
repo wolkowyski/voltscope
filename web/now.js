@@ -63,13 +63,32 @@ function tellEvent(e) {
       )
     : lasted;
 }
+/** How much each one matters: what left you without power stands out, and what the UPS solved by itself hardly shows. */
+const WEIGHT = { outage: 3, died: 3, off: 3, high: 2, low: 2, load: 2 };
+/** The figure that tells it without reading: how far it got, or how long it was. */
+function figureOf(e) {
+  const long = e.end || isGoing(e) ? duration(untilOf(e) - e.start) : null;
+  return {
+    outage: () => long ?? (seenOf(e) ? duration(seenOf(e)) : "0 V"),
+    off: () => long ?? "0 V",
+    died: () => L("Se apagó", "Turned off"),
+    low: () => fmtV(e.worst),
+    high: () => fmtV(e.worst),
+    glitch: () => fmtV(e.worst),
+    load: () => `${nf0.format(e.worst)} %`,
+    boost: () => (e.worst ? `+${fmtV(e.worst)}` : ""),
+    trim: () => (e.worst ? `−${fmtV(e.worst)}` : ""),
+    silent: () => long ?? "",
+  }[e.kind]();
+}
 function eventItem(e) {
   const title = (isGoing(e) && GOING_ON[e.kind]) || TITLES[e.kind];
   return el(
     "li",
-    { data: { tone: e.kind } },
-    icon(e.kind),
+    { data: { tone: e.kind, weight: WEIGHT[e.kind] ?? 1 } },
+    el("span", { className: "badge" }, icon(e.kind)),
     el("div", {}, el("strong", {}, title), el("p", {}, tellEvent(e))),
+    el("b", { className: "event-figure" }, figureOf(e)),
     el(
       "div",
       { className: "event-side" },
@@ -101,7 +120,10 @@ function listEvents(box, events, more = "") {
     more,
   ]);
   if (box.dataset.has === wanted) {
-    events.forEach((e, i) => setText(box.children[i].querySelector("p"), tellEvent(e)));
+    events.forEach((e, i) => {
+      setText(box.children[i].querySelector("p"), tellEvent(e));
+      setText(box.children[i].querySelector(".event-figure"), figureOf(e));
+    });
     return false;
   }
   box.dataset.has = wanted;
@@ -203,195 +225,219 @@ function renderToday() {
   $("today").replaceChildren(...cells.map((cell) => tally(...cell)));
 }
 
-const RULER = [150, 290]; // the volts at its ends
+/* Where you stand: how long it was at each voltage, over what the UPS does there. */
+const RULER = [156, 284]; // the volts at its ends
+/** What the UPS does from a voltage to the next one. Its ends are the ones of its manual; its steps, the ones that were measured. */
 const ZONES = [
-  { key: "lowest", name: L("A batería", "On battery"), tone: "outage", to: () => UPS_LOW },
-  { key: "low", name: L("Baja", "Low"), tone: "low", to: () => S.config.low },
-  { key: "normal", name: "Normal", tone: "normal", to: () => S.config.high },
-  { key: "high", name: L("Alta", "High"), tone: "high", to: () => UPS_HIGH },
-  { key: "highest", name: L("A batería", "On battery"), tone: "outage", to: () => RULER[1] },
+  {
+    key: "lowest",
+    icon: "battery",
+    name: L("A batería", "On battery"),
+    tone: "outage",
+    from: RULER[0],
+    to: UPS_LOW,
+    title: L(`Menos de ${UPS_LOW} V: a batería`, `Under ${UPS_LOW} V: on battery`),
+    told: L(
+      `Deja la red, igual que en un corte. Parece mucho margen, y sale de su manual: con ${UPS_LOW} V todavía puede sumar su escalón y entregar unos ${Math.round(UPS_LOW * 1.14)} V, que una fuente de PC aguanta bien. Más abajo ya no le alcanza.`,
+      `It leaves the mains, as in an outage. It seems a wide margin, and it is in its manual: with ${UPS_LOW} V it can still add its step and give some ${Math.round(UPS_LOW * 1.14)} V, which a PC power supply stands well. Further down it is no longer enough.`,
+    ),
+  },
+  {
+    key: "raised",
+    icon: "boost",
+    name: L("La sube", "Raises it"),
+    tone: "low",
+    from: UPS_LOW,
+    to: RAISES,
+    title: L(
+      `De ${UPS_LOW} a ${RAISES} V: la sube un escalón`,
+      `${UPS_LOW} to ${RAISES} V: raises it one step`,
+    ),
+    told: L(
+      `Le suma un 14 % con el transformador, sin tocar la batería, y la suelta recién cerca de ${LETS_GO} V. Tiene un solo escalón para subir: los UPS más caros traen dos, y corrigen más fino.`,
+      `It adds 14 % with the transformer, without touching the battery, and lets go only near ${LETS_GO} V. It has a single step to raise it: more expensive UPS have two, and correct more finely.`,
+    ),
+  },
+  {
+    key: "same",
+    icon: "next",
+    name: L("Pasa como viene", "Goes straight through"),
+    tone: "normal",
+    from: RAISES,
+    to: LOWERS,
+    title: L(
+      `De ${RAISES} a ${LOWERS} V: pasa como viene`,
+      `${RAISES} to ${LOWERS} V: goes straight through`,
+    ),
+    told: L(
+      "Es donde conviene estar siempre. El UPS no hace nada con la tensión: solo filtra los picos y mantiene cargada la batería.",
+      "It is where it is good to always be. The UPS does nothing with the voltage: it only filters the spikes and keeps the battery charged.",
+    ),
+  },
+  {
+    key: "lowered",
+    icon: "trim",
+    name: L("La baja", "Lowers it"),
+    tone: "high",
+    from: LOWERS,
+    to: UPS_HIGH,
+    title: L(
+      `De ${LOWERS} a ${UPS_HIGH} V: la baja un escalón`,
+      `${LOWERS} to ${UPS_HIGH} V: lowers it one step`,
+    ),
+    told: L(
+      `Le saca un 13 %: con ${UPS_HIGH} V entrega unos ${Math.round(UPS_HIGH * 0.87)} V. El resto de la casa la recibe entera, y eso acorta la vida de lámparas y electrodomésticos. Dónde empieza sale de los manuales de otros Powercom: en este UPS todavía no se vio.`,
+      `It takes away 13 %: with ${UPS_HIGH} V it gives some ${Math.round(UPS_HIGH * 0.87)} V. The rest of the house gets it whole, and that shortens the life of lamps and appliances. Where it begins comes from the manuals of other Powercom: it has not been seen on this UPS yet.`,
+    ),
+  },
+  {
+    key: "highest",
+    icon: "battery",
+    name: L("A batería", "On battery"),
+    tone: "outage",
+    from: UPS_HIGH,
+    to: RULER[1],
+    title: L(`Más de ${UPS_HIGH} V: a batería`, `Over ${UPS_HIGH} V: on battery`),
+    told: L(
+      "Se separa de la red para que no pase. Si llegás a ver esto, desenchufá lo que no esté protegido.",
+      "It separates from the mains so that it does not go through. If you ever see this, unplug what is not protected.",
+    ),
+  },
 ];
-const ZONE_TOLD = {
-  lowest: [
-    L("Demasiado baja", "Too low"),
-    L(
-      "Por debajo de 165 V el UPS deja de usar la red y pasa a batería, igual que en un corte.",
-      "Below 165 V the UPS stops using the mains and goes to its battery, as in an outage.",
+/** Seconds at each voltage, two by two: each five minutes give theirs between their lowest and their highest, most of them near their average. */
+function hoursAt(volts) {
+  const at = new Map();
+  for (const [, seconds, low, average, high] of volts) {
+    const places = [];
+    for (let v = Math.round(low / 2) * 2; v <= high; v += 2) {
+      const far = v < average ? (average - v) / (average - low + 2) : (v - average) / (high - average + 2);
+      places.push([v, 1 - far]);
+    }
+    const all = places.reduce((sum, [, much]) => sum + much, 0);
+    for (const [v, much] of places) at.set(v, (at.get(v) ?? 0) + (seconds * much) / all);
+  }
+  return at;
+}
+let zoneAsked = null, // the one that somebody touched
+  hillFor = "";
+const placeOnRuler = (v) => placeOf(v, ...RULER);
+$("ruler").append(
+  el(
+    "div",
+    { className: "hill" },
+    svg(
+      "svg",
+      { viewBox: "0 0 1000 200", preserveAspectRatio: "none", "aria-hidden": "true" },
+      svg("defs", {}, svg("linearGradient", { id: "hill-colours" })),
+      svg("path", { id: "hill-path", fill: "url(#hill-colours)" }),
     ),
-  ],
-  low: [
-    L("Baja", "Low"),
-    L(
-      "Los equipos siguen andando. Cerca de los 200 V, el UPS empieza a subirla un escalón para las tomas negras. Es común cuando hace calor y todo el barrio prende el aire: en Historial podés ver a qué hora del día pasa más.",
-      "The devices go on working. Near 200 V, the UPS begins to raise it one step for the black outlets. It is common when it is hot and the whole neighbourhood turns the air conditioning on: in History you can see at what time of the day it happens most.",
-    ),
-  ],
-  normal: [
-    "Normal",
-    L(
-      "Es donde tendría que estar siempre. Moverse unos volts dentro de esta zona no es ningún problema.",
-      "It is where it should always be. Moving a few volts within this zone is no problem at all.",
-    ),
-  ],
-  high: [
-    L("Alta", "High"),
-    L(
-      "Exige a las fuentes y acorta la vida de lámparas y electrodomésticos. Cerca de los 240 V, el UPS la baja un escalón para las tomas negras, pero el resto de la casa la recibe entera.",
-      "It strains power supplies and shortens the life of lamps and appliances. Near 240 V, the UPS lowers it one step for the black outlets, but the rest of the house gets it whole.",
-    ),
-  ],
-  highest: [
-    L("Demasiado alta", "Too high"),
-    L(
-      "Por encima de 275 V el UPS se separa de la red y pasa a batería. Si llegás a ver esto, desenchufá lo que no esté protegido.",
-      "Above 275 V the UPS separates from the mains and goes to its battery. If you ever see this, unplug what is not protected.",
-    ),
-  ],
-};
-let rulerFor = "";
-function renderRuler() {
-  const box = $("ruler"),
-    place = (v) => placeOf(v, ...RULER),
-    wanted = `${S.config.low},${S.config.high}`;
-  if (rulerFor !== wanted) {
-    rulerFor = wanted;
-    let from = RULER[0];
-    const zones = ZONES.map((z) => {
-      const share = z.to() - from;
-      from = z.to();
-      return el(
+    el("div", { className: "here out", hidden: true }, el("b")),
+    el("div", { className: "here", hidden: true }, el("b")),
+  ),
+  el(
+    "div",
+    { className: "zones" },
+    ZONES.map((z) =>
+      el(
         "button",
         {
           type: "button",
-          style: { "--share": share, "--zone": `var(--${z.tone})` },
-          title: z.name,
-          "aria-label": z.name,
+          style: { "--share": z.to - z.from, "--zone": `var(--${z.tone})` },
+          title: z.title,
           data: { zone: z.key },
         },
-        z.name,
-      );
-    });
-    const edges = [UPS_LOW, S.config.low, NOMINAL, S.config.high, UPS_HIGH].map((v) =>
-      el("span", { className: "edge", style: { left: place(v) } }, `${v}`),
-    );
-    box.replaceChildren(
-      el(
-        "div",
-        { className: "scale" },
-        el("div", { className: "zones" }, ...zones),
-        ...edges,
-        el("div", { className: "span-today", hidden: true }),
-        el("div", { className: "here", hidden: true }, el("b")),
-        el("div", { className: "here out", hidden: true }, el("b")),
-      ),
-      el(
-        "p",
-        { id: "zone-told", className: "note foot", role: "status" },
-        L(
-          "La marca de abajo va de la más baja a la más alta de hoy.",
-          "The mark below goes from the lowest to the highest of today.",
-        ),
-      ),
-    );
-  }
-  const r = fresh(),
-    [here, out] = box.querySelectorAll(".here"),
-    today = box.querySelector(".span-today"),
-    { low, high } = sumUp(S.volts, [], midnight(), Date.now());
-  here.hidden = !r;
-  out.hidden = !correction();
-  if (r) {
-    here.style.left = place(r.input);
-    out.style.left = place(r.output);
-    setText(here.firstChild, L(`Entra ${fmtV(r.input)}`, `In ${fmtV(r.input)}`));
-    setText(out.firstChild, L(`Sale ${fmtV(r.output)}`, `Out ${fmtV(r.output)}`));
-  }
-  today.hidden = !low;
-  if (low) {
-    today.style.left = place(low.v);
-    today.style.width = `calc(${place(high.v)} - ${place(low.v)})`;
-    today.title = L(`Hoy, ${between(low.v, high.v)}`, `Today, ${between(low.v, high.v)}`);
-  }
-}
-$("ruler").addEventListener("click", (e) => {
-  const key = e.target.dataset?.zone;
-  if (!key) return;
-  for (const b of $("ruler").querySelectorAll("[data-zone]"))
-    b.toggleAttribute("aria-current", b === e.target);
-  $("zone-told").replaceChildren(el("strong", {}, `${ZONE_TOLD[key][0]}. `), ZONE_TOLD[key][1]);
-});
-
-/** Only an outage says how the battery is: this tells what it did in the last one. */
-function renderBattery() {
-  const box = $("battery"),
-    last = allEvents().find((e) => e.kind === "outage" && e.curve.length > 1);
-  const wanted = last ? [last.start, last.curve.length, last.held, last.end, tookPc(last)].join() : "none";
-  if (box.dataset.for === wanted) return;
-  box.dataset.for = wanted;
-  if (!last) {
-    box.replaceChildren(
-      el("p", { className: "battery-said" }, L("Todavía no se puede saber", "It cannot be known yet")),
-      el(
-        "p",
-        {},
-        L(
-          "Con luz, el UPS muestra la tensión del cargador y marca 100 % aunque la batería esté agotada. En el próximo corte, VoltScope va a medir cómo responde y te lo va a mostrar acá.",
-          "With power, the UPS shows the voltage of the charger and says 100 % even if the battery is spent. In the next outage, VoltScope will measure how it responds and show it here.",
-        ),
-      ),
-    );
-    return;
-  }
-  const { curve, held } = last,
-    first = curve[0][1],
-    lowest = Math.min(...curve.map((p) => p[1])),
-    long = seenOf(last),
-    died = tookPc(last);
-  // Nobody turns a PC off in so few seconds: it was left without power.
-  const spent = (held != null && held < 60000) || (lowest < 11 && long < 60000) || (died && long < 15000);
-  const X = (t) => 34 + (t / Math.max(long, 1000)) * 350,
-    Y = (v) => 12 + ((14 - Math.min(Math.max(v, 9), 14)) / 5) * 104;
-  box.replaceChildren(
-    el(
-      "p",
-      { className: "battery-said", data: { tone: spent ? "outage" : "normal" } },
-      spent
-        ? L("Está agotada: hay que cambiarla", "It is spent: it has to be replaced")
-        : L("Respondió bien en el último corte", "It responded well in the last outage"),
-    ),
-    el(
-      "p",
-      {},
-      L(
-        `${when(last.start)}: pasó de ${fmtV1(first)} a ${fmtV1(lowest)} en ${duration(long)}${held != null ? `, y aguantó ${duration(held)} en total` : died ? ", y ahí se apagó la PC" : ""}.`,
-        `${when(last.start)}: it went from ${fmtV1(first)} to ${fmtV1(lowest)} in ${duration(long)}${held != null ? `, and it held for ${duration(held)} in all` : died ? ", and there the PC turned off" : ""}.`,
+        icon(z.icon),
+        el("span", {}, z.name),
       ),
     ),
-    svg(
-      "svg",
-      {
-        class: "curve",
-        viewBox: "0 0 400 140",
-        role: "img",
-        "aria-label": L(
-          `Tensión de la batería durante el corte, de ${fmtV1(first)} a ${fmtV1(lowest)}`,
-          `Voltage of the battery during the outage, from ${fmtV1(first)} to ${fmtV1(lowest)}`,
-        ),
-      },
-      ...[14, 12, 10].flatMap((v) => [
-        svg("line", { class: v === 10 ? "dead" : "axis", x1: 34, x2: 392, y1: Y(v), y2: Y(v) }),
-        svg("text", { x: 0, y: Y(v) + 4 }, `${v} V`),
-      ]),
-      svg("polyline", {
-        class: "line",
-        points: curve.map(([t, v]) => `${X(t).toFixed(1)},${Y(v).toFixed(1)}`).join(" "),
-      }),
-      ...(curve.length < 30 ? curve.map(([t, v]) => svg("circle", { cx: X(t), cy: Y(v), r: 3.5 })) : []),
-      svg("text", { x: 34, y: 136 }, L("Se corta la luz", "The power goes out")),
-      svg("text", { x: 392, y: 136, "text-anchor": "end" }, duration(long)),
+  ),
+  el(
+    "div",
+    { className: "edges", "aria-hidden": "true" },
+    [UPS_LOW, RAISES, NOMINAL, LOWERS, UPS_HIGH].map((v) =>
+      el("span", { style: { left: placeOnRuler(v) } }, v === NOMINAL ? `${v} V` : `${v}`),
     ),
+  ),
+  el("p", { id: "zone-told", className: "zone-told", role: "status" }),
+);
+function renderHill() {
+  const wanted = JSON.stringify([S.volts.length, S.volts.at(-1), S.config.low, S.config.high]);
+  if (hillFor === wanted) return;
+  hillFor = wanted;
+  const at = hoursAt(S.volts),
+    most = Math.max(...at.values(), 1),
+    X = (v) => ((v - RULER[0]) / (RULER[1] - RULER[0])) * 1000,
+    // The square root lets see the few minutes that were far from the usual.
+    points = [];
+  for (let v = RULER[0] - 2; v <= RULER[1] + 2; v += 2)
+    points.push([X(v), 200 - Math.sqrt((at.get(v) ?? 0) / most) * 176]);
+  const curve = points
+    .slice(1)
+    .map(([x, y], i) => `S${(x - 6).toFixed(1)} ${y.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`)
+    .join("");
+  $("hill-path").setAttribute("d", `M${points[0].join(" ")}${curve}V200H0Z`);
+  const { low, high } = S.config;
+  $("hill-colours").replaceChildren(
+    ...[
+      [low, "low"],
+      [low, "normal"],
+      [high, "normal"],
+      [high, "high"],
+    ].map(([v, tone]) => svg("stop", { offset: placeOnRuler(v), style: `stop-color: var(--${tone})` })),
   );
 }
+function renderRuler() {
+  renderHill();
+  const r = fresh(),
+    [out, here] = $("ruler").querySelectorAll(".here"),
+    by = correction();
+  here.hidden = !r || r.input < 50;
+  out.hidden = here.hidden || !by;
+  if (!here.hidden) {
+    here.style.left = placeOnRuler(r.input);
+    out.style.left = placeOnRuler(r.output);
+    setText(here.firstChild, L(`Entran ${fmtV(r.input)}`, `In: ${fmtV(r.input)}`));
+    setText(out.firstChild, L(`Salen ${fmtV(r.output)}`, `Out: ${fmtV(r.output)}`));
+    // Near an end its name would leave the page.
+    for (const one of [here, out]) one.dataset.side = parseFloat(one.style.left) > 50 ? "right" : "left";
+  }
+  // While it corrects, it is still in that zone even if what comes in left it.
+  const now = !r
+      ? null
+      : by
+        ? ZONES[by > 0 ? 1 : 3]
+        : r.input < 50
+          ? ZONES[0]
+          : ZONES.find((z) => r.input < z.to || z.key === "highest"),
+    told = ZONES.find((z) => z.key === zoneAsked) ?? now;
+  for (const b of $("ruler").querySelectorAll("[data-zone]")) {
+    b.toggleAttribute("data-now", b.dataset.zone === now?.key);
+    b.setAttribute("aria-pressed", b.dataset.zone === told?.key);
+  }
+  const key = `${told?.key} ${told === now}`;
+  if ($("zone-told").dataset.for === key) return;
+  $("zone-told").dataset.for = key;
+  $("zone-told").replaceChildren(
+    ...(told
+      ? [
+          el(
+            "strong",
+            {},
+            told === now ? L(`Ahora. ${told.title}. `, `Now. ${told.title}. `) : `${told.title}. `,
+          ),
+          told.told,
+        ]
+      : [
+          L("Tocá una zona para saber qué hace el UPS ahí.", "Touch a zone to know what the UPS does there."),
+        ]),
+  );
+}
+$("ruler").addEventListener("click", (e) => {
+  const key = e.target.closest("[data-zone]")?.dataset.zone;
+  if (!key) return;
+  zoneAsked = key;
+  renderRuler();
+});
 
 let newest = null; // the last thing that is on the list: whatever comes after it is told with a flash
 function renderLatest() {
@@ -435,11 +481,13 @@ function renderTop() {
     $("link-text"),
     !S.alive
       ? L("VoltScope no contesta", "VoltScope does not answer")
-      : r
-        ? L("En vivo", "Live")
-        : S.now?.connected
-          ? L("El UPS no contesta", "The UPS does not answer")
-          : L("UPS desconectado", "UPS disconnected"),
+      : replay.on
+        ? L("Repetición", "Replay")
+        : r
+          ? L("En vivo", "Live")
+          : S.now?.connected
+            ? L("El UPS no contesta", "The UPS does not answer")
+            : L("UPS desconectado", "UPS disconnected"),
   );
   const said = r
     ? [nf0.format(r.input), by ? (by > 0 ? "boost" : "trim") : "next", `${nf0.format(r.output)} V`]
@@ -448,15 +496,23 @@ function renderTop() {
     $("glance").dataset.for = said.join();
     $("glance").replaceChildren(...said.map((one, i) => (i === 1 ? icon(one) : el("b", {}, one))));
   }
-  document.title = r ? `${nf0.format(r.input)} V, VoltScope` : "VoltScope";
+  document.title = replay.on
+    ? L("Repetición, VoltScope", "Replay, VoltScope")
+    : r
+      ? `${nf0.format(r.input)} V, VoltScope`
+      : "VoltScope";
 }
 function renderNow() {
   renderTop();
   if ($("ahora").hidden) return;
-  const { title, more } = status();
+  const { title, more } = replay.on ? sceneSaid() : status();
   setText($("verdict"), title);
   setText($("verdict-more"), more);
   renderLevels();
+  if (replay.on) {
+    renderCallouts();
+    return;
+  }
   renderToday();
   renderCallouts();
   renderRuler();

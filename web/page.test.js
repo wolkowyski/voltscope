@@ -38,10 +38,25 @@ const node = (tag) => ({
   },
 });
 /** The page with a reading and what is going on, as the collector would tell them. */
-function page({ input = 220, output = 220, load = 22, open = [], alive = true, lang = "es", config } = {}) {
+function page({
+  input = 220,
+  output = 220,
+  load = 22,
+  open = [],
+  alive = true,
+  lang = "es",
+  power = "850,510",
+  config,
+} = {}) {
   const context = createContext({
     remote: false,
-    document: new Proxy({}, { get: (_, name) => (name === "createElement" ? node : anything) }),
+    document: new Proxy(
+      {},
+      {
+        get: (_, name) =>
+          ({ createElement: node, documentElement: { dataset: { power } } })[name] ?? anything,
+      },
+    ),
     lang,
     localStorage: { getItem: () => null },
     matchMedia: () => ({ matches: false }),
@@ -66,11 +81,11 @@ function page({ input = 220, output = 220, load = 22, open = [], alive = true, l
     ),
   });
   const names =
-    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, wattsOf, shareOf, eventItem, charted, changesOf, storyOf, PARTS, TRIALS, seenWith, offsetOf, isKept, stepsOf, curveSaid, METERS, Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD, TRUST, GROUPS, SIGNALS, PLATE, TITLES, ZONE_TOLD, PANES, YOURS";
+    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, wattsOf, shareOf, eventItem, charted, changesOf, storyOf, PARTS, TRIALS, seenWith, offsetOf, isKept, stepsOf, curveSaid, METERS, Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD, TRUST, GROUPS, SIGNALS, PLATE, TITLES, ZONES, PANES, DEVICES, NEVER_THERE, SAMPLES, scenesOf, replayed, replay, minutesOf, planSaid, halfHours, hoursAt, hoursOf, batteryNow, AIMS, MODEL";
   const app = runInContext(`${scripts.map(read).join("")};({ ${names} })`, context);
   const reading = { input, fault: input, output, load, hertz: 49.7, bits: 8 };
   app.adopt({
-    config: { low: "202", high: "238", outlets: "|PC||", tariff: "", gauge: "", ...config },
+    config: { low: "202", high: "238", outlets: "|PC||", tariff: "", gauge: "", batteries: "", ...config },
     at: Date.now(),
     reading,
     open,
@@ -394,12 +409,122 @@ test("the curve finds where the UPS changes its step", () => {
   assert.equal(stepsOf([[220, 220, 50]]).both, null);
 });
 
-/** Every text that hangs from something, however deep. */
+/** Every text that hangs from something, however deep. What draws something to use (`more`) is not only text. */
 function* textsOf(thing) {
   if (typeof thing === "string") yield thing;
   else if (typeof thing === "function") yield* textsOf(thing());
-  else if (thing && typeof thing === "object") for (const one of Object.values(thing)) yield* textsOf(one);
+  else if (thing && typeof thing === "object")
+    for (const [name, one] of Object.entries(thing)) if (name !== "more") yield* textsOf(one);
 }
+test("an outage that is played again goes scene by scene, as it was read", () => {
+  const { SAMPLES, scenesOf, replay, replayed, status, S, AIMS, VIEWS } = page();
+  for (const [id, { points }] of Object.entries(SAMPLES)) {
+    const scenes = scenesOf(points);
+    assert.ok(scenes.length >= 6, id);
+    for (const [i, one] of scenes.entries()) {
+      assert.ok(one.to >= one.from && one.lasts > 0, `${id} ${i}`);
+      assert.ok(!i || one.from >= scenes[i - 1].from, `${id} ${i} goes on`);
+      assert.ok(AIMS[one.hot] && [...VIEWS.replay.left, ...VIEWS.replay.right].includes(one.hot), one.hot);
+    }
+  }
+  // With the spent one the outlets are left without voltage, and with the healthy one the power is back.
+  assert.equal(scenesOf(SAMPLES.agotada.points).at(-1).from, 7000);
+  assert.equal(scenesOf(SAMPLES.sana.points).at(-1).from, 62000);
+  // One that turned the PC off has nothing after its last reading.
+  const cut = [
+    [-1500, 210, 210, 20, 13.7],
+    [0, 0, 220, 20, 12.1],
+    [1500, 0, 220, 20, 11.2],
+  ];
+  assert.equal(scenesOf(cut).at(-1).from, 1500);
+  assert.deepEqual(scenesOf([[0, 210, 210, 20, 13.7]]), []);
+  // While it plays, the page tells that moment, and the one of now is kept.
+  Object.assign(replay, { on: "agotada", points: SAMPLES.agotada.points, scenes: [{}], at: 4000, begun: 1 });
+  S.now = replayed(S.live);
+  assert.deepEqual([status().tone, S.now.volts, S.live.reading.input], ["battery", 10.3, 220]);
+});
+
+test("a new battery lasts less the more is used, as its table says", () => {
+  const { minutesOf, planSaid } = page();
+  assert.ok(Math.abs(minutesOf(189 * 0.8) - 10) < 0.01);
+  assert.ok(minutesOf(100) > minutesOf(200) && minutesOf(200) > minutesOf(500));
+  assert.equal(minutesOf(0), null);
+  // What the manual says of the NEO 850: from 9 to 11 minutes with an office PC and its monitor.
+  assert.ok(minutesOf(150) > 9 && minutesOf(150) < 11);
+  assert.deepEqual(
+    [0, 200, 450, 530, 570, 700].map((w) => planSaid(w)[0]),
+    ["quiet", "normal", "high", "outage", "outage", "outage"],
+  );
+});
+
+test("another UPS changes what it can give, everywhere", () => {
+  const { MODEL, FACTS, planSaid, wattsOf } = page({ power: "650,390" });
+  assert.equal(MODEL.name, "NEO 650");
+  assert.equal(FACTS.power.value(), "390 W");
+  assert.equal(planSaid(400)[0], "outage");
+  assert.ok(wattsOf(20, 220)[1] < page().wattsOf(20, 220)[1]);
+});
+
+test("each half hour and each voltage add up what was measured", () => {
+  const { halfHours, hoursAt, hoursOf } = page(),
+    start = Math.floor(Date.now() / 36e5) * 3600 - 7200,
+    five = (i, volts, load) => [
+      start + i * 300,
+      300,
+      volts - 4,
+      volts,
+      volts + 4,
+      volts,
+      volts,
+      volts,
+      load,
+      load,
+      load,
+    ];
+  const volts = [five(0, 220, 10), five(1, 220, 40), five(6, 200, 10)],
+    bars = halfHours(volts, 0);
+  assert.equal(bars.length, 2);
+  assert.deepEqual([bars[0][4], bars[1][4]], [600, 300]);
+  assert.ok(bars[0][3] > bars[0][2] && bars[1][2] < bars[0][2]);
+  const at = hoursAt(volts),
+    seconds = [...at.values()].reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(seconds - 900) < 1e-6);
+  assert.ok(at.get(220) > at.get(216));
+  const { hours, cuts } = hoursOf(
+    volts,
+    [going("outage", { start: start * 1000 + 5 })],
+    start * 1000,
+    start * 1000 + 864e5,
+  );
+  assert.equal([...hours.values()][0].seconds, 900);
+  assert.deepEqual([...cuts.values()], [1]);
+});
+
+test("the battery is judged by its own outages, not by the ones of the one before", () => {
+  const start = new Date("2026-06-10T12:00").getTime(),
+    cut = {
+      kind: "outage",
+      start,
+      end: start + 9e4,
+      held: 7000,
+      curve: [
+        [500, 13.6],
+        [3500, 10.3],
+      ],
+    };
+  const stateWith = (batteries) => {
+    const { S, batteryNow } = page({ config: { batteries } });
+    S.events = [cut];
+    return batteryNow().state;
+  };
+  assert.equal(stateWith(""), "spent");
+  assert.equal(stateWith("2024-01-01 Original"), "spent");
+  assert.equal(stateWith("2024-01-01 Original|2026-07-01 Nueva"), "unknown");
+  // One that turned the PC off at once left no curve, and it tells it all the same.
+  Object.assign(cut, { end: null, held: null, curve: [] });
+  assert.equal(stateWith(""), "spent");
+});
+
 test("in English nothing is left in Spanish", () => {
   const spanish =
     /[áéíóúñ¿¡]|\b(el|la|los|las|de|del|que|con|una|sin|por|suma|saca|sube|baja|alta|hoy|nada|nunca|corte|cortes|veces)\b/i;
@@ -420,13 +545,21 @@ test("in English nothing is left in Spanish", () => {
       "SIGNALS",
       "PLATE",
       "TITLES",
-      "ZONE_TOLD",
+      "ZONES",
+      "DEVICES",
+      "NEVER_THERE",
+      "SAMPLES",
       "PARTS",
       "METERS",
     ])
       for (const text of textsOf(name === "METERS" ? app.METERS.map((m) => m.name) : app[name]))
         assert.ok(!spanish.test(text), `${name}: ${text}`);
     for (const text of textsOf(app.status())) assert.ok(!spanish.test(text), text);
+    for (const { points } of Object.values(app.SAMPLES))
+      for (const { short, title, text } of app.scenesOf(points)) {
+        const told = typeof text === "function" ? text({ input: 194, output: 222, volts: 11 }, 9000) : text;
+        for (const one of [short, title, told]) assert.ok(!spanish.test(one), one);
+      }
     const moment = readings([0, 204, 204], [2, 180, 210], [4, 180, 210, 60], [6, 0, 0], [30, 210, 210]);
     for (const [, text] of app.changesOf(moment)) assert.ok(!spanish.test(text), text);
     for (const kind of Object.keys(app.TITLES))

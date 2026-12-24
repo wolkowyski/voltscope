@@ -1,8 +1,10 @@
-/* ---------- the curve of the UPS ---------- */
+/* ---------- how the UPS corrects ---------- */
 // What came out for each voltage that came in, since VoltScope measures. Nobody publishes where this UPS changes its
-// step: here it can be seen.
+// step: here it can be seen. Two rules, one over the other: a straight line is a voltage that went through as it came, and a
+// slanted one, a voltage that the UPS moved.
 let curveCells = [],
-  curveFor = "";
+  curveFor = "",
+  curveAsked = null; // the voltage that is pointed at
 const RARE = 3; // fewer times than this is a reading in the middle of a change
 /** What it did with a voltage: raise it, lower it or let it through. */
 const doesOf = ([input, output]) => (output - input >= 10 ? "up" : input - output >= 10 ? "down" : "same");
@@ -40,34 +42,65 @@ function curveSaid({ raised, straight, both }) {
       )
     : L("Se va a ir dibujando con cada lectura.", "It will draw itself with each reading.");
 }
+/** For each voltage that came in, what most often came out while it did the same thing. */
+function bundlesOf(cells) {
+  const best = new Map();
+  for (const cell of cells) {
+    const name = `${cell[0]} ${doesOf(cell)}`,
+      one = best.get(name);
+    if (!one) best.set(name, [...cell]);
+    else {
+      const times = one[2] + cell[2];
+      if (cell[2] > one[2]) one[1] = cell[1];
+      one[2] = times;
+    }
+  }
+  return [...best.values()].sort((a, b) => a[2] - b[2]);
+}
 function renderCurve() {
   const box = $("ups-curve"),
     r = fresh(),
-    wanted = JSON.stringify([curveCells, r?.input, r?.output, S.config.low, S.config.high]);
+    now = r?.output >= 50 && r.input >= UPS_LOW ? [r.input, r.output] : null,
+    wanted = JSON.stringify([curveCells, now, S.config.low, S.config.high, curveAsked, innerWidth < 700]);
   if (wanted === curveFor) return;
   curveFor = wanted;
   const cells = curveCells.filter(([, output, times]) => times >= RARE && output >= 50),
-    steps = stepsOf(cells);
-  setText($("ups-curve-note"), curveSaid(steps));
-  const volts = [
-      ...cells.flatMap(([a, b]) => [a, b]),
-      S.config.low,
-      S.config.high,
-      ...(r?.input >= UPS_LOW ? [r.input] : []),
-    ],
-    least = Math.floor((Math.min(...volts) - 4) / 10) * 10,
-    most = Math.ceil((Math.max(...volts) + 4) / 10) * 10;
-  const [W, H, left, foot] = innerWidth < 700 ? [420, 360, 40, 44] : [860, 420, 52, 44],
-    X = (v) => left + ((v - least) / (most - least)) * (W - left - 12),
-    Y = (v) => 12 + ((most - v) / (most - least)) * (H - foot - 12),
-    line = (from, to, name) =>
-      svg("line", { class: name, x1: X(from[0]), y1: Y(from[1]), x2: X(to[0]), y2: Y(to[1]) }),
-    text = (x, y, said, more = {}) => svg("text", { x, y, ...more }, said);
-  const marks = [];
-  for (let v = least; v <= most; v += most - least > 90 || W < 700 ? 20 : 10) marks.push(v);
-  const often = Math.max(...cells.map(([, , n]) => n), 1),
-    { both } = steps;
-  const edge = most / 1.14; // where the raised line leaves the drawing
+    lines = bundlesOf(cells),
+    seen = curveAsked == null ? null : lines.findLast(([input]) => input === curveAsked),
+    lowers = lines.some((one) => doesOf(one) === "down");
+  setText(
+    $("ups-curve-note"),
+    seen
+      ? L(
+          `Con ${seen[0]} V de entrada salieron ${seen[1]} V: ${{ up: "la subió", down: "la bajó", same: "pasó igual" }[doesOf(seen)]}. Se vio ${count(seen[2], "vez", "veces")}.`,
+          `With ${seen[0]} V in, ${seen[1]} V went out: ${{ up: "it raised it", down: "it lowered it", same: "it went through" }[doesOf(seen)]}. Seen ${count(seen[2], "time", "times")}.`,
+        )
+      : curveSaid(stepsOf(cells)),
+  );
+  const volts = [...cells.flatMap(([a, b]) => [a, b]), ...(now ?? []), 190, 250],
+    least = Math.floor((Math.min(...volts) - 2) / 10) * 10,
+    most = Math.ceil((Math.max(...volts) + 2) / 10) * 10,
+    [W, H] = innerWidth < 700 ? [440, 400] : [1000, 400],
+    [up, down] = [92, H - 92],
+    X = (v) => 26 + ((v - least) / (most - least)) * (W - 52),
+    way = ([input, output]) => {
+      const [a, b] = [X(input), X(output)];
+      return `M${a.toFixed(1)} ${up}C${a.toFixed(1)} ${up + 90} ${b.toFixed(1)} ${down - 90} ${b.toFixed(1)} ${down}`;
+    },
+    text = (x, y, said, more = {}) => svg("text", { x, y, ...more }, said),
+    often = Math.max(...lines.map(([, , n]) => n), 1),
+    { low, high } = S.config,
+    every = W < 700 ? 20 : 10,
+    marks = [];
+  for (let v = least; v <= most; v += every) marks.push(v);
+  /** One of the two rules, with its marks to the side that is free. */
+  const rule = (y, side) => [
+    svg("line", { class: "rule", x1: X(least), x2: X(most), y1: y, y2: y }),
+    marks.map((v) => [
+      svg("line", { class: "tick", x1: X(v), x2: X(v), y1: y, y2: y + side * 9 }),
+      text(X(v), y + side * 24 + 4, `${v}`, { "text-anchor": "middle" }),
+    ]),
+  ];
   box.replaceChildren(
     svg(
       "svg",
@@ -76,61 +109,112 @@ function renderCurve() {
         role: "img",
         "aria-label": L("Lo que sale según lo que entra", "What goes out for what comes in"),
       },
-      svg("rect", {
-        class: "band",
-        x: X(least),
-        width: X(most) - X(least),
-        y: Y(S.config.high),
-        height: Y(S.config.low) - Y(S.config.high),
+      svg("rect", { class: "band", x: X(low), width: X(high) - X(low), y: up, height: down - up }),
+      text(X(high) - 8, up + 22, L("lo normal", "the normal"), { class: "band-name", "text-anchor": "end" }),
+      rule(up, -1),
+      rule(down, 1),
+      text(X(least), 26, L("Lo que entra de la pared", "What comes in from the wall"), {
+        class: "rule-name",
       }),
-      both && both[0] < both[1]
-        ? svg("rect", {
-            class: "between",
-            x: X(both[0]),
-            width: X(both[1]) - X(both[0]),
-            y: 12,
-            height: H - foot - 12,
-          })
-        : null,
-      ...marks.flatMap((v) => [
-        line([v, least], [v, most], "grid"),
-        line([least, v], [most, v], "grid"),
-        text(X(v), H - foot + 20, `${v}`, { "text-anchor": "middle" }),
-        text(left - 8, Y(v) + 4, `${v}`, { "text-anchor": "end" }),
-      ]),
-      text(X(most), H - 6, L("Entra, en volts", "Comes in, in volts"), { "text-anchor": "end" }),
-      text(left + 8, 28, L("Sale, en volts", "Goes out, in volts")),
-      line([least, least], [most, most], "straight"),
-      text(X(most) - 8, Y(most) + 56, L("sale igual", "the same goes out"), { "text-anchor": "end" }),
-      steps.raised.length
+      text(X(least), H - 14, L("Lo que sale a tus equipos", "What goes out to your devices"), {
+        class: "rule-name",
+      }),
+      // Lowering it is in the manuals of others: it is drawn as what has not been seen.
+      lowers
+        ? null
+        : [
+            svg("path", { class: "guess", d: way([246, 214]) }),
+            text(X(246), 46, L("sin ver todavía", "not seen yet"), {
+              "text-anchor": "end",
+              class: "guess-name",
+            }),
+          ],
+      lines.map((one) =>
+        svg("path", {
+          class: `went ${doesOf(one)}${seen === one ? " chosen" : seen ? " rest" : ""}`,
+          d: way(one),
+          "stroke-width": (1.4 + 7 * Math.sqrt(one[2] / often)).toFixed(1),
+        }),
+      ),
+      now
         ? [
-            line([least, least * 1.14], [edge, edge * 1.14], "raised"),
-            text(X(edge) - 48, 28, "+14 %", { "text-anchor": "end" }),
+            svg("path", { class: "now", d: way(now) }),
+            [
+              [now[0], up, -1],
+              [now[1], down, 1],
+            ].map(([v, y, side]) => [
+              svg("circle", { class: "now-end", cx: X(v), cy: y, r: 7 }),
+              svg("rect", {
+                class: "now-plate",
+                x: X(v) - 34,
+                y: y + side * 40 - 14,
+                width: 68,
+                height: 28,
+                rx: 5,
+              }),
+              text(X(v), y + side * 40 + 6, `${v} V`, { class: "now-name", "text-anchor": "middle" }),
+            ]),
           ]
-        : null,
-      cells.map((cell) => {
-        const [input, output, times] = cell;
-        return svg(
-          "circle",
-          {
-            class: `cell ${doesOf(cell)}`,
-            cx: X(input),
-            cy: Y(output),
-            r: (3 + 7 * Math.sqrt(times / often)).toFixed(1),
-          },
-          svg(
-            "title",
-            {},
-            L(
-              `Entraron ${input} V y salieron ${output} V, ${nf0.format(times)} veces`,
-              `${input} V came in and ${output} V went out, ${nf0.format(times)} times`,
-            ),
-          ),
-        );
-      }),
-      r?.output >= 50 && r.input >= least
-        ? svg("circle", { class: "now", cx: X(r.input), cy: Y(r.output), r: 11 })
         : null,
     ),
   );
 }
+/** The voltage nearest to the mouse or the finger, on the rule of the top. */
+$("ups-curve").addEventListener("pointermove", (e) => {
+  const drawing = $("ups-curve").firstElementChild,
+    lines = curveCells.filter(([, output, times]) => times >= RARE && output >= 50);
+  if (!drawing || !lines.length) return;
+  const { left, width, top, height } = drawing.getBoundingClientRect(),
+    x = (e.clientX - left) / width,
+    k = Math.min(Math.max((e.clientY - top) / height, 0.23), 0.77),
+    volts = [...lines.flatMap(([a, b]) => [a, b]), 190, 250],
+    least = Math.floor((Math.min(...volts) - 2) / 10) * 10,
+    most = Math.ceil((Math.max(...volts) + 2) / 10) * 10,
+    v = least + x * (most - least),
+    down = Solids.smooth(0, 1, (k - 0.23) / 0.54);
+  const nearest = lines.reduce((a, b) => {
+    const far = ([input, output]) => Math.abs(input + (output - input) * down - v);
+    return far(b) < far(a) ? b : a;
+  });
+  curveAsked = nearest[0];
+  renderCurve();
+});
+$("ups-curve").addEventListener("pointerleave", () => {
+  curveAsked = null;
+  if (S.config) renderCurve();
+});
+
+/* The UPS on its plate, with its measures. */
+const PLATE_LINES = [
+  [[100, -9, 0], [0, -9, 0], "100 mm"],
+  [[110, 0, 0], [110, 140, 0], "140 mm"],
+  [[-10, -9, 0], [-10, -9, 278], "278 mm"],
+];
+$("plate-lines").append(...PLATE_LINES.map(([, , said]) => svg("g", {}, svg("path"), svg("text", {}, said))));
+stillOf(
+  "plate-view",
+  "datos",
+  (time) => ({
+    yaw: Math.PI + 0.66 + Math.sin(time * 0.3) * 0.12,
+    pitch: 0.26,
+    ghost: 0,
+    bits: () => [],
+    area: [0.15, 0.05, 0.94, 0.93],
+  }),
+  (drawing, canvas) => {
+    const { clientWidth: W, clientHeight: H } = canvas;
+    PLATE_LINES.forEach(([a, b], i) => {
+      const [[x1, y1], [x2, y2]] = [a, b].map((p) => drawing.project(p)).map(([x, y]) => [x * W, y * H]),
+        [path, name] = $("plate-lines").children[i].children,
+        long = Math.hypot(x2 - x1, y2 - y1) || 1,
+        [nx, ny] = [((y2 - y1) / long) * 5, ((x1 - x2) / long) * 5];
+      path.setAttribute(
+        "d",
+        `M${x1} ${y1}L${x2} ${y2}M${x1 - nx} ${y1 - ny}l${2 * nx} ${2 * ny}M${x2 - nx} ${y2 - ny}l${2 * nx} ${2 * ny}`,
+      );
+      name.setAttribute("x", (x1 + x2) / 2 + (i === 1 ? -10 : i ? 12 : 0));
+      name.setAttribute("y", (y1 + y2) / 2 + (i === 1 ? 4 : 20));
+      name.setAttribute("text-anchor", i === 1 ? "end" : i ? "start" : "middle");
+    });
+  },
+);

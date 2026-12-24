@@ -91,6 +91,9 @@ function renderHistory(moved = false) {
   );
   $("past-day").hidden = scale !== "day";
   $("past-bars").hidden = $("hours-sheet").hidden = scale === "day";
+  $("week-sheet").hidden = scale !== "week" && scale !== "month";
+  $("week").classList.toggle("grows", moved);
+  if (!$("week-sheet").hidden) renderWeek(past);
   if (scale === "day") plotPast();
   else {
     drawBars($("past-bars"), columnsOf(from, to, volts));
@@ -147,7 +150,7 @@ function columnsOf(from, to, volts) {
   return all;
 }
 /**
- * Bars over some lines. `levels`: `[how high, in percent, its text]`. `bars`: `{ said, name, inside, kind, go }`, what
+ * Bars over some lines. `levels`: `[how high, in percent, its text, its class]`. `bars`: `{ said, name, inside, kind, go }`, what
  * each one says whole, its short name, its drawing, its class and what to do when it is touched.
  */
 function drawField(box, levels, bars) {
@@ -155,8 +158,8 @@ function drawField(box, levels, bars) {
     el(
       "div",
       { className: "bars-field" },
-      levels.map(([up, text]) =>
-        el("div", { className: "bar-level", style: { bottom: `${up}%` } }, el("b", {}, text)),
+      levels.map(([up, text, kind = ""]) =>
+        el("div", { className: `bar-level ${kind}`, style: { bottom: `${up}%` } }, el("b", {}, text)),
       ),
       bars.map(({ said, name, inside, kind = "bar", go }) => {
         const bar = el(

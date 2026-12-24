@@ -416,8 +416,29 @@ const Ups = (() => {
         .box(17.5, 6, 22, 65, 86, 151, 2.5)
         .look("#23282b", 0.42)
         .box(16.8, 91, 21.3, 66.4, 7, 152.4, 2)
-        .look("#1c2123", 0.4);
-    for (const k of times(6, (i) => i)) battery.box(24, 97.6, 34 + k * 17, 52, 1.2, 9, 0.5); // the caps of its six cells
+        .look("#101415", 0.3)
+        .box(17, 90.2, 21.7, 66, 0.9, 151.6, 0.1) // where the lid is glued
+        .look("#1c2123", 0.4)
+        .box(33, 97.6, 30, 34, 0.7, 114, 0.3);
+    // The valve of each cell, which lets out the gas if the charger goes too far.
+    for (const k of times(6, (i) => i)) {
+      const z = 40 + k * 18.8;
+      battery.look("#2f363a", 0.5).turned([50, 98.2, z], 1, [
+        [6.4, 0],
+        [6.4, 0.7],
+        [5.8, 1.2],
+        [4.4, 1.2],
+        [4.1, 0.7],
+        [0, 0.7],
+      ]);
+      battery
+        .look("#101415", 0.3)
+        .box(46.8, 98.85, z - 0.5, 6.4, 0.3, 1, 0)
+        .box(49.5, 98.85, z - 3.2, 1, 0.3, 6.4, 0);
+    }
+    // The notches to take it out with two fingers.
+    battery.look("#121617", 0.3);
+    for (const x of [16.75, 82.95]) battery.box(x, 83, 78, 0.3, 5, 34, 0.1);
     // The ribs that keep its sides stiff.
     battery.look("#262c2f", 0.42);
     for (const x of [17, 81.8])
@@ -427,8 +448,20 @@ const Ups = (() => {
       [24, "#c23b32"],
       [66, "#15181a"],
     ]) {
-      battery.look("#c9cece", 0.95).box(x + 2.6, 98, 158, 4.8, 7.5, 0.9, 0.2);
-      battery.look(color, 0.45).box(x, 100, 155.6, 10, 8.5, 6, 1.6);
+      // Its blade, the clip that holds on to it and the sleeve of the wire.
+      battery.look("#14181a", 0.4).box(x - 1.4, 97.9, 152.6, 12.8, 0.9, 11.6, 0.4);
+      battery
+        .look("#c9cece", 0.95)
+        .box(x + 2, 98, 158.3, 6, 7, 0.8, 0.2)
+        .box(x + 1.4, 100.4, 157, 7.2, 3.6, 3.4, 0.5);
+      battery.look(color, 0.45).turned([x + 5, 103, 158.6], 1, [
+        [3.4, 0],
+        [3.6, 0.6],
+        [3.6, 3],
+        [2.7, 4.4],
+        [2.5, 6.4],
+        [0, 6.4],
+      ]);
     }
     battery.look("#d9dcd7", 0.25).box(17.1, 28, 42, 0.5, 46, 112, 0.2).box(82.4, 28, 42, 0.5, 46, 112, 0.2);
     battery.look("#b01637", 0.3).box(17, 66, 42, 0.5, 8, 112, 0.2).box(82.5, 66, 42, 0.5, 8, 112, 0.2);
@@ -483,15 +516,18 @@ const Ups = (() => {
       [234, 249],
     ]) {
       const way = Math.sign(to - from);
-      coil.look("#b26a34", 0.8);
-      for (const k of times(6, (i) => i))
+      // Turn over turn, each one resting between the two that are under it.
+      for (const k of times(12, (i) => i)) {
+        const out = (k % 2) * 0.6;
+        coil.look(k % 3 ? "#b86c34" : "#a35c2a", 0.86);
         coil.slab(
-          rounded(32 - (k % 2) * 0.7, 15 - (k % 2) * 0.7, 36 + (k % 2) * 1.4, 42 + (k % 2) * 1.4, 9),
-          from + way * k * 2.1,
-          from + way * (k * 2.1 + 2),
-          0.8,
+          rounded(32 - out, 15 - out, 36 + out * 2, 42 + out * 2, 9),
+          from + way * k * 1.08,
+          from + way * (k * 1.08 + 1.05),
+          0.5,
           2,
         );
+      }
       coil.look("#d8b84e", 0.35).slab(rounded(31, 27, 38, 18, 5), from, to - way * 1.4, 1.2);
     }
     coil
@@ -503,7 +539,36 @@ const Ups = (() => {
     coil.box(6, 4.5, 206, 12, 1.8, 16, 0.4).box(82, 4.5, 206, 12, 1.8, 16, 0.4);
     coil.look("#d3d7d6", 0.95);
     for (const x of [10.5, 89.5]) coil.round([x, 6.2, 214], 1, 2.6, 1.6, 0, 6);
-    for (const x of [22.5, 77.5]) for (const y of [13, 58.5]) coil.round([x, y, 234.6], 2, 2.4, 1.8, 0, 6);
+    for (const x of [22.5, 77.5])
+      for (const y of [13, 58.5])
+        coil
+          .round([x, y, 234.6], 2, 3.4, 0.5, 0, 20)
+          .round([x, y, 235.1], 2, 2.4, 1.6, 0, 6)
+          .round([x, y, 236.7], 2, 1.1, 0.9, 0, 12);
+    // Where each plate, in the shape of an E, meets the one that closes it.
+    coil.look("#2c3335", 0.4).box(18, 52.4, 234.65, 13, 0.35, 0.1, 0).box(69, 52.4, 234.65, 13, 0.35, 0.1, 0);
+    // The ends of its wires, each one in its sleeve, up to the pins.
+    for (const [k, color] of [
+      [0, "#8a5a34"],
+      [1, "#e4e6e1"],
+      [2, "#b7352d"],
+      [3, "#15181a"],
+    ]) {
+      const x = 41.6 + k * 5.6;
+      coil.look(color, 0.4).hose(
+        [
+          [
+            [x, 46, 249.4],
+            [x, 53, 251],
+            [x, 57, 243],
+            [x, 60.5, 237],
+          ],
+        ],
+        0.9,
+        8,
+        12,
+      );
+    }
     coil.look("#6b4a2c", 0.3).box(38, 57.5, 235, 24, 9, 1.6, 0.3);
     coil.look("#c9cece", 0.95);
     for (const k of times(4, (i) => i)) coil.box(40.4 + k * 5.6, 60, 236.4, 2.4, 9, 0.8, 0.2);

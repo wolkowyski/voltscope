@@ -17,7 +17,7 @@ function refresh() {
 const HURRIED = 600; // the most that a page is waited for, in milliseconds
 async function route() {
   // With a bar, so that the browser does not look for a part of the page with that name and go to it.
-  const [, asked, part] = location.hash.split("/"),
+  const [, asked, part, which] = location.hash.split("/"),
     first = !S.config?.welcomed || S.config.welcomed === "on" || remote ? "ahora" : "bienvenida",
     next = PAGES.includes(asked) && !(remote && asked === "bienvenida") ? asked : first;
   if (!S.config) return;
@@ -28,11 +28,11 @@ async function route() {
     await Promise.race([bring(), new Promise((go) => setTimeout(go, HURRIED))]);
     if (location.hash !== hash) return;
   }
-  if (!page || next === page) go(next, part);
-  else melt(PAGES.indexOf(next) > PAGES.indexOf(page) ? "next" : "back", () => go(next, part));
+  if (!page || next === page) go(next, part, which);
+  else melt(PAGES.indexOf(next) > PAGES.indexOf(page) ? "next" : "back", () => go(next, part, which));
 }
 /** While they melt, the figures at the top are the ones of the page that is seen. */
-function go(next, part) {
+function go(next, part, which = "") {
   if (page === "bienvenida" && next !== page) leaveHello();
   const changed = page !== next;
   page = document.body.dataset.page = next;
@@ -49,7 +49,12 @@ function go(next, part) {
   if (page === "ahora") {
     enterScene();
     showPart(part);
-  } else showPart(null);
+    showReplay(part === "repetir" ? which : null);
+  } else {
+    showPart(null);
+    showReplay(null);
+  }
+  changeStills();
   ground.wake();
   render();
 }
@@ -71,7 +76,10 @@ function render() {
     renderFacts();
     renderCurve();
   }
-  if (page === "consumo") renderMeters();
+  if (page === "consumo") {
+    renderMeters();
+    renderPlan();
+  }
   if (page === "ajustes") {
     renderSide();
     if (!remote) renderGauge();
@@ -83,7 +91,10 @@ function render() {
 /** The settings come with everything else, because they can change from the icon or from another page. Their numbers are text. */
 function adopt(now) {
   const { config } = now;
-  S.now = now;
+  // Another page chose another UPS: what this one says is written with the figures of the one before.
+  if (config.power && config.power !== `${MOST_VA},${MOST_W}`) location.reload();
+  S.live = now;
+  S.now = replayed(now) ?? now;
   S.config = { ...config, low: Number(config.low), high: Number(config.high) };
 }
 const PATIENCE = 25000; // the collector says something every 10 s
@@ -144,7 +155,8 @@ function hear(now) {
     S.recent.push([now.at, input, output, load]);
     S.detail ??= now.at;
     while (S.recent[0]?.[0] < now.at - 36e5) S.recent.shift();
-    if (!isOpen("outage")) keepStretch(now.at, now.at - before, [input, output, load]);
+    if (!now.open.some((e) => e.kind === "outage"))
+      keepStretch(now.at, now.at - before, [input, output, load]);
   }
   if (now.noted !== noted) {
     noted = now.noted;

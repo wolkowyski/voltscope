@@ -2,6 +2,27 @@
 const form = $("settings"),
   fields = form.elements;
 const outletNames = () => S.config.outlets.split("|");
+/** Its outlets as they are seen from behind, to write what is in each one. */
+const outletPlate = () =>
+  [
+    L("Blanca, sin batería", "White, without battery"),
+    L("Negra de arriba", "Black, upper"),
+    L("Negra de abajo, izquierda", "Black, lower left"),
+    L("Negra de abajo, derecha", "Black, lower right"),
+  ].map((name, i) =>
+    el(
+      "label",
+      { className: i ? "socket" : "socket white" },
+      el("span", {}, name),
+      el("input", {
+        name: `outlet${i}`,
+        maxLength: 24,
+        autocomplete: "off",
+        placeholder: L("Libre", "Free"),
+      }),
+    ),
+  );
+$("outlet-plate").append(...outletPlate());
 const TOPICS = ["notice_outage", "notice_range", "notice_correction", "notice_load", "notice_silent"];
 let startsAlone = null, // with Windows: only the PC knows
   since = null; // the first moment that is kept
@@ -11,6 +32,11 @@ const PANES = {
     "plug",
     L("Tomas", "Outlets"),
     () => outletNames().filter(Boolean).join(", ") || L("Sin cargar", "Not filled in"),
+  ],
+  ups: [
+    "battery",
+    L("Tu UPS", "Your UPS"),
+    () => L(`${MODEL?.name ?? "Otro"}, ${MOST_W} W`, `${MODEL?.name ?? "Another"}, ${MOST_W} W`),
   ],
   tension: [
     "gauge",
@@ -145,10 +171,10 @@ async function send(path, body = "") {
   }
 }
 const onOff = (on) => (on ? "on" : "off");
-/** What each field changes: where it goes and what is sent. */
-function changeOf({ name, value, checked }) {
+/** What each field changes: where it goes and what is sent. `all`: the ones that are asked together with it. */
+function changeOf({ name, value, checked }, all = fields) {
   if (name.startsWith("outlet")) {
-    const names = [0, 1, 2, 3].map((i) => fields[`outlet${i}`].value.replace(/[|\r\n]/g, " ").trim());
+    const names = [0, 1, 2, 3].map((i) => all[`outlet${i}`].value.replace(/[|\r\n]/g, " ").trim());
     return ["/config", `outlets=${names.join("|")}`];
   }
   if (name === "autostart") return ["/autostart", onOff(checked)];
@@ -194,6 +220,36 @@ $("gauge-ask").addEventListener("click", async () => {
     ),
   );
 });
+/* Which UPS it is: the page is written again with what the other one can give. */
+$("models").append(
+  ...Object.entries(MODELS).map(([power, { name, ah, kilos }]) => {
+    const [va, watts] = power.split(",");
+    return el(
+      "button",
+      { type: "button", data: { power }, "aria-pressed": power === `${MOST_VA},${MOST_W}` },
+      el("b", {}, name),
+      el("span", {}, `${va} VA, ${watts} W`),
+      el(
+        "span",
+        {},
+        L(
+          `Batería de ${fmtHours(ah)}, ${nf1.format(kilos)} kg`,
+          `Battery of ${fmtHours(ah)}, ${nf1.format(kilos)} kg`,
+        ),
+      ),
+    );
+  }),
+);
+$("own-va").value = MOST_VA;
+$("own-watts").value = MOST_W;
+async function choosePower(power) {
+  if (power === `${MOST_VA},${MOST_W}`) return;
+  const why = await send("/config", `power=${power}`);
+  if (why) tellSaved(why);
+  else location.reload();
+}
+onPick($("models"), "power", choosePower);
+$("own-set").addEventListener("click", () => choosePower(`${$("own-va").value},${$("own-watts").value}`));
 $("try-notice").addEventListener("click", () => send("/notice"));
 $("folder").addEventListener("click", () => send("/folder"));
 

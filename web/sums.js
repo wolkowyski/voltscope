@@ -1,12 +1,12 @@
 /* ---------- from what the UPS says of its load to watts ---------- */
 // The percentage that it says is not how much of it is used: with a 10 % the processor and the graphics card alone were
 // already using more than the 10 % of 510 W. It grows with the square of the current. This many amps are its 100 %: worked out from readings of
-// this UPS next to what the PC measured of itself (docs/RESEARCH.md).
-const FULL_AMPS = 2.77;
+// this UPS next to what the PC measured of itself (docs/RESEARCH.md). A bigger or smaller one is taken as the same in its size.
+const FULL_AMPS = 2.77 * (MOST_VA / 850);
 /** Of the power supplies of today. The one of the UPS is another thing. */
 const USUAL_FACTOR = 0.95;
 /** What the estimate can be wrong by, and with the help of a meter. */
-const DOUBT = 0.2,
+const DOUBT = IS_MEASURED ? 0.2 : 0.3,
   DOUBT_LESS = 0.1;
 /** The watts of what is plugged in, `[lowest, middle, highest]`, or null. Below 1 % the UPS says 0. */
 function wattsOf(load, volts) {
@@ -19,6 +19,35 @@ function wattsOf(load, volts) {
 }
 /** How much of what the UPS can give some watts are, in percent. src/answer.rs has the same sum. */
 const shareOf = (watts) => (watts / MOST_W) * 100;
+/**
+ * What a new battery of 12 V and 7.2 Ah gives, `[minutes, watts]`: the table of the CSB GP1272, down to 10 V. The UPS loses
+ * about a fifth of it on the way.
+ */
+const NEW_BATTERY = [
+    [2, 454],
+    [5, 293],
+    [10, 189],
+    [15, 141],
+    [30, 84.6],
+  ],
+  ON_THE_WAY = 0.8;
+/** The minutes that a new battery would last with some watts. Between two of the table, by the same proportion. */
+function minutesOf(watts) {
+  if (!(watts > 0)) return null;
+  const wanted = watts / ON_THE_WAY / ((MODEL?.ah ?? 7.2) / 7.2),
+    i = NEW_BATTERY.findIndex(([, gives]) => gives <= wanted),
+    [[m1, w1], [m2, w2]] = NEW_BATTERY.slice(...(i < 0 ? [-2] : i ? [i - 1, i + 1] : [0, 2]));
+  return m1 * (m2 / m1) ** (Math.log(wanted / w1) / Math.log(w2 / w1));
+}
+/** Few of them deserve no more than that: it is a sum, not a measure. */
+const fmtMinutes = (m) =>
+  m == null
+    ? "—"
+    : m < 1.5
+      ? L("alrededor de 1 min", "about 1 min")
+      : m > 45
+        ? L("más de 45 min", "over 45 min")
+        : L(`unos ${nf0.format(m)} min`, `some ${nf0.format(m)} min`);
 /** The ones of now. */
 const wattsNow = () => {
   const r = fresh();

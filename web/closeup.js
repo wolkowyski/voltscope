@@ -284,7 +284,7 @@ function pointTo(ms) {
 
 /** Brings what was read around a moment. */
 async function lookAround(ms, at = ms) {
-  stopReplay();
+  stopPlaying();
   const from = ms - SIDE,
     to = ms + SIDE,
     points = (await ask(`/detail?from=${Math.round(from)}&to=${Math.round(to)}`)) ?? [];
@@ -316,16 +316,18 @@ async function openCloseup(ms, event = null) {
   setText($("closeup-title"), event ? TITLES[event.kind] : L("De cerca", "Close up"));
   setText($("closeup-when"), event ? `${when(ms)}. ${tellEvent(event)}` : when(ms));
   $("closeup-ends").hidden = !event || untilOf(event) - event.start < SIDE;
+  $("closeup-replay").hidden = event?.kind !== "outage" || isGoing(event) || !scene.drawing;
+  $("closeup-replay").href = `#/ahora/repetir/${ms}`;
   if (!closeupBox.open) closeupBox.showModal();
   await lookAround(ms);
 }
 
 /* Playing it again, faster than it was. */
-function stopReplay() {
+function stopPlaying() {
   closeup.playing = false;
   $("closeup-play").replaceChildren(icon("play"), L("Reproducir", "Play"));
 }
-function replay() {
+function playAgain() {
   const until = Math.min(closeup.from + 2 * SIDE, (closeup.points.at(-1)?.[0] ?? 0) + 1000);
   if (closeup.at >= until - 1000) pointTo(closeup.points[0][0]);
   closeup.playing = true;
@@ -336,10 +338,10 @@ function replay() {
     pointTo(Math.min(closeup.at + Math.max(now - before, 0) * FASTER, until));
     before = now;
     if (closeup.at < until) requestAnimationFrame(go);
-    else stopReplay();
+    else stopPlaying();
   });
 }
-$("closeup-play").addEventListener("click", () => (closeup.playing ? stopReplay() : replay()));
+$("closeup-play").addEventListener("click", () => (closeup.playing ? stopPlaying() : playAgain()));
 $("closeup-earlier").addEventListener("click", () => lookAround(closeup.from, closeup.from));
 $("closeup-later").addEventListener("click", () =>
   lookAround(closeup.from + 2 * SIDE, closeup.from + 2 * SIDE),
@@ -348,13 +350,13 @@ $("closeup-start").addEventListener("click", () => lookAround(closeup.event.star
 $("closeup-end").addEventListener("click", () => lookAround(untilOf(closeup.event)));
 scrub.max = 2 * SIDE;
 scrub.addEventListener("input", () => {
-  stopReplay();
+  stopPlaying();
   pointTo(closeup.from + Number(scrub.value));
 });
 $("closeup-story").addEventListener("click", (e) => {
   const at = e.target.closest("button")?.dataset.at;
   if (!at) return;
-  stopReplay();
+  stopPlaying();
   pointTo(Number(at));
 });
 /** With the mouse or a finger over the drawing. */
@@ -366,7 +368,8 @@ $("closeup-chart").addEventListener("pointermove", (e) => {
 new ResizeObserver(() => {
   if (closeupBox.open) plotCloseup($("closeup-chart"));
 }).observe($("closeup-chart"));
-closeupBox.addEventListener("close", stopReplay);
+closeupBox.addEventListener("close", stopPlaying);
+$("closeup-replay").addEventListener("click", () => closeupBox.close());
 closeupBox.addEventListener("click", (e) => {
   if (e.target === closeupBox) closeupBox.close();
 });

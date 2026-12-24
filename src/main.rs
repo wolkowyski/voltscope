@@ -53,8 +53,8 @@ fn diagnose() {
         return println!(
             "{}",
             say!(
-                "No encuentro ningún UPS compatible por USB (Powercom 0D9F:0004).",
-                "There is no compatible UPS on the USB (Powercom 0D9F:0004)."
+                "No encuentro ningún UPS compatible por USB (Powercom, 0D9F).",
+                "There is no compatible UPS on the USB (Powercom, 0D9F)."
             )
         );
     };

@@ -152,48 +152,77 @@ const POWER_SPANS = {
 };
 let powerSpan = Number(kept("power", 1));
 if (!POWER_SPANS[powerSpan]) powerSpan = 1;
-/** The watts of each moment over what the UPS can give. Each point: `[ms, lowest, middle, highest]`. */
-function plotWatts(canvas, { from, to, runs, step, hover, shown = 1 }) {
-  const points = runs.flat(),
-    top = Math.max(600, ...points.map((p) => Math.ceil((p[3] + 20) / 100) * 100)),
+const HALF_HOUR = 18e5;
+/** Each half hour of a stretch of time that was measured: `[its middle, least, average, most likely peak, seconds]`, in watts. */
+function halfHours(volts, from) {
+  const found = new Map();
+  for (const [t, seconds, , , , , out, , , load, loadHigh] of volts) {
+    const watts = wattsOf(load, out);
+    if (!watts || t * 1000 + HALF < from) continue;
+    const at = Math.floor((t * 1000) / HALF_HOUR) * HALF_HOUR,
+      one = found.get(at) ?? { sum: 0, peak: 0, seconds: 0 };
+    one.sum += watts[1] * seconds;
+    one.seconds += seconds;
+    one.peak = Math.max(one.peak, wattsOf(loadHigh, out)[1]);
+    found.set(at, one);
+  }
+  return [...found]
+    .filter(([, one]) => one.seconds > 0)
+    .sort((x, y) => x[0] - y[0])
+    .map(([at, { sum, seconds, peak }]) => [at + HALF_HOUR / 2, 0, sum / seconds, peak, seconds]);
+}
+/** A bar for each half hour, up to its average, with a mark in its peak. Where nothing was measured it says so. */
+function plotWatts(canvas, { from, to, bars, step, average, hover, shown = 1 }) {
+  const top = Math.max(MOST_W * 1.12, ...bars.map((p) => p[3] * 1.06)),
     paper = paperOf(canvas, { from, to, bottom: 0, top });
   if (!paper) return null;
-  const { pen, k, end, x, y } = paper;
-  for (let v = 0; v <= top; v += top > 900 ? 200 : 100) drawLevel(paper, v, v ? 0.45 : 1);
-  drawLimit(paper, MOST_W, "outage", L(`${MOST_W} W, lo que puede dar`, `${MOST_W} W, what it can give`));
-  drawHours(paper, { from, to, step });
-  clipTo(paper, shown);
-  pen.fillStyle = pen.strokeStyle = colourOf("ink");
-  for (const run of runs) {
-    const trace = (value) => run.forEach((p, i) => pen[i ? "lineTo" : "moveTo"](x(p[0]), y(p[value])));
-    // The ground under it, and how wrong it can be.
-    pen.globalAlpha = 0.1;
-    pen.beginPath();
-    trace(2);
-    pen.lineTo(x(run.at(-1)[0]), end);
-    pen.lineTo(x(run[0][0]), end);
-    pen.fill();
-    pen.globalAlpha = 0.16;
-    pen.beginPath();
-    trace(3);
-    [...run].reverse().forEach((p) => pen.lineTo(x(p[0]), y(p[1])));
-    pen.fill();
-    pen.globalAlpha = 1;
-    pen.lineWidth = 2 * k;
-    pen.beginPath();
-    trace(2);
-    if (run.length === 1) pen.lineTo(x(run[0][0]) + 0.1, y(run[0][2]));
-    pen.stroke();
+  const { pen, k, pad, end, right, x, y } = paper,
+    every = top > 900 ? 200 : 100;
+  for (let v = 0; v <= top; v += every) drawLevel(paper, v, v ? 0.45 : 1, `${v} W`);
+  // The holes, from one bar to the next.
+  const ends = [from, ...bars.flatMap(([at]) => [at - HALF_HOUR / 2, at + HALF_HOUR / 2]), to];
+  for (let i = 0; i < ends.length; i += 2) {
+    const [a, b] = [x(Math.max(ends[i], from)), x(ends[i + 1])];
+    if (b - a < 6 * k) continue;
+    hatch(pen, a, b, pad.t, end, colourOf("ink-2"));
+    const said = L("sin medir", "not measured");
+    if (b - a < pen.measureText(said).width + 14 * k) continue;
+    pen.textAlign = "center";
+    pen.fillStyle = colourOf("panel");
+    const wide = pen.measureText(said).width + 14 * k;
+    pen.fillRect((a + b - wide) / 2, (pad.t + end) / 2 - 11 * k, wide, 22 * k);
+    pen.fillStyle = colourOf("ink-2");
+    pen.fillText(said, (a + b) / 2, (pad.t + end) / 2);
   }
-  pen.restore();
-  return drawHover(paper, points, hover);
+  drawHours(paper, { from, to, step });
+  const wide = Math.max(x(from + HALF_HOUR) - x(from) - 2 * k, 1.5),
+    near = hover == null ? null : bars.find(([at]) => Math.abs(x(at) - hover) <= wide / 2 + k);
+  for (const bar of bars) {
+    const [at, , usual, peak] = bar,
+      left = Math.max(x(at) - wide / 2, pad.l),
+      width = Math.min(x(at) + wide / 2, right) - left,
+      height = (end - y(usual)) * shown;
+    pen.fillStyle = colourOf(
+      { quiet: "ink", normal: "normal", high: "high", outage: "outage" }[loadTone(usual / MOST_W)],
+    );
+    pen.globalAlpha = !near || near === bar ? 1 : 0.45;
+    pen.beginPath();
+    pen.roundRect(left, end - height, width, height, [3 * k, 3 * k, 0, 0]);
+    pen.fill();
+    if (shown < 1 || peak < usual * 1.04) continue;
+    pen.fillStyle = colourOf("ink-2");
+    pen.fillRect(left, y(peak) - k, width, 2 * k);
+  }
+  pen.globalAlpha = 1;
+  drawLimit(paper, MOST_W, "outage", L(`${MOST_W} W, lo máximo que da`, `${MOST_W} W, the most it gives`));
+  if (average && shown === 1) {
+    pen.strokeStyle = colourOf("ink");
+    pen.setLineDash([2 * k, 4 * k]);
+    drawLevel(paper, average, 1, false);
+    pen.setLineDash([]);
+  }
+  return near ? { point: near, px: x(near[0]), left: pad.l, right } : { point: null };
 }
-/** The five minutes of a list whose load is known, as points in watts. */
-const asWatts = (volts) =>
-  volts.flatMap(([t, , , , , , out, , , load]) => {
-    const watts = wattsOf(load, out);
-    return watts ? [[t * 1000 + HALF, ...watts]] : [];
-  });
 const plotPower = profile(
   $("power-chart"),
   $("power-tip"),
@@ -201,16 +230,45 @@ const plotPower = profile(
     if (!spent || powerSpan !== 1) return null;
     const to = Date.now(),
       from = to - 864e5,
-      seen = spent.filter(([t]) => t * 1000 + HALF >= from);
-    return { from, to, runs: runsOf(asWatts(seen), FIVE), step: dayStep() };
+      bars = halfHours(spent, from),
+      measured = bars.reduce((sum, p) => sum + p[4], 0),
+      average = measured ? bars.reduce((sum, p) => sum + p[2] * p[4], 0) / measured : null;
+    return { from, to, bars, average, step: dayStep() };
   },
   plotWatts,
-  ([t, low, middle, high]) =>
-    L(
-      `${clock(t - HALF)}: ≈ ${fmtW(middle)}, entre ${fmtW(low)} y ${fmtW(high)}`,
-      `${clock(t - HALF)}: ≈ ${fmtW(middle)}, between ${fmtW(low)} and ${fmtW(high)}`,
-    ),
+  ([at, , usual, peak, seconds]) => {
+    const [from, to] = [at - HALF_HOUR / 2, at + HALF_HOUR / 2].map((t) => clock(t)),
+      used = fmtKwh((usual * seconds) / 3600);
+    return L(
+      `${from} a ${to}: ≈ ${fmtW(usual)}, pico de ${fmtW(peak)}. Gastaste ${used}`,
+      `${from} to ${to}: ≈ ${fmtW(usual)}, peak of ${fmtW(peak)}. You used ${used}`,
+    );
+  },
 );
+/** What the chart shows, in one sentence. */
+function powerSaid() {
+  const now = Date.now(),
+    from = powerSpan === 1 ? now - 864e5 : periodOf(now, 1 - powerSpan, "day")[0],
+    { used, usedFor, peak } = sumUp(spent, [], from, now);
+  if (!usedFor)
+    return L(
+      "Todavía no hay consumo medido en este tiempo.",
+      "There is no consumption measured in this time yet.",
+    );
+  const usual = (used[1] / usedFor) * 3600,
+    money = S.config.tariff
+      ? L(`, unos ${fmtMoney(cost(used[1]))}`, `, about ${fmtMoney(cost(used[1]))}`)
+      : "";
+  if (powerSpan === 1)
+    return L(
+      `Usaste ${fmtW(usual)} en promedio. Lo más alto fueron ${fmtW(peak.v)}, cerca de las ${clock(peak.at)}: un ${nf0.format(shareOf(peak.v))} % de lo que da el UPS.`,
+      `You used ${fmtW(usual)} on average. The highest was ${fmtW(peak.v)}, around ${clock(peak.at)}: ${nf0.format(shareOf(peak.v))} % of what the UPS gives.`,
+    );
+  return L(
+    `Gastaste ${fmtKwh(used[1])}${money}, en ${duration(usedFor * 1000)} medidos. Mientras está prendido, ${fmtW(usual)} en promedio.`,
+    `You used ${fmtKwh(used[1])}${money}, over ${duration(usedFor * 1000)} measured. While it is on, ${fmtW(usual)} on average.`,
+  );
+}
 /** Piles from the ground up, one for each day. */
 function drawPiles(box, days) {
   const now = Date.now(),
@@ -218,21 +276,37 @@ function drawPiles(box, days) {
       const [from, to] = periodOf(now, i + 1 - days, "day");
       return { from, sum: sumUp(spent, [], from, to) };
     });
-  const most = Math.max(...all.map(({ sum }) => sum.used[1]), 1),
+  const known = all.filter(({ sum }) => sum.usedFor),
+    most = Math.max(...all.map(({ sum }) => sum.used[1]), 1),
+    usual = known.reduce((total, { sum }) => total + sum.used[1], 0) / Math.max(known.length, 1),
     unit = 10 ** Math.floor(Math.log10(most)),
     top = [1, 2, 5, 10].map((n) => n * unit).find((n) => n >= most),
     every = Math.ceil(days / (innerWidth < 700 ? 7 : 15)),
     short = days > 7 ? { day: "numeric", month: "numeric" } : { weekday: "short", day: "numeric" };
   drawField(
     box,
-    [top, top / 2, 0].map((wh) => [(wh / top) * 100, wh ? fmtKwh(wh) : "0"]),
+    [
+      ...[top, top / 2, 0].map((wh) => [(wh / top) * 100, wh ? fmtKwh(wh) : "0"]),
+      ...(known.length > 1 ? [[(usual / top) * 100, L("promedio", "average"), "mean"]] : []),
+    ],
     all.map(({ from, sum }, i) => {
-      const day = capital(long(from, { weekday: "long", day: "numeric", month: "long" }));
+      const day = capital(long(from, { weekday: "long", day: "numeric", month: "long" })),
+        hours = sum.usedFor ? `${nf0.format(sum.usedFor / 3600)} h` : "";
       return {
         kind: "bar pile",
-        said: `${day}: ${sum.usedFor ? usedSaid(sum).join(", ") : L("sin mediciones", "not measured")}`,
+        said: `${day}: ${sum.usedFor ? `${usedSaid(sum).join(", ")}. ${L(`En ${hours} medidas`, `Over ${hours} measured`)}` : L("sin mediciones", "not measured")}`,
         name: (days - 1 - i) % every ? "" : long(from, short),
-        inside: el("i", { style: { height: `${(sum.used[1] / top) * 100}%`, "--turn": i } }),
+        inside: [
+          el("i", { style: { height: `${(sum.used[1] / top) * 100}%`, "--turn": i } }),
+          // With room, each one says how much it is and in how long.
+          days <= 7 &&
+            el(
+              "span",
+              { className: "pile-says", style: { bottom: `${(sum.used[1] / top) * 100}%` } },
+              sum.usedFor ? el("b", {}, fmtKwh(sum.used[1])) : L("sin medir", "not measured"),
+              hours,
+            ),
+        ],
       };
     }),
   );
@@ -241,25 +315,20 @@ function renderPower() {
   if (!spent) return;
   mark($("power-spans"), "power", powerSpan);
   setText($("power-title"), POWER_SPANS[powerSpan]);
-  $("power-day").hidden = powerSpan !== 1;
+  setText($("power-said"), powerSaid());
+  $("power-day").hidden = $("power-key").hidden = powerSpan !== 1;
   $("power-days").hidden = powerSpan === 1;
-  const measured = spent.some((one) => one[9] != null);
   setText(
     $("power-note"),
-    !measured
+    powerSpan === 1
       ? L(
-          "VoltScope guarda el consumo desde esta versión: el gráfico se va a ir armando solo.",
-          "VoltScope keeps the consumption since this version: the chart will build itself.",
+          "Cada barra es media hora: hasta dónde llega son los watts de lo que está en las tomas negras. Rayado, la PC estaba apagada o VoltScope cerrado.",
+          "Each bar is half an hour: how high it gets are the watts of what is in the black outlets. Hatched, the PC was off or VoltScope closed.",
         )
-      : powerSpan === 1
-        ? L(
-            "La línea es lo más probable, y la franja, entre qué valores puede estar.",
-            "The line is the most likely, and the band, between which values it can be.",
-          )
-        : L(
-            "Solo cuenta mientras la PC está prendida y VoltScope abierto.",
-            "It only counts while the PC is on and VoltScope is open.",
-          ),
+      : L(
+          "Cada barra es un día: su altura es la energía que gastaste, lo mismo que cobra la distribuidora. Solo cuenta mientras la PC está prendida y VoltScope abierto.",
+          "Each bar is a day: its height is the energy that you used, the same thing that is on your bill. It only counts while the PC is on and VoltScope is open.",
+        ),
   );
   if (powerSpan === 1) plotPower();
   else drawPiles($("power-days"), powerSpan);

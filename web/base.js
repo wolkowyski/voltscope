@@ -17,6 +17,7 @@ const number = (digits) =>
   new Intl.NumberFormat(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const nf0 = number(0),
   nf1 = number(1);
+const fmtHours = (ah) => `${number(ah % 1 ? 1 : 0).format(ah)} Ah`;
 const fmtV = (v) => (v == null ? "—" : `${nf0.format(v)} V`);
 const fmtV1 = (v) => (v == null ? "—" : `${nf1.format(v)} V`);
 const fmtShare = (share) =>
@@ -40,17 +41,37 @@ const RAISES = 200,
   LETS_GO = 208,
   LOWERS = 240;
 const NOMINAL = 220;
-const MOST_W = 510,
-  MOST_VA = 850,
-  OWN_FACTOR = 0.6; // what it can give, according to its manual
+// What it can give, according to its manual: it comes written on the page.
+const [MOST_VA, MOST_W] = document.documentElement.dataset.power.split(",").map(Number),
+  OWN_FACTOR = MOST_W / MOST_VA;
+/** The ones whose manual is known: the hours of its battery, how many minutes it lasts new, and its weight. */
+const MODELS = {
+  "650,390": { name: "NEO 650", ah: 7, minutes: [7, 9], kilos: 4.3 },
+  "850,510": { name: "NEO 850", ah: 7.2, minutes: [9, 11], kilos: 4.8 },
+};
+const MODEL = MODELS[`${MOST_VA},${MOST_W}`] ?? null;
+/** The number of the one whose answers are known, on the USB. */
+const KNOWN_UNIT = "0004";
+/** Everything was measured on this one: with another, the sums are only a guess. */
+const IS_MEASURED = MOST_VA === 850;
 const GAP = 6000; // more than this without a reading, in milliseconds, is a gap
 
 /**
- * What the collector said last. `detail`: since when each reading is kept. `recent`: the ones of the last hour,
+ * What the collector said last. `live` is always that; `now`, what the page shows, is another moment while an outage is played
+ * again. `detail`: since when each reading is kept. `recent`: the ones of the last hour,
  * `[ms, input, output, load]` and the volts of the battery if they came. `volts`: each five minutes, as
  * `[start, seconds, lowest, average, highest]` and the same three of the output and of the load if they are known.
  */
-const S = { config: null, now: null, detail: null, recent: [], volts: [], events: [], alive: false };
+const S = {
+  config: null,
+  now: null,
+  live: null,
+  detail: null,
+  recent: [],
+  volts: [],
+  events: [],
+  alive: false,
+};
 
 /** What a condition leaves out is not written: neither "null" nor "false". */
 const isThere = (child) => child != null && child !== false;
@@ -63,13 +84,13 @@ function el(tag, props = {}, ...children) {
     else if (key in node) node[key] = value;
     else node.setAttribute(key, value);
   }
-  node.append(...children.flat().filter(isThere));
+  node.append(...children.flat(Infinity).filter(isThere));
   return node;
 }
 function svg(tag, attributes = {}, ...children) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
-  node.append(...children.flat().filter(isThere));
+  node.append(...children.flat(Infinity).filter(isThere));
   return node;
 }
 /** One of the drawings of the page, by its name. */
@@ -86,7 +107,7 @@ function mark(box, name, value) {
 /** Calls back with the value of the button that is touched among some. */
 const onPick = (box, name, run) =>
   box.addEventListener("click", (e) => {
-    const value = e.target.dataset?.[name];
+    const value = e.target.closest?.(`[data-${name}]`)?.dataset[name];
     if (value) run(value);
   });
 /** Where a value is between two others, for the styles: never out of them. */
@@ -186,12 +207,17 @@ function status() {
       title: n?.connected
         ? L("Esperando la primera lectura", "Waiting for the first reading")
         : L("No encuentro el UPS", "The UPS cannot be found"),
-      more: n?.connected
-        ? ""
-        : L(
-            "Revisá que esté el cable USB en los dos extremos.",
-            "Check that the USB cable is in at both ends.",
-          ),
+      more: !n?.connected
+        ? L(
+            "Revisá que esté el cable USB en los dos extremos. VoltScope lee los UPS con electrónica de Powercom, como los TRV NEO 650 y 850. Los que terminan en A no tienen USB.",
+            "Check that the USB cable is in at both ends. VoltScope reads the UPS with electronics of Powercom, like the TRV NEO 650 and 850. The ones that end in A have no USB.",
+          )
+        : n.unit && n.unit !== KNOWN_UNIT
+          ? L(
+              `Es un Powercom que VoltScope todavía no conoce, el 0D9F:${n.unit}. Si en un minuto no aparece nada, contalo en GitHub: el enlace está en Ajustes, Ayuda.`,
+              `It is a Powercom that VoltScope does not know yet, the 0D9F:${n.unit}. If nothing shows in a minute, tell it on GitHub: the link is in Settings, Help.`,
+            )
+          : "",
     };
   const outage = isOpen("outage"),
     off = r.output < 50;

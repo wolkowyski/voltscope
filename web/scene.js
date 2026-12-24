@@ -6,6 +6,17 @@ const view = $("view"),
 const TILT = [-0.05, 1.2];
 /** From where it is seen, what is told there, and on which side each name goes. */
 const VIEWS = {
+  front: {
+    yaw: Math.PI + 0.62,
+    pitch: 0.24,
+    ghost: 0,
+    left: ["led"],
+    right: ["button"],
+    note: L(
+      "Arrastrá para girarlo. El botón de verdad se puede usar desde acá: tocalo para ver qué hace.",
+      "Drag to turn it. The real button can be used from here: touch it to see what it does.",
+    ),
+  },
   back: {
     yaw: -0.62,
     pitch: 0.2,
@@ -15,17 +26,6 @@ const VIEWS = {
     note: L(
       "Arrastrá para girarlo. Tocá una parte para saber qué es.",
       "Drag to turn it. Touch a part to know what it is.",
-    ),
-  },
-  front: {
-    yaw: Math.PI + 0.6,
-    pitch: 0.16,
-    ghost: 0,
-    left: ["led"],
-    right: ["button"],
-    note: L(
-      "El color de la luz sale de lo que informa el UPS por USB, no de la luz real.",
-      "The colour of the light comes from what the UPS reports through the USB, not from the real light.",
     ),
   },
   inside: {
@@ -54,9 +54,9 @@ const VIEWS = {
 };
 const scene = {
   drawing: null,
-  view: "back",
-  yaw: VIEWS.back.yaw,
-  pitch: VIEWS.back.pitch,
+  view: "front",
+  yaw: VIEWS.front.yaw,
+  pitch: VIEWS.front.pitch,
   ghost: 0,
   apart: 0,
   hot: null,
@@ -71,6 +71,8 @@ const scene = {
   opened: 0,
   wantsOpen: false,
   held: false, // somebody turned it by hand: it does not turn by itself any more
+  focus: null, // where the camera looks at while an outage is played again
+  halted: false, // no electricity runs: it is the instant when everything stops
 };
 /** What is seen with each part: the board is nothing without what is on it. */
 const WITH = { board: ["board", "mosfets", "relays", "chip", "caps", "buzzer", "coil"] };
@@ -102,7 +104,12 @@ const TOLD = {
       high: L("Con luz", "With power"),
     }[status().tone] ?? L("Sin datos", "No data"),
   ],
-  button: () => [L("Encendido y autotest", "Power and self-test"), L("Ojo al tocarlo", "Careful with it")],
+  button: () => [
+    L("El botón", "The button"),
+    S.now?.extras?.beeper === 3
+      ? L("Alarma silenciada", "Alarm silenced")
+      : L("Silenciar y probar", "Silence and test"),
+  ],
   battery: () => [L("Batería", "Battery"), fmtV1(fresh() && S.now.volts)],
   transformer: () => {
     const r = fresh(),
@@ -201,7 +208,6 @@ function dyesNow() {
   };
 }
 function sparks(ghost, dye, apart) {
-  if (scene.near) return []; // the wires went away
   return flows()
     .filter(([path]) => ghost > 0.3 || !HIDDEN.test(path))
     .flatMap(([path, colour]) => {
@@ -223,12 +229,16 @@ function sparks(ghost, dye, apart) {
 
 /** What makes the model another one. */
 const modelNow = () => `${S.config.outlets}|${!!S.now?.connected}`;
-/** Builds the model again, if it is another one, and draws it as things are now. */
-function drawUps(drawing, { yaw, pitch, ghost, apart = 0, hot, area, focus, ...alone }) {
-  const wanted = modelNow();
+/**
+ * Builds the model again, if it is another one, and draws it as things are now. `only`: the part that is drawn, if it is
+ * not the whole UPS. `bits`: its electricity, if it is not the one of the wires.
+ */
+function drawUps(drawing, { yaw, pitch, ghost, apart = 0, hot, area, focus, only, bits, ...alone }) {
+  const wanted = `${modelNow()}|${only ?? ""}`;
   if (drawing.made !== wanted) {
     drawing.made = wanted;
     const model = Ups.model(outletNames(), !!S.now?.connected);
+    if (only) model.pieces = model.pieces.filter((p) => p.rides === only);
     // Where the name of each part points to. The black outlets have only one, on the first of them.
     for (const p of model.pieces)
       if (p.pin && (!scene.pins.has(p.key) || p.outlet === 1)) scene.pins.set(p.key, p);
@@ -244,8 +254,9 @@ function drawUps(drawing, { yaw, pitch, ghost, apart = 0, hot, area, focus, ...a
   const powered = (i) => r && known && (i ? r.output >= 50 : r.input >= 50 && !outage),
     lit = known && r?.output >= 50,
     shine = correction() ? 0.17 + 0.07 * Math.sin(sparkTime * 3) : 0;
-  const all = sparks(ghost, dye, apart);
-  if (lit && ghost < 0.5 && !scene.near) all.push([Ups.LED, comes, 26, 0.75]);
+  const isAlone = alone.zoom?.k > 0, // the wires went away
+    all = bits ? bits(dye) : isAlone ? [] : sparks(ghost, dye, apart);
+  if (lit && ghost < 0.5 && !isAlone && !only) all.push([Ups.LED, comes, 26, 0.75]);
   drawing.draw({
     yaw,
     pitch,
@@ -262,7 +273,7 @@ function drawUps(drawing, { yaw, pitch, ghost, apart = 0, hot, area, focus, ...a
         ? [p.outlet ? goes : comes, powered(p.outlet) ? 0.85 : 0]
         : [comes, p.key === "led" && lit ? 1 : 0.12],
     tints: {
-      battery: [dye("battery"), outage ? 0.6 : 0],
+      battery: [dye("battery"), outage ? 0.35 : 0],
       transformer: [goes, shine],
       relays: [goes, shine * 0.6],
       mosfets: [dye("battery"), outage && lit ? 0.5 : 0],
@@ -278,13 +289,15 @@ function drawUps(drawing, { yaw, pitch, ghost, apart = 0, hot, area, focus, ...a
 const wholeArea = () =>
   narrow.matches
     ? [0.04, 0.02, 0.96, 0.98]
-    : [0.27 - 0.02 * scene.apart, 0.12 + 0.08 * scene.apart, 0.85, 0.9 - 0.02 * scene.apart];
+    : replay.on
+      ? [0.32, 0.08, 0.86, 0.68]
+      : [0.27 - 0.02 * scene.apart, 0.12 + 0.08 * scene.apart, 0.85, 0.83 + 0.05 * scene.apart];
 const partArea = () => (narrow.matches ? [0.08, 0.08, 0.92, 0.92] : [0.04, 0.1, 0.56, 0.8]);
 /** How the camera and the rest of the pieces are while a part is seen, or on the way to it. */
 function aloneNow() {
   const { near, swap, part, former } = scene,
     now = part ?? former;
-  if (!near || !now || scene.drawing.made !== modelNow()) return {};
+  if (!near || !now || scene.drawing.made !== `${modelNow()}|`) return {};
   const mix = (a, b, k) => a + (b - a) * k,
     area = partArea(),
     placeOfPart = (key) => {
@@ -309,8 +322,9 @@ function aloneNow() {
 }
 function draw() {
   if (!scene.drawing || !S.config) return;
-  const { yaw, pitch, ghost, apart, hot } = scene;
-  drawUps(scene.drawing, { yaw, pitch, ghost, apart, hot, area: wholeArea(), ...aloneNow() });
+  const { yaw, pitch, ghost, apart, hot, focus, halted } = scene,
+    bits = halted ? () => [] : undefined;
+  drawUps(scene.drawing, { yaw, pitch, ghost, apart, hot, focus, bits, area: wholeArea(), ...aloneNow() });
 }
 const TONES = {
   normal: "normal",
@@ -380,7 +394,7 @@ function placeCallouts() {
       })
       .sort((a, b) => a.y - b.y);
     const room = 66 * k,
-      last = H - 104 * k;
+      last = H - (replay.on ? $("replay").offsetHeight + 44 * k : 104 * k);
     let from = top[side];
     items.forEach((it, i) => {
       it.at = Math.min(Math.max(it.y, from), last - (items.length - 1 - i) * room);
@@ -600,7 +614,7 @@ function redraw() {
 let awake = false,
   lastFrame = 0,
   onScreen = true;
-const watching = () => motionOn() && looking() && onScreen && !$("ahora").hidden;
+const watching = () => (motionOn() || replay.playing) && looking() && onScreen && !$("ahora").hidden;
 /** What is true now, for when nothing moves. */
 function drawStill() {
   redraw();
@@ -612,11 +626,21 @@ function frame(now) {
     if (!$("ahora").hidden) redraw();
     return;
   }
-  const before = sparkTime;
-  sparkTime += (Math.min(now - lastFrame, 200) / 1000) * hurry();
+  const before = sparkTime,
+    passed = Math.min(now - lastFrame, 200) / 1000;
+  sparkTime += passed * hurry();
   lastFrame = now;
+  if (replay.on) stepReplay(passed);
+  else if (scene.focus) {
+    // The outage was left: the camera steps back.
+    scene.focus.near *= Math.exp(-passed * 4);
+    if (scene.focus.near < 0.004) scene.focus = null;
+  }
   if (scene.goal) {
     move(now);
+    redraw();
+    requestAnimationFrame(frame);
+  } else if (replay.on) {
     redraw();
     requestAnimationFrame(frame);
   } else {
@@ -663,13 +687,14 @@ function startScene() {
     if (S.config) drawStill();
   }).observe(document.documentElement, { attributeFilter: ["data-theme", "data-size"] });
 }
-/** The first time, it turns from its front to its outlets. */
+/** The first time, it turns from its outlets to its front. */
 let entered3d = false;
 function enterScene() {
   if (entered3d || !scene.drawing) return;
   entered3d = true;
-  setText($("view-note"), VIEWS.back.note);
-  if (motionOn()) Object.assign(scene, { yaw: -2.1, pitch: 0.34 });
-  settle(VIEWS.back, 1700);
+  setText($("view-note"), VIEWS[scene.view].note);
+  if (motionOn()) Object.assign(scene, { yaw: Math.PI + 2.1, pitch: 0.38 });
+  settle(VIEWS[scene.view], 1700);
+  (window.requestIdleCallback ?? setTimeout)(() => scene.drawing.warm());
   redraw();
 }

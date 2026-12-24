@@ -119,6 +119,8 @@ void main() {
     return { low, size, bytes: Uint8Array.from(full, (v) => Math.min(v, 1) * 255) };
   }
 
+  const SHADES = 6; // how many are remembered: the UPS whole, open, and the last ones that were seen
+
   /** Null if this browser cannot do it, or would do it with the processor. */
   function start(canvas) {
     const gl = canvas.getContext("webgl2", {
@@ -140,6 +142,7 @@ void main() {
       eye = [0, 0, 0],
       aim = eye,
       taken = 0, // how far apart it was drawn
+      shades = new Map(), // the cells that were worked out already, by the pieces that were there
       left = () => 0; // how much of each piece went away
 
     function program(vs, fs) {
@@ -244,9 +247,27 @@ void main() {
       return null;
     }
 
+    /** The cells of the pieces that are there. Working them out takes a while: the last ones are kept. */
+    function shadeOf(isThere, there, k) {
+      const name = `${there} ${k}`,
+        cells = shades.get(name) ?? cellsOf(scene, isThere, k);
+      shades.delete(name);
+      shades.set(name, cells);
+      if (shades.size > SHADES) shades.delete(shades.keys().next().value);
+      return cells;
+    }
+    /** What can be seen when the case is closed, or through it. */
+    const isShown = (p, open) => p.solid && !(open ? p.shell : p.inside);
+    const namesOf = (isThere) => scene.pieces.map((p) => (isThere(p) ? 1 : 0)).join("");
+    /** Works out beforehand what opening it needs, so that it does not stop while it opens. */
+    function warm() {
+      if (!scene) return;
+      const isThere = (p) => isShown(p, true) && !p.within;
+      shadeOf(isThere, namesOf(isThere), 0);
+    }
     /** Puts the cells where the shader looks them up. */
-    function shade(isThere, k) {
-      const { low, size, bytes } = cellsOf(scene, isThere, k);
+    function shade(isThere, there, k) {
+      const { low, size, bytes } = shadeOf(isThere, there, k);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_3D, shadows.cells);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -293,6 +314,7 @@ void main() {
         if (m.texture) gl.deleteTexture(m.texture);
       }
       scene = next;
+      shades.clear();
       for (const p of scene.pieces) {
         p.drawn = p.label
           ? sheet(p.label.corners, [
@@ -437,8 +459,8 @@ void main() {
         if (piece.drawn) send(piece.drawn);
       };
       const see = ghost > 0.5,
-        isThere = (p) => p.solid && !(see ? p.shell : p.inside) && gone(p) < 0.5,
-        there = scene.pieces.map((p) => (isThere(p) ? 1 : 0)).join("");
+        isThere = (p) => isShown(p, see) && gone(p) < 0.5,
+        there = namesOf(isThere);
       const changed = stale || shadows.there !== there;
       if (changed || shadows.apart !== taken) {
         // the shadows only change when it opens, or when something goes away
@@ -458,7 +480,7 @@ void main() {
           (taken % 1 === 0 && shadows.shaded !== taken)
         ) {
           shadows.shaded = taken;
-          shade(isThere, taken);
+          shade(isThere, there, taken);
         }
       }
       main.use();
@@ -609,7 +631,7 @@ void main() {
       prepare();
       api.onback?.();
     });
-    const api = { build, draw, project, ray, hit, bounds, farFrom, eye: () => eye, onback: null };
+    const api = { build, draw, warm, project, ray, hit, bounds, farFrom, eye: () => eye, onback: null };
     return api;
   }
   /** How far along the way a box begins, or null if it is not there. */

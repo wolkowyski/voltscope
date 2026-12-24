@@ -1,5 +1,6 @@
 //! The UPS over USB: finds it, opens it to read only, and takes each answer that it gives. The driver
-//! is the one that Windows installs by itself, and no administrator rights are needed.
+//! is the one that Windows installs by itself, and no administrator rights are needed. Only while an order
+//! that the user gave is on its way there is something open that could write.
 
 use std::io::{Error, Result};
 use std::ptr::{null, null_mut};
@@ -9,21 +10,31 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     SP_DEVICE_INTERFACE_DETAIL_DATA_W, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces,
     SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
 };
-use windows_sys::Win32::Devices::HumanInterfaceDevice::{HidD_GetFeature, HidD_GetHidGuid};
-use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_READ, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Devices::HumanInterfaceDevice::{
+    HidD_GetFeature, HidD_GetHidGuid, HidD_SetFeature,
+};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
+};
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows_sys::core::GUID;
 
 use crate::answer::{self, Answer};
+use crate::say;
 use crate::win::{from_wide, wide};
 
-/// Powercom, which makes it for TRV.
-const DEVICE: &str = "vid_0d9f&pid_0004";
+/// Powercom, which makes it for TRV, and the unit that is known. Others may speak the same way.
+const MAKER: &str = "vid_0d9f&pid_";
+const KNOWN: &str = "0004";
+/// What is going on, one bit for each thing.
+const STATUS: u8 = 0x0A;
 /// Where the last answer of the inverter is, seven bytes in each report.
 const MAILBOX: std::ops::Range<u8> = 0xA0..0xA7;
 const BEEPER: u8 = 0x13;
+const ALARM_ON: u8 = 2;
+const ALARM_OFF: u8 = 3;
 const TEST: u8 = 0x15;
 const DATE: u8 = 0x0D;
 const RUNTIME: u8 = 0x37;
@@ -37,13 +48,37 @@ pub struct Extras {
     pub beeper: u8,
     /// 1 passed, 5 going on.
     pub test: u8,
+    /// Charging, discharging, mains, battery there and others, from the first bit on.
+    pub status: u16,
     /// Year since 1980, month and day, in the bits of the HID standard.
     pub date: u16,
     /// Seconds.
     pub runtime: u16,
 }
 
+/// What can be asked of it. Nothing here turns its outlets off on purpose.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Order {
+    /// The alarm, on or silenced.
+    Alarm(bool),
+    /// A few seconds on its battery: with a spent one, the outlets are left without voltage.
+    Test,
+}
+
+impl Order {
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "alarm-on" => Self::Alarm(true),
+            "alarm-off" => Self::Alarm(false),
+            "test" => Self::Test,
+            _ => return None,
+        })
+    }
+}
+
 pub struct Ups {
+    /// The number that says which one of the units of its maker it is.
+    pub unit: String,
     device: HANDLE,
     /// The last whole answer: it stays there for a while, and it is read several times.
     last: Vec<u8>,
@@ -61,11 +96,16 @@ impl Drop for Ups {
 impl Ups {
     /// None while it is not plugged in.
     pub fn connect() -> Option<Self> {
-        let path = wide(&find()?);
+        Self::open(GENERIC_READ) // without writing, nothing can turn anything off
+    }
+
+    fn open(access: u32) -> Option<Self> {
+        let (path, unit) = find()?;
+        let path = wide(&path);
         let device = unsafe {
             CreateFileW(
                 path.as_ptr(),
-                GENERIC_READ, // without writing, nothing here can turn anything off
+                access,
                 FILE_SHARE_READ | FILE_SHARE_WRITE,
                 null(),
                 OPEN_EXISTING,
@@ -74,7 +114,40 @@ impl Ups {
             )
         };
         let last = Vec::new();
-        (device != INVALID_HANDLE_VALUE).then_some(Self { device, last })
+        (device != INVALID_HANDLE_VALUE).then_some(Self { unit, device, last })
+    }
+
+    /// Opens it to write only for this. Gives why not, if it could not be done.
+    pub fn order(order: Order) -> std::result::Result<(), String> {
+        // A program under development never touches the UPS that the PC may be hanging from.
+        if cfg!(debug_assertions) {
+            return Ok(());
+        }
+        let ups = Self::open(GENERIC_READ | GENERIC_WRITE).ok_or_else(|| {
+            say!(
+                "No encuentro el UPS. Fijate en el cable USB.",
+                "The UPS cannot be found. Check the USB cable."
+            )
+        })?;
+        let refused = |e| say!("El UPS no la aceptó: {e}", "The UPS did not take it: {e}");
+        let (id, value) = match order {
+            // Any value changes it to the other one: it is only sent if it is needed.
+            Order::Alarm(on) => {
+                let wanted = if on { ALARM_ON } else { ALARM_OFF };
+                if ups.report(BEEPER).map_err(refused)?[0] == wanted {
+                    return Ok(());
+                }
+                (BEEPER, wanted - 1)
+            }
+            Order::Test => (TEST, 1),
+        };
+        let mut data = [0u8; REPORT];
+        (data[0], data[1]) = (id, value);
+        let sent = unsafe { HidD_SetFeature(ups.device, data.as_ptr().cast(), REPORT as u32) };
+        if sent != 0 {
+            return Ok(());
+        }
+        Err(refused(Error::last_os_error()))
     }
 
     fn report(&self, id: u8) -> Result<[u8; REPORT - 1]> {
@@ -119,14 +192,16 @@ impl Ups {
         Ok(Extras {
             beeper: self.report(BEEPER)?[0],
             test: self.report(TEST)?[0],
+            status: word(STATUS)?,
             date: word(DATE)?,
             runtime: word(RUNTIME)?,
         })
     }
 }
 
-/// Its path among the devices of the class HID.
-fn find() -> Option<String> {
+/// Its path among the devices of the class HID, and which unit it is. The known one first, if there are several.
+fn find() -> Option<(String, String)> {
+    let mut other = None;
     struct List(HDEVINFO);
     impl Drop for List {
         fn drop(&mut self) {
@@ -144,7 +219,7 @@ fn find() -> Option<String> {
                 ..std::mem::zeroed()
             };
             if SetupDiEnumDeviceInterfaces(list.0, null(), &class, index, &mut item) == 0 {
-                return None;
+                return other;
             }
             // The size first, then the path: a u32 with a size, and the text after it.
             let mut size = 0;
@@ -162,10 +237,39 @@ fn find() -> Option<String> {
             }
             let text = detail.as_ptr().cast::<u16>().add(2);
             let path = from_wide(std::slice::from_raw_parts(text, size as usize / 2 - 2));
-            if path.to_lowercase().contains(DEVICE) {
-                return Some(path);
+            let Some(unit) = unit_of(&path) else { continue };
+            if unit == KNOWN {
+                return Some((path, unit));
             }
+            other.get_or_insert((path, unit));
         }
     }
-    None
+    other
+}
+
+/// The four letters after the maker, if it is one of its units.
+fn unit_of(path: &str) -> Option<String> {
+    let path = path.to_lowercase();
+    let (_, rest) = path.split_once(MAKER)?;
+    rest.get(..4).map(String::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_which_unit_of_the_maker_it_is() {
+        let path = r"\\?\HID#VID_0D9F&PID_00A5&MI_00#7&1a2b&0&0000#{4d1e55b2}";
+        assert_eq!(unit_of(path).as_deref(), Some("00a5"));
+        assert_eq!(unit_of(r"\\?\hid#vid_046d&pid_c52b#8"), None);
+        assert_eq!(unit_of("vid_0d9f&pid_0"), None);
+    }
+
+    #[test]
+    fn only_takes_the_orders_that_it_knows() {
+        assert_eq!(Order::parse("alarm-off"), Some(Order::Alarm(false)));
+        assert_eq!(Order::parse("test"), Some(Order::Test));
+        assert_eq!(Order::parse("off"), None);
+    }
 }

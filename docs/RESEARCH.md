@@ -11,7 +11,7 @@ Relevamiento del 23-12-2026 sobre un solo equipo, sin tocar drivers. Lo que se h
 - Jugando, la PC usa casi todo lo que el UPS puede entregar (510 W).
 - **La batería está muerta y el UPS no lo avisa.** En un corte real apagó la PC al instante, y hasta medio segundo antes informaba 100 % de carga, 13,7 V y ninguna alerta de reemplazo.
 - El autotest tampoco sirve para saberlo: con la batería muerta dio «aprobado».
-- Cualquier programa puede silenciar la alarma, pedir el autotest y apagar la salida, sin administrador. Ya se sabe cómo se programan los tiempos, pero falta probarlo. VoltScope no manda ninguna orden.
+- Cualquier programa puede silenciar la alarma, pedir el autotest y apagar la salida, sin administrador. Ya se sabe cómo se programan los tiempos, pero falta probarlo. VoltScope solo manda las dos primeras, y si el usuario lo pide.
 - Hasta cambiar la batería, el UPS solo estabiliza la tensión. No cubre ni un microcorte. Por eso VoltScope empieza por la tensión.
 
 ## Equipo
@@ -117,6 +117,16 @@ De ahí salen los watts: `corriente × tensión de salida × 0,95`, que es el fa
 
 Falta medir con cargas altas. Según esta cuenta, los 510 W del manual llegan cuando el UPS dice cerca de 80 %. VoltScope avisa con el 90 % de esos 510 W.
 
+### Cuánto duraría una batería nueva
+
+La del UPS es una de plomo-ácido de 12 V y 7,2 Ah. Para una igual, la [CSB GP1272](https://csb-battery.com/wp-content/uploads/2024/07/CSB-Datasheet-GP1272-12V25W-%E2%80%93-053124.pdf), el fabricante publica cuántos watts da hasta bajar a 10 V:
+
+| Minutos | 2 | 5 | 10 | 15 | 30 |
+|---|---|---|---|---|---|
+| Watts de la batería | 454 | 293 | 189 | 141 | 84,6 |
+
+VoltScope toma que un 20 % se pierde en el camino (**supuesto**) e interpola. Con 150 W en las tomas da 10 minutos, y el manual del NEO 850 promete de 9 a 11 con una PC y un monitor de 17". Es una cuenta para una batería nueva: la de este UPS no aguantó ni 10 segundos.
+
 ## El problema del USB
 
 **Qué se cambió con Gemini.** El 05-06-2026 a las 00:47 se instaló con Zadig el driver `libusb-win32` en lugar del de Windows. Con ese driver el UPS deja de ser una batería y ni Windows ni UPSMON lo ven. Se desinstaló a las 00:58 y hoy no queda en uso.
@@ -190,7 +200,7 @@ Para esto último, UPSMON escribe `AD 00 01` y después el texto de la orden en 
 
 **Falsas alarmas.** Al pasar a batería y volver, la comunicación interna del UPS se ensucia. Durante unos 4 s el HID informó 165 % de carga, sobrecarga y batería para reemplazar, todo falso. La respuesta original llegó visiblemente rota y se pudo descartar. Por eso VoltScope decide con esa respuesta y no con los campos HID. Windows también se confundió: anotó dos cambios de alimentación, y uno fue al volver la salida, sin ningún corte.
 
-**Seguridad.** Cualquier programa del usuario puede apagar la salida. VoltScope abre el UPS solo para leer, así que no puede.
+**Seguridad.** Cualquier programa del usuario puede apagar la salida. VoltScope lee con permiso de lectura, y no tiene escrita ninguna orden que la apague. El autotest y la alarma los manda con los mismos reportes que se probaron acá, pero **desde VoltScope todavía no se probaron**.
 
 El monitor enchufado se informó siempre como 0 %: los consumos chicos no se ven.
 
@@ -243,4 +253,6 @@ La PC va directo a la pared. Al UPS se le deja solo el USB y una carga chica, co
 - Si el regreso de la salida anda con otros tiempos, y si acepta órdenes escritas tal cual.
 - Si el cable nuevo termina con las desconexiones. Si no, el problema es la placa USB del UPS.
 - Si el valor de «falla» guarda un microcorte.
+- Si la alarma y el autotest andan desde VoltScope.
+- Si un NEO 650 contesta igual, y si su porcentaje de carga sigue la misma cuenta.
 - Si la cuenta de los watts se sostiene con consumos altos.

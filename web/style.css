@@ -801,7 +801,14 @@ a {
   text-align: center;
   pointer-events: none;
 }
-.stage-foot > .choice {
+.stage-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+}
+.stage-row > * {
   pointer-events: auto;
 }
 /* The buttons stay in their place however long the text is. */
@@ -809,76 +816,122 @@ a {
   min-height: 3em;
 }
 
-/* The scale: how wide each zone is, is how many volts it takes. */
-.scale {
+/* Where you stand: a hill with the hours at each voltage, over what the UPS does there. How wide each zone is, is how many
+   volts it takes. */
+#ruler {
+  padding: 0 1.5rem 1.5rem;
+}
+.hill {
   position: relative;
-  margin: 0 1.5rem;
-  padding: 3rem 0 2.1rem;
+  height: 11.5rem;
 }
-.zones {
-  display: flex;
-  gap: 2px;
-  height: 3rem;
-}
-.zones button {
-  flex: var(--share) 0 0;
-  min-width: 0;
-  padding: 0 0.5rem;
-  overflow: hidden;
-  white-space: nowrap;
-  text-align: center;
-  font: 600 var(--t-sm) / 1.1 var(--figures);
-  color: var(--zone);
-  background: color-mix(in srgb, var(--zone) 15%, var(--panel));
-  border-top: 0.2rem solid var(--zone);
-}
-.zones button:hover,
-.zones button[aria-current] {
-  background: color-mix(in srgb, var(--zone) 30%, var(--panel));
-}
-.edge {
+.hill svg {
   position: absolute;
-  bottom: 0.25rem;
-  transform: translateX(-50%);
-  font: 400 var(--t-sm) var(--figures);
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
+  inset: 3rem 0 0;
+  width: 100%;
+  height: calc(100% - 3rem);
+}
+#hill-path {
+  opacity: 0.85;
 }
 .here {
   position: absolute;
-  top: 2.35rem;
-  height: 3.65rem;
+  top: 1.35rem;
+  bottom: 0;
+  z-index: 1;
   border-left: 2px solid var(--ink);
   transition: left 0.5s var(--ease);
   pointer-events: none;
 }
 .here.out {
+  top: 2.95rem;
   border-left-style: dotted;
 }
 .here b {
   position: absolute;
-  bottom: 100%;
-  left: 0;
-  transform: translateX(-50%);
-  padding: 0.12rem 0.55rem;
-  border: 1px solid var(--ink);
-  border-radius: 0.25rem;
+  top: 0;
+  left: -2px;
+  padding: 0.15rem 0.65rem;
+  border-radius: 0 0.3rem 0.3rem 0;
   background: var(--ink);
   color: var(--desk);
-  font: 600 var(--t-sm) / 1.35 var(--figures);
+  font: 600 var(--t-base) / 1.35 var(--figures);
   white-space: nowrap;
+}
+.here[data-side="right"] b {
+  left: auto;
+  right: 0;
+  border-radius: 0.3rem 0 0 0.3rem;
 }
 .here.out b {
   background: var(--panel);
   color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
-.span-today {
+.zones {
+  display: flex;
+  gap: 2px;
+}
+.zones button {
+  flex: var(--share) 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 3.5rem;
+  padding: 0 0.4rem;
+  overflow: hidden;
+  white-space: nowrap;
+  font: 600 var(--t-base) / 1.1 var(--figures);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--zone) 16%, var(--panel));
+}
+.zones button:first-child {
+  border-radius: 0.35rem 0 0 0.35rem;
+}
+.zones button:last-child {
+  border-radius: 0 0.35rem 0.35rem 0;
+}
+.zones .icon {
+  color: var(--zone);
+}
+/* There is only room for its drawing. */
+.zones button:is(:first-child, :last-child) span {
+  display: none;
+}
+.zones button:hover {
+  background: color-mix(in srgb, var(--zone) 30%, var(--panel));
+}
+.zones button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--zone);
+}
+.zones button[data-now] {
+  background: var(--zone);
+  color: var(--desk);
+}
+.zones button[data-now] .icon {
+  color: inherit;
+}
+.edges {
+  position: relative;
+  height: 1.9rem;
+  font: 400 var(--t-sm) var(--figures);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.edges span {
   position: absolute;
-  top: 6.15rem;
-  height: 0.4rem;
-  border: solid var(--ink-2);
-  border-width: 0 1.5px 1.5px;
-  pointer-events: none;
+  top: 0.4rem;
+  translate: -50%;
+}
+.zone-told {
+  min-height: 3em;
+  max-width: 82ch;
+  margin-top: 0.5rem;
+}
+.zone-told strong {
+  font: 600 var(--t-md) / 1.4 var(--figures);
 }
 
 .chart {
@@ -911,25 +964,77 @@ a {
 .events li {
   position: relative;
   display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
-  gap: 0 1rem;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto 9.5rem;
+  gap: 0 1.25rem;
   align-items: center;
-  padding: 0.85rem 1.5rem;
+  padding: 0.6rem 1.5rem;
 }
 .events li + li {
   border-top: 1px solid var(--rule);
 }
-.events .icon {
-  color: var(--tone);
+.badge {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+.badge .icon {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 .events strong {
-  font: 600 var(--t-md) / 1.3 var(--figures);
-  color: var(--tone);
+  font: 400 var(--t-base) / 1.35 var(--figures);
 }
 .events p,
 .events time {
   color: var(--ink-2);
   font-size: var(--t-sm);
+}
+.event-figure {
+  font: 400 var(--t-md) / 1.2 var(--figures);
+  color: var(--ink-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* What matters more is bigger: a voltage out of range has its colour, and an outage fills its row. */
+.events [data-weight="2"] .badge {
+  width: 2.5rem;
+  height: 2.5rem;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+}
+.events :is([data-weight="2"], [data-weight="3"]) strong {
+  font-weight: 600;
+  font-size: var(--t-md);
+}
+.events [data-weight="2"] .event-figure {
+  color: var(--tone);
+  font-size: 1.5rem;
+}
+.events [data-weight="3"] {
+  padding-top: 1.1rem;
+  padding-bottom: 1.1rem;
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+}
+.events [data-weight="3"] .badge {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.6rem;
+  color: var(--panel);
+  background: var(--tone);
+}
+.events [data-weight="3"] .badge .icon {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+.events [data-weight="3"] :is(strong, .event-figure) {
+  color: var(--tone);
+}
+.events [data-weight="3"] .event-figure {
+  font: 300 1.875rem/1.1 var(--figures);
 }
 .event-side {
   display: grid;
@@ -948,6 +1053,7 @@ a {
 }
 .events .empty {
   display: block;
+  padding: 1.25rem 1.5rem;
   color: var(--ink-2);
 }
 .curve {
@@ -970,18 +1076,231 @@ a {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.curve circle {
-  fill: var(--battery);
+.curve .old {
+  opacity: 0.35;
+  stroke-width: 1.5;
 }
 .curve text {
   font: 12px var(--figures);
   fill: var(--ink-2);
 }
 .battery-said {
-  font: 600 var(--t-md) / 1.35 var(--figures);
-}
-.battery-said[data-tone] {
+  font: 600 var(--t-lg) / 1.25 var(--figures);
   color: var(--tone);
+}
+.battery-said[data-tone="quiet"] {
+  color: var(--ink);
+}
+.cell {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+}
+.cell-view {
+  position: relative;
+  min-height: 25rem;
+  border-right: 1px solid var(--rule);
+  background: radial-gradient(
+    circle at 50% 42%,
+    color-mix(in srgb, var(--battery) 11%, transparent),
+    transparent 62%
+  );
+}
+.cell-view.flat {
+  display: none;
+}
+.cell-view canvas,
+.plate-view canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
+:is(.cell-view, .plate-view) canvas:active {
+  cursor: grabbing;
+}
+.cell-volts {
+  position: absolute;
+  left: 1.5rem;
+  bottom: 1.1rem;
+  max-width: 55%;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.3;
+  pointer-events: none;
+}
+.cell-volts b {
+  display: block;
+  font: 300 2.75rem/1 var(--figures);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.cell-open {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  background: var(--panel);
+}
+.cell-side {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  padding: 1.5rem;
+}
+.cell-side > p {
+  max-width: 62ch;
+}
+.cell-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: 0 2rem;
+  margin-top: 0.75rem;
+}
+.cell-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 1rem;
+  align-items: baseline;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--rule);
+}
+.cell-facts dt {
+  font-size: var(--t-sm);
+}
+.cell-facts dt + dd {
+  font: 600 var(--t-md) / 1.3 var(--figures);
+  text-align: right;
+}
+.cell-facts dd + dd {
+  grid-column: 1 / -1;
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+.cell-facts .false dt + dd {
+  font-weight: 400;
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+.cell-facts dd .trust {
+  margin-left: 0.6rem;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Its log: how old it is, and each outage that it faced. */
+.log {
+  padding: 1.25rem 1.5rem 1.5rem;
+  border-top: 1px solid var(--rule);
+}
+.log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.log h3 {
+  font-size: var(--t-md);
+}
+.log h4 {
+  margin: 0 0 0.75rem;
+  font: 400 var(--t-sm) / 1.4 var(--prose);
+  color: var(--ink-2);
+}
+.log-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  gap: 1.5rem 3rem;
+  margin: 1rem 0;
+}
+.log-pair > div {
+  min-width: 0;
+}
+.log-age b {
+  font: 300 2.25rem/1.1 var(--figures);
+}
+.life {
+  margin: 1.25rem 0;
+}
+.life-bar {
+  position: relative;
+  height: 1.5rem;
+  border-radius: 0.3rem;
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.life-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--gone);
+  border-radius: inherit;
+  background: var(--tone);
+}
+.life-bar u {
+  position: absolute;
+  top: -0.3rem;
+  bottom: -0.3rem;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--outage);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+.life-ends {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+.life-ends b {
+  display: block;
+  font: 600 var(--t-sm) / 1.4 var(--figures);
+  color: var(--ink);
+}
+/* The day when it is three years old, in its place on the bar. */
+.life-ends span + span {
+  position: absolute;
+  left: var(--end);
+  translate: -100%;
+  padding-right: 0.5rem;
+  border-right: 2px solid var(--ink);
+  text-align: right;
+}
+.log-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--rule);
+  font-size: var(--t-sm);
+}
+.log-list span {
+  flex: 1;
+  color: var(--ink-2);
+}
+.log-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: var(--panel-2);
+}
+.log-form label {
+  display: grid;
+  gap: 0.35rem;
+  flex: 1 1 12rem;
+  font-size: var(--t-sm);
+}
+.log-form .note:empty {
+  display: none;
 }
 
 @keyframes arrives {
@@ -1149,75 +1468,333 @@ a {
   font: 300 1.75rem/1.5 var(--figures);
 }
 
-/* ---------- the curve of the UPS ---------- */
+/* What a drawing says, in one sentence, before looking at it. */
+.says {
+  max-width: 82ch;
+  padding: 1.1rem 1.5rem 0;
+  font: 400 var(--t-md) / 1.45 var(--figures);
+}
+.key-row {
+  padding: 0.75rem 1.5rem 0;
+}
+.key .bar-key {
+  background: var(--normal);
+}
+.key .line-peak {
+  width: 1rem;
+  border-top: 2px solid var(--ink-2);
+}
+.key .line-mean {
+  border-top: 2px dotted var(--ink);
+}
+.bar-level.mean {
+  border-top: 2px dotted var(--ink);
+}
+.bar-level.mean b {
+  right: 0.25rem;
+  padding: 0 0.4rem;
+  background: var(--panel);
+  color: var(--ink);
+}
+.pile-says {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding-bottom: 0.4rem;
+  text-align: center;
+  font: 400 var(--t-xs) / 1.35 var(--figures);
+  color: var(--ink-2);
+}
+.pile-says b {
+  display: block;
+  font-size: var(--t-base);
+  color: var(--ink);
+}
+
+/* ---------- what if I plug this in? ---------- */
+.plan {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+.plan-pick {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+.plan-pick h3 {
+  margin-top: 0.5rem;
+  font-size: var(--t-md);
+}
+.devices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  gap: 0.6rem;
+}
+.devices li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  transition:
+    border-color 0.2s,
+    background-color 0.2s;
+}
+.devices li:hover {
+  border-color: var(--ink-2);
+}
+.devices [data-in] {
+  border-color: var(--ink);
+  background: var(--panel-2);
+}
+.device {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.7rem 0.9rem;
+  font-family: var(--figures);
+  line-height: 1.25;
+}
+.device b {
+  font-weight: 600;
+}
+.device span {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.device-less {
+  align-self: stretch;
+  width: 2.5rem;
+  border-left: 1px solid var(--rule);
+  text-align: center;
+  font: 400 1.25rem/1 var(--figures);
+}
+.device-less:hover {
+  background: var(--shade);
+}
+.device-many {
+  position: absolute;
+  top: -0.5rem;
+  left: -0.5rem;
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 1rem;
+  background: var(--ink);
+  color: var(--desk);
+  text-align: center;
+  font: 600 var(--t-sm) / 1.5rem var(--figures);
+}
+.device-many:empty {
+  display: none;
+}
+.plan-other {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.plan-other input {
+  width: 8rem !important;
+}
+.never {
+  display: grid;
+  gap: 0.6rem;
+}
+.never li {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: 0 1rem;
+  font-size: var(--t-sm);
+}
+.never b {
+  font: 600 var(--t-sm) / 1.6 var(--figures);
+  color: var(--outage);
+}
+.never span {
+  color: var(--ink-2);
+}
+.plan-result {
+  position: sticky;
+  top: calc(var(--bar) + 1rem);
+  align-self: start;
+  display: grid;
+  gap: 0.6rem;
+  padding: 1.5rem;
+  border-left: 1px solid var(--rule);
+}
+.plan-result .figure s {
+  margin-right: 0.08em;
+  font-size: 0.5em;
+  text-decoration: none;
+  color: var(--ink-2);
+}
+.plan-title {
+  font: 600 var(--t-lg) / 1.2 var(--figures);
+  color: var(--tone);
+}
+.plan-result[data-tone="quiet"] .plan-title {
+  color: var(--ink);
+}
+.plan-scale {
+  position: relative;
+  margin: 2.25rem 0 0.75rem;
+}
+.plan-bar {
+  display: flex;
+  gap: 2px;
+  height: 2.25rem;
+  overflow: hidden;
+  border-radius: 0.3rem;
+  background: var(--panel-2);
+}
+/* The one of now is plain, and each thing that is added is a step lighter. */
+.plan-bar i,
+.plan-list i {
+  background: color-mix(in srgb, var(--tone) calc(100% - min(var(--nth), 6) * 11%), var(--panel));
+}
+.plan-bar i {
+  transition: width 0.35s var(--ease);
+}
+.plan-limit {
+  position: absolute;
+  top: -0.4rem;
+  bottom: -0.4rem;
+  border-left: 2px solid var(--outage);
+}
+.plan-limit b {
+  position: absolute;
+  bottom: 100%;
+  translate: -50%;
+  font: 600 var(--t-sm) / 1.6 var(--figures);
+  color: var(--outage);
+  white-space: nowrap;
+}
+.plan-list li {
+  display: grid;
+  grid-template-columns: 0.8rem minmax(0, 1fr) auto;
+  gap: 0 0.75rem;
+  align-items: center;
+  padding: 0.3rem 0;
+  font: 400 var(--t-sm) / 1.4 var(--figures);
+}
+.plan-list i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 0.2rem;
+}
+.plan-list b {
+  font-weight: 600;
+}
+.plan-lasts {
+  margin-top: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.plan-lasts dt + dd {
+  font: 300 2rem/1.25 var(--figures);
+  color: var(--ink);
+}
+.plan-result .text-link {
+  justify-self: start;
+}
+
+/* ---------- how the UPS corrects ---------- */
 .ups-curve {
   padding: 1.25rem 1.5rem 0.75rem;
 }
 .ups-curve svg {
   display: block;
   width: 100%;
-  max-width: 62rem;
-  margin: 0 auto;
   overflow: visible;
 }
+.ups-curve svg {
+  touch-action: pan-y;
+}
 .ups-curve text {
-  font: 13px var(--figures);
+  font: 14px var(--figures);
   fill: var(--ink-2);
 }
-.ups-curve .grid {
-  stroke: var(--rule);
-  opacity: 0.45;
+.ups-curve .rule-name {
+  font: 600 17px var(--figures);
+  fill: var(--ink);
+}
+.ups-curve .rule {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.ups-curve .tick {
+  stroke: var(--ink-2);
 }
 .ups-curve .band {
   fill: var(--normal);
-  opacity: 0.09;
+  opacity: 0.13;
 }
-.ups-curve .between {
-  fill: var(--ink);
-  opacity: 0.07;
+.ups-curve .band-name {
+  fill: var(--normal);
 }
-.ups-curve .straight,
-.ups-curve .raised {
+.ups-curve path {
+  fill: none;
+  stroke-linecap: round;
+}
+.ups-curve .went {
   stroke: var(--ink-2);
-  stroke-dasharray: 4 5;
+  opacity: 0.4;
+  transition: opacity 0.15s;
 }
-.ups-curve .raised {
-  stroke: var(--ink);
+.ups-curve .up {
+  stroke: var(--low);
+  opacity: 0.8;
 }
-.ups-curve .cell {
-  fill: var(--panel);
-  stroke: var(--ink-2);
+.ups-curve .down {
+  stroke: var(--high);
+  opacity: 0.8;
+}
+.ups-curve .rest {
+  opacity: 0.12;
+}
+.ups-curve .chosen {
+  opacity: 1;
+}
+.ups-curve .guess {
+  stroke: var(--high);
   stroke-width: 2;
+  stroke-dasharray: 3 8;
 }
-.ups-curve .cell:is(.up, .down) {
-  fill: var(--ink);
-  stroke: var(--panel);
-}
-.ups-curve .cell:hover {
-  stroke: var(--tone);
-  stroke-width: 3;
+.ups-curve .guess-name {
+  fill: var(--high);
 }
 .ups-curve .now {
-  fill: none;
-  stroke: var(--tone);
-  stroke-width: 3;
-  pointer-events: none;
-  transition:
-    cx 0.6s var(--ease),
-    cy 0.6s var(--ease);
+  stroke: var(--ink);
+  stroke-width: 4;
+  stroke-dasharray: 10 8;
+  animation: falls 0.9s linear infinite;
 }
-.key :is(.dot-same, .dot-up, .dot-now) {
-  width: 0.85rem;
-  height: 0.85rem;
-  border: 2px solid var(--ink-2);
-  border-radius: 50%;
+@keyframes falls {
+  to {
+    stroke-dashoffset: -18;
+  }
 }
-.key .dot-up {
-  border-color: var(--ink);
-  background: var(--ink);
+.ups-curve .now-end {
+  fill: var(--panel);
+  stroke: var(--ink);
+  stroke-width: 4;
 }
-.key .dot-now {
-  border-color: var(--tone);
+.ups-curve .now-plate {
+  fill: var(--ink);
+}
+.ups-curve .now-name {
+  font: 600 16px var(--figures);
+  fill: var(--desk);
+}
+.key .went-up {
+  border-color: var(--low);
+}
+.key .went-same {
+  border-color: var(--ink-2);
+}
+.key .went-now {
+  border-top: 0.2rem dashed var(--ink);
 }
 
 /* ---------- the history ---------- */
@@ -1337,6 +1914,80 @@ button.bar:hover {
   color: var(--ink-2);
   white-space: nowrap;
 }
+/* Each hour of each day, with the colours of a relief map. */
+.week {
+  display: grid;
+  grid-template-columns: max-content repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  margin: 1rem 1.5rem 0.75rem;
+}
+.week-name {
+  font: 400 var(--t-xs) / 1.6 var(--figures);
+  color: var(--ink-2);
+}
+.week-day {
+  padding-right: 1rem;
+  font: 400 var(--t-sm) / 1.3 var(--figures);
+  white-space: nowrap;
+}
+.week-day:hover {
+  text-decoration: underline;
+}
+.week-hour {
+  position: relative;
+  min-height: clamp(1rem, 2.6vw, 2.5rem);
+  border-radius: 0.2rem;
+  background: var(--tint);
+  cursor: pointer;
+}
+#week:has(> :nth-child(400)) .week-hour {
+  min-height: 1.15rem;
+}
+.week-hour:hover {
+  box-shadow: 0 0 0 2px var(--ink);
+  z-index: 1;
+}
+.week-hour.none {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rule) 55%, transparent);
+}
+.week-hour.cut::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 0.7rem;
+  height: 0.7rem;
+  translate: -50% -50%;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: var(--outage);
+}
+@keyframes appears {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+.grows .week-hour {
+  animation: appears 0.3s var(--ease) both;
+  animation-delay: calc(var(--turn, 0) * 9ms);
+}
+.week-key {
+  width: min(17rem, 100%);
+  font: 400 var(--t-xs) / 1.4 var(--figures);
+  color: var(--ink-2);
+}
+.week-key i {
+  display: block;
+  height: 0.6rem;
+  border-radius: 0.2rem;
+  background: linear-gradient(90deg in oklab, var(--low), var(--normal), var(--high));
+}
+.week-key div {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.2rem;
+}
 /* Torn off at the bottom, like the one of a shop. */
 .ticket {
   --teeth: 0.75rem;
@@ -1393,7 +2044,7 @@ button.bar:hover {
 /* A plate of metal, like the one that the UPS carries under it. */
 .plate {
   display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: 1rem 2.5rem;
   padding: 1.75rem 2rem;
   border-radius: 0.5rem;
@@ -1403,14 +2054,46 @@ button.bar:hover {
   --ink-2: #a9bcbf;
   --rule: #41545b;
 }
+.plate-view {
+  position: relative;
+  min-height: 24rem;
+}
+/* It fades into the plate instead of ending in a cut. */
+.plate-view canvas {
+  mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+.plate-view.flat {
+  display: none;
+}
+#plate-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+#plate-lines path {
+  fill: none;
+  stroke: var(--ink-2);
+}
+#plate-lines text {
+  fill: #eaf0ee;
+  font: 600 0.9375rem var(--figures);
+}
 .plate-name {
+  margin-bottom: 1rem;
   display: grid;
+  justify-items: start;
   align-content: start;
   gap: 0.15rem;
 }
 .plate-name > p:first-child {
   font: 800 1.25rem var(--figures);
   letter-spacing: 0.02em;
+}
+.plate .text-link {
+  color: inherit;
 }
 .plate-name h2 {
   font-size: 2.5rem;
@@ -1713,6 +2396,35 @@ small {
   color: var(--ink-2);
   font-size: var(--t-sm);
 }
+.models {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.models button {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 13rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  font: 400 var(--t-sm) / 1.4 var(--figures);
+  color: var(--ink-2);
+}
+.models button:hover {
+  border-color: var(--ink-2);
+}
+.models b {
+  font: 600 var(--t-lg) / 1.2 var(--figures);
+  color: var(--ink);
+}
+.models [aria-pressed="true"] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+#own-power {
+  align-items: end;
+}
 .topics {
   display: grid;
   gap: 1rem;
@@ -1847,16 +2559,57 @@ code {
   font-size: calc(1.125rem * var(--text));
 }
 .stop h1 {
-  font-size: 2.375rem;
+  font-size: 2.625rem;
   font-weight: 400;
 }
 .hello-volts {
   display: block;
   margin-left: -0.05em;
-  font-size: 9.5rem;
+  font-size: clamp(9rem, 16vh, 11.5rem);
   font-weight: 300;
-  line-height: 0.95;
-  letter-spacing: -0.03em;
+  line-height: 0.92;
+  letter-spacing: -0.035em;
+}
+/* The last hour, as the outline of a hill that ends in the figure of now. */
+.horizon {
+  position: relative;
+  max-width: 38rem;
+}
+.horizon svg {
+  display: block;
+  width: 100%;
+  height: 5.75rem;
+  overflow: visible;
+}
+#hello-hill {
+  fill: var(--tone);
+  opacity: 0.12;
+}
+#hello-edge {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.horizon i {
+  position: absolute;
+  right: -0.45rem;
+  width: 0.9rem;
+  height: 0.9rem;
+  translate: 0 -50%;
+  border: 3px solid var(--desk);
+  border-radius: 50%;
+  background: var(--tone);
+  animation: beats 2.4s ease-out infinite;
+}
+@keyframes beats {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone) 55%, transparent);
+  }
+  70%,
+  to {
+    box-shadow: 0 0 0 1rem transparent;
+  }
 }
 .hello-volts:empty,
 .hello-more:empty {
@@ -1959,34 +2712,140 @@ code {
 .wide h2 {
   font-size: 2.125rem;
 }
-.yours li {
+/* Not a list to go through: each question with its own answer, and the ones that take more room get it. */
+.yours {
   display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 0 1.5rem;
-  padding: 1.1rem 1.5rem;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1rem;
 }
-.yours li + li {
-  border-top: 1px solid var(--rule);
+.yours > * {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 1.35rem 1.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: var(--panel);
 }
-.yours .icon {
-  width: 2rem;
-  height: 2rem;
-  color: var(--ink-2);
+.yours > * > :is(b, h3) {
+  font: 600 var(--t-md) / 1.3 var(--figures);
 }
-.yours h3 {
-  font-size: var(--t-md);
-}
-.yours p {
+.yours > * > :is(p, span:not(.with-unit)) {
   color: var(--ink-2);
   font-size: var(--t-sm);
 }
-.yours .done,
-.yours [data-done="yes"] .icon {
-  color: var(--normal);
+.yours .icon {
+  color: var(--ink-2);
 }
-.yours .done {
-  font: 600 var(--t-sm) var(--figures);
+.yours-outlets {
+  grid-column: span 7;
+  grid-row: span 2;
+}
+.yours-outlets .back-plate {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+.yours-start,
+.yours-far {
+  grid-column: span 5;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  column-gap: 1rem;
+  align-content: center;
+}
+:is(.yours-start, .yours-far) > .icon {
+  grid-row: span 2;
+  align-self: center;
+}
+:is(.yours-start, .yours-far) > span {
+  grid-column: 2;
+}
+:is(.yours-start, .yours-far) > :last-child {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.yours-start {
+  cursor: pointer;
+}
+.yours-price {
+  grid-column: span 5;
+}
+.yours-price .with-unit {
+  margin-top: 0.75rem;
+}
+.yours-price i {
+  font: 300 2rem/1 var(--figures);
+  color: var(--ink-2);
+}
+.yours-price input {
+  font: 300 1.75rem/1.2 var(--figures) !important;
+}
+.yours-range {
+  grid-column: span 7;
+}
+.yours-range .limits {
+  justify-content: space-between;
+}
+/* What is normal, over all that the UPS can work with. */
+.range-bar {
+  height: 0.75rem;
+  margin-top: 0.75rem;
+  border-radius: 0.3rem;
+  background: linear-gradient(
+    90deg,
+    var(--low) var(--low-at, 30%),
+    var(--normal) 0 var(--high-at, 70%),
+    var(--high) 0
+  );
+}
+.yours [data-done="yes"]::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 1.5rem;
+  width: 2.5rem;
+  height: 0.25rem;
+  background: var(--normal);
+}
+/* A switch, for what is on or off by itself. */
+.toggle {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 3rem;
+  height: 1.7rem;
+  margin: 0;
+  border: 1.5px solid var(--ink-2);
+  border-radius: 1rem;
+  background: var(--desk);
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+.toggle::before {
+  content: "";
+  position: absolute;
+  top: 0.2rem;
+  left: 0.22rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: var(--ink-2);
+  transition: translate 0.2s var(--ease);
+}
+.toggle:checked {
+  border-color: var(--normal);
+  background: var(--normal);
+}
+.toggle:checked::before {
+  translate: 1.28rem;
+  background: var(--panel);
+}
+.toggle:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .hello-end {
   justify-items: start;
@@ -2060,6 +2919,116 @@ dialog[open]::backdrop {
 #sheet-body .trust {
   display: inline-block;
   margin-top: 0.75rem;
+}
+
+/* The button of the front, to try it without risk, and what the program can ask of the UPS. */
+.orders {
+  display: grid;
+  gap: 0.75rem;
+}
+.front-row {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin: 1rem 0 0.75rem;
+}
+.front-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 1.1rem;
+  background: linear-gradient(160deg, #343d40, #171c1e);
+  color: #dfe7e5;
+  box-shadow:
+    inset 0 1px 0 #5a676b,
+    0 0.3rem 0 #0a0d0e;
+  transition: translate 0.08s;
+  touch-action: none;
+}
+.front-button:active {
+  translate: 0 0.2rem;
+  box-shadow:
+    inset 0 1px 0 #5a676b,
+    0 0.1rem 0 #0a0d0e;
+}
+.front-time {
+  position: relative;
+  flex: 1;
+  height: 1.25rem;
+  margin-bottom: 1.25rem;
+  border-radius: 0.3rem;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--normal) 30%, var(--panel)) 25%,
+    color-mix(in srgb, var(--high) 30%, var(--panel)) 0 75%,
+    color-mix(in srgb, var(--outage) 45%, var(--panel)) 0
+  );
+}
+.front-time i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-right: 3px solid var(--ink);
+}
+.front-time span {
+  position: absolute;
+  top: 120%;
+  left: 25%;
+  translate: -50%;
+  font: 400 var(--t-xs) var(--figures);
+  color: var(--ink-2);
+}
+.front-time span + span {
+  left: 75%;
+}
+.order-list {
+  display: grid;
+  gap: 1rem;
+}
+.order {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1.25rem;
+  align-items: center;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+}
+.order b {
+  font: 600 var(--t-md) / 1.3 var(--figures);
+}
+.order .note {
+  grid-column: 1;
+}
+.order .toggle {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.order .hold {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 0.5rem;
+}
+.hold {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+.hold span {
+  position: relative;
+}
+.hold i {
+  position: absolute;
+  inset: 0;
+  scale: 0 1;
+  transform-origin: left;
+  background: color-mix(in srgb, var(--high) 45%, transparent);
+}
+.hold[data-held] i {
+  scale: 1;
+  transition: scale var(--hold) linear;
 }
 
 /* ---------- each part on its own ---------- */
@@ -2144,6 +3113,13 @@ dialog[open]::backdrop {
 }
 .part .tally dt + dd {
   font-size: 1.375rem;
+}
+.formula {
+  overflow-x: auto;
+  padding: 0.75rem 1rem;
+  border-left: 0.2rem solid var(--ink);
+  background: var(--panel-2);
+  font: 400 1.125rem/1.4 var(--figures);
 }
 .part-foot {
   position: absolute;
@@ -2436,6 +3412,139 @@ dialog[open]::backdrop {
   color: var(--desk);
 }
 
+/* ---------- an outage again ---------- */
+#ahora[data-replay] > :not(.stage),
+#ahora[data-replay] .stage-foot {
+  display: none;
+}
+#ahora[data-replay] {
+  padding-bottom: 0;
+}
+#ahora[data-replay] .stage {
+  height: max(40rem, calc(100svh - var(--bar)));
+  overflow: clip;
+}
+/* Smaller than now: here the drawing is what tells it. */
+#ahora[data-replay] .figure {
+  font-size: 3.5rem;
+}
+#ahora[data-replay] .rise {
+  width: 7rem;
+  height: 5rem;
+}
+#ahora[data-replay] .level.use {
+  margin-left: 2rem;
+}
+#ahora[data-replay] #view {
+  mask-image: none;
+}
+#ahora[data-replay] :is(.verdict, .more) {
+  max-width: 24rem;
+}
+.again {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1rem;
+  background: var(--panel);
+}
+.again .icon {
+  width: 1rem;
+  height: 1rem;
+}
+.replay {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 1rem var(--gutter) 1.25rem;
+  border-top: 1px solid var(--rule);
+  background: var(--panel);
+}
+.replay-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+.replay-top > .plain {
+  margin-left: auto;
+}
+.replay-scenes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+}
+.replay-scenes button {
+  display: grid;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.2rem 0 0.35rem;
+  font: 400 var(--t-sm) / 1.3 var(--figures);
+  color: var(--ink-2);
+}
+.replay-scenes i {
+  height: 0.3rem;
+  border-radius: 0.2rem;
+  background: linear-gradient(90deg, var(--ink) calc(var(--done, 0) * 100%), var(--rule) 0);
+}
+.replay-scenes button:hover,
+.replay-scenes [aria-current] {
+  color: var(--ink);
+}
+.replay-scenes [aria-current] {
+  font-weight: 600;
+}
+.replay-foot {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: center;
+}
+#replay-play,
+#closeup-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 8.5rem;
+}
+:is(#replay-play, #closeup-play) .icon {
+  width: 1rem;
+  height: 1rem;
+}
+.replay-chart {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0 1rem;
+  align-items: center;
+  font: 400 var(--t-sm) / 1.2 var(--figures);
+  color: var(--ink-2);
+}
+#replay-lines {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 100%;
+  height: 5.5rem;
+}
+#replay-lines path {
+  fill: none;
+  stroke: var(--normal);
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+#replay-lines .given {
+  stroke: var(--ink);
+  stroke-width: 1.25;
+}
+#replay-lines .cell-line {
+  stroke: var(--battery);
+}
+#replay-lines #replay-head path {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
 /* ---------- a moment, reading by reading ---------- */
 .closeup {
   width: min(68rem, 100vw);
@@ -2470,16 +3579,6 @@ dialog[open]::backdrop {
   display: block;
   width: calc(100% - 58rem / 16 + 1rem);
   margin: 0 0 1rem calc(44rem / 16 - 0.5rem);
-}
-#closeup-play {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 8.5rem;
-}
-#closeup-play .icon {
-  width: 1rem;
-  height: 1rem;
 }
 .key-line {
   margin-top: 1rem;
@@ -2808,15 +3907,91 @@ main {
   .chart {
     margin: 1rem 0.5rem 0.5rem;
   }
-  .scale {
-    margin: 0 1rem;
+  #ruler {
+    padding: 0 1rem 1rem;
   }
   .zones button {
+    flex-direction: column;
+    gap: 0.2rem;
     font-size: 0.75rem;
     padding: 0 0.1rem;
+    white-space: normal;
+    text-align: center;
   }
-  .zones button:is(:first-child, :last-child) {
-    font-size: 0;
+  .zones button:is(:first-child, :last-child) .icon {
+    width: 1rem;
+  }
+  .events [data-weight="3"] .event-figure {
+    font: 600 1.25rem/1.2 var(--figures);
+  }
+  .events li {
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+    gap: 0.15rem 0.75rem;
+  }
+  .event-side {
+    grid-column: 2 / -1;
+    display: flex;
+    justify-content: space-between;
+  }
+  .cell,
+  .plan,
+  .never li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cell-view {
+    min-height: 19rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .plan-result {
+    position: static;
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+  .says,
+  .key-row {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  .week {
+    gap: 1px;
+    margin: 0.75rem 0.75rem 0.5rem;
+  }
+  .week-day {
+    padding-right: 0.4rem;
+    font-size: var(--t-xs);
+  }
+  .plate-view {
+    min-height: 17rem;
+  }
+  #ahora[data-replay] .stage {
+    height: auto;
+  }
+  #ahora[data-replay] .callouts {
+    display: none;
+  }
+  #ahora[data-replay] .level.use {
+    margin-left: 0;
+  }
+  .replay {
+    order: 4;
+    position: static;
+    padding: 1rem;
+  }
+  .replay-top,
+  .replay-scenes {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .replay-top .note {
+    flex: 1 1 100%;
+    order: 3;
+  }
+  .replay-scenes li {
+    flex: 1 1 40%;
+  }
+  .replay-foot {
+    grid-template-columns: minmax(0, 1fr);
   }
   .foot {
     padding: 0 1rem 1rem;
@@ -2900,11 +4075,9 @@ main {
   .hello-volts {
     font-size: 6rem;
   }
-  .yours li {
-    grid-template-columns: 2rem minmax(0, 1fr) auto;
-  }
-  .yours .done {
-    display: none;
+  .yours > * {
+    grid-column: 1 / -1;
+    padding: 1.1rem 1rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
