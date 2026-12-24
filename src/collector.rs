@@ -340,13 +340,15 @@ impl Hub {
             inner.json(phone),
             json::number(detail, 0),
             json::list(inner.recent.iter().map(Moment::json)),
-            inner.history.volts_json((now() / 1000).saturating_sub(DAY)),
+            inner
+                .history
+                .volts_json((now() / 1000).saturating_sub(DAY), u64::MAX),
             inner.history.events_json()
         )
     }
 
-    pub fn volts_json(&self, since: u64) -> String {
-        self.lock().history.volts_json(since)
+    pub fn volts_json(&self, from: u64, to: u64) -> String {
+        self.lock().history.volts_json(from, to)
     }
 
     pub fn events_json(&self) -> String {
@@ -656,7 +658,7 @@ mod tests {
             let outages = hub.events_json().matches("outage").count();
             let detail = hub.detail_json(began - 40 * day, began - 39 * day);
             let stretches: Vec<u64> = [began - 40 * day, began]
-                .map(|at| hub.volts_json(at / 1000).matches('[').count() as u64 - 1)
+                .map(|at| hub.volts_json(at / 1000, u64::MAX).matches('[').count() as u64 - 1)
                 .into();
             (outages, stretches, detail.matches('[').count() - 1)
         };
@@ -710,7 +712,10 @@ mod tests {
         assert_eq!(read.matches("],[").count(), 2, "{read}");
         let state = again.state_json(false);
         assert!(state.contains(&format!(r#""detail":{began},"recent":{read}"#)));
-        assert!(again.volts_json(0).contains(",188,"), "the five minutes");
+        assert!(
+            again.volts_json(0, u64::MAX).contains(",188,"),
+            "the five minutes"
+        );
         assert!(!again.events_json().contains("died"));
         std::fs::remove_dir_all(&hub.dir).unwrap();
     }

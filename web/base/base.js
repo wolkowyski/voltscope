@@ -130,6 +130,9 @@ async function ask(path) {
     return null;
   }
 }
+/** The stretches of five minutes between two moments in milliseconds. */
+const askVolts = (from, to = Date.now()) =>
+  ask(`/volts?from=${Math.floor(from / 1000)}&to=${Math.ceil(to / 1000)}`);
 /** What this browser remembers by itself. */
 const kept = (name, usual) => localStorage.getItem(`voltscope.${name}`) ?? usual;
 const keep = (name, value) => localStorage.setItem(`voltscope.${name}`, value);

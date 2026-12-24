@@ -25,6 +25,15 @@ void main() {
 let flowRate = Number(kept("flow", innerWidth < 700 ? 10 : 30));
 const motionOn = () => flowRate > 0 && !reducedMotion.matches;
 const looking = () => !document.hidden && document.hasFocus();
+/** What runs without end in the styles stops too: they read it as `--runs`. */
+const tellLooking = () => document.documentElement.toggleAttribute("data-idle", !looking());
+for (const [target, name] of [
+  [window, "focus"],
+  [window, "blur"],
+  [document, "visibilitychange"],
+])
+  target.addEventListener(name, tellLooking);
+tellLooking();
 /** Calls back so many times per second. A plain requestAnimationFrame would wake the page up on every one of the 240 of some monitors. */
 const paced = (rate, run) => setTimeout(() => requestAnimationFrame(run), 1000 / rate - 1000 / 120);
 const ground = (() => {

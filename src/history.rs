@@ -287,11 +287,14 @@ impl History {
         }
     }
 
-    /// The stretches since a moment in seconds, with the current one. If half of it was written already, it is
-    /// still one.
-    pub fn volts_json(&self, since: u64) -> String {
-        let from = self.volts.partition_point(|s| s.start < since);
-        let (mut written, mut current) = (&self.volts[from..], self.current);
+    /// The stretches that begin from a moment on and before another one, in seconds, with the current one. If half of it
+    /// was written already, it is still one.
+    pub fn volts_json(&self, from: u64, to: u64) -> String {
+        let place = |moment| self.volts.partition_point(|s| s.start < moment);
+        let (mut written, mut current) = (
+            &self.volts[place(from)..place(to.max(from))],
+            self.current.filter(|c| c.start < to),
+        );
         if let (Some(current), Some((half, before))) = (&mut current, written.split_last())
             && half.start == current.start
         {
@@ -456,7 +459,9 @@ mod tests {
         history.add(1_000, 170.0, 200.0, 40.0);
         history.note(Event::parse("outage,2000,,,,").unwrap());
         history.add(9_000, 220.0, 220.0, 10.0);
-        let sent = history.volts_json(0);
+        let sent = history.volts_json(0, 300);
+        assert_eq!(history.volts_json(0, 0), "[]");
+        assert_eq!(history.volts_json(300, 0), "[]");
         assert!(
             sent.starts_with("[[0,1,170,") && sent.matches('[').count() == 2,
             "{sent}"

@@ -54,7 +54,8 @@ function page({
       {},
       {
         get: (_, name) =>
-          ({ createElement: node, documentElement: { dataset: { power } } })[name] ?? anything,
+          ({ createElement: node, documentElement: { dataset: { power }, toggleAttribute() {} } })[name] ??
+          anything,
       },
     ),
     lang,
@@ -106,6 +107,15 @@ test("no two scripts give the same name to different things", () => {
     names.filter((name, i) => names.indexOf(name) !== i),
     [],
   );
+});
+
+test("nothing of the styles goes on moving when nobody is looking", () => {
+  const styles = [...read("../src/http.rs").matchAll(/"..\/web\/(style\/\w+\.css)"/g)].map(([, name]) =>
+      read(name),
+    ),
+    endless = styles.join("").match(/animation[^;{]*infinite[^;]*;/g);
+  assert.ok(endless.length > 0);
+  for (const one of endless) assert.match(one, /var\(--runs\)/, one);
 });
 
 test("everything that the scripts look for is on the page", () => {

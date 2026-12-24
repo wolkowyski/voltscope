@@ -280,7 +280,7 @@
   stroke: var(--tone, var(--ink));
   stroke-width: 3.5;
   stroke-dasharray: 9 7;
-  animation: runs 0.7s linear infinite;
+  animation: runs 0.7s linear infinite var(--runs);
 }
 .part-figure .wire.off {
   stroke: var(--rule);

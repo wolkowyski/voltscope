@@ -13,11 +13,11 @@
   --ink-2: #4b5f66;
   --rule: #b4c2c2;
   --low: #1c67b0;
-  --normal: #1f7a4d;
-  --high: #bf4d12;
+  --normal: #1e764a;
+  --high: #af4610;
   --outage: #b01637;
-  --battery: #8a6400;
-  --quiet: #5d6e73;
+  --battery: #866100;
+  --quiet: #5a6a6f;
   --shade: rgba(18, 38, 44, 0.12);
   --figures: "Bahnschrift", "DIN Alternate", "Arial Narrow", system-ui, sans-serif;
   --prose: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -42,6 +42,10 @@
   --gutter: max(1rem, calc(50vw - 37.4rem));
   --bar: 3.75rem;
   --ease: cubic-bezier(0.3, 0.8, 0.3, 1);
+  --runs: running; /* what moves without end */
+}
+:root[data-idle] {
+  --runs: paused;
 }
 :root[data-size="2"] {
   --text: 1.14;

@@ -444,7 +444,7 @@
   stroke: var(--ink);
   stroke-width: 4;
   stroke-dasharray: 10 8;
-  animation: falls 0.9s linear infinite;
+  animation: falls 0.9s linear infinite var(--runs);
 }
 @keyframes falls {
   to {

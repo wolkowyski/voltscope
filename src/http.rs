@@ -258,13 +258,15 @@ fn look(stream: &mut TcpStream, hub: &Hub, path: &str, phone: bool) -> Option<st
         "/version" => (TEXT, format!("{NAME}{}", env!("CARGO_PKG_VERSION"))),
         "/icon.png" => return Some(respond(stream, "200 OK", "image/png", ICON)),
         _ if let Some((_, kind, body)) = page => (*kind, html(body, &hub.config())),
-        _ if let Some(times) = path.strip_prefix("/detail?from=") => {
-            let (from, to) = times.split_once("&to=")?;
-            (JSON, hub.detail_json(from.parse().ok()?, to.parse().ok()?))
-        }
         _ => {
-            let since = path.strip_prefix("/volts?since=")?.parse().ok()?;
-            (JSON, hub.volts_json(since))
+            let (what, times) = path.split_once("?from=")?;
+            let (from, to) = times.split_once("&to=")?;
+            let (from, to) = (from.parse().ok()?, to.parse().ok()?);
+            match what {
+                "/detail" => (JSON, hub.detail_json(from, to)),
+                "/volts" => (JSON, hub.volts_json(from, to)),
+                _ => return None,
+            }
         }
     };
     Some(respond(stream, "200 OK", kind, body.as_bytes()))
@@ -537,7 +539,7 @@ mod tests {
             "/live",
             "/events",
             "/curve",
-            "/volts?since=0",
+            "/volts?from=0&to=9",
             "/app.json",
         ] {
             let answer = send(&format!("GET {path}"), "wrong", "");

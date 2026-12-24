@@ -255,7 +255,7 @@ $("try-notice").addEventListener("click", () => send("/notice"));
 $("folder").addEventListener("click", () => send("/folder"));
 
 async function askKept() {
-  const volts = await ask("/volts?since=0");
+  const volts = await askVolts(0);
   if (!volts) return;
   since = volts.length ? volts[0][0] * 1000 : null;
   const measured = volts.reduce((sum, one) => sum + one[1], 0);

@@ -2,6 +2,13 @@
 
 Lo más nuevo, arriba.
 
+## 1.0.1
+
+- Con la ventana a la vista y sin usarla, por ejemplo en otro monitor, la línea entre lo que entra y lo que sale seguía corriendo y gastaba procesador y placa de video. Ahora se frena, como todo lo demás.
+- En el tema claro, el verde, el naranja, el amarillo y el gris son un poco más oscuros: los textos chicos se leen mejor.
+- El Historial pide solo el período que estás mirando. Antes, para ver uno viejo, traía todo desde ahí hasta hoy.
+- Abrir y cerrar la ventana muchas veces ya no deja nada sin liberar.
+
 ## 1.0.0
 
 La versión final. Junta lo que iba a ser la 0.7.0 con tres cosas nuevas.

@@ -94,7 +94,7 @@
   border: 3px solid var(--desk);
   border-radius: 50%;
   background: var(--tone);
-  animation: beats 2.4s ease-out infinite;
+  animation: beats 2.4s ease-out infinite var(--runs);
 }
 @keyframes beats {
   from {

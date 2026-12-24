@@ -128,7 +128,7 @@ Un solo archivo de texto: una línea que dice qué es, y después cada archivo d
 
 **Un mapa donde la altura es la tensión.** El fondo tiene una curva de nivel cada 2 V, el paso con el que mide el UPS. Los colores son los de un mapa: agua para lo bajo, tierra para lo normal, roca para lo alto. El rojo es solo para los cortes, el amarillo solo para la batería, y lo que hace el UPS por su cuenta va en tinta.
 
-El relieve fluye solo, y más rápido cuanto más se mueve la tensión. Todo lo que se mueve se frena cuando la página no está a la vista, y cada uno elige cuánto.
+El relieve fluye solo, y más rápido cuanto más se mueve la tensión. Todo lo que se mueve se frena cuando nadie usa la página, aunque se la vea en otro monitor, y cada uno elige cuánto. Los scripts lo saben por `looking()`; los estilos, por `--runs`.
 
 **Los watts son una estimación y se nota.** El porcentaje que se muestra es el de los watts sobre los que puede dar, no el que informa el UPS, que se queda corto. Se guarda el porcentaje que informa el UPS, no los watts: si la cuenta mejora o alguien la afina con un medidor, también se corrige lo que ya pasó. De dónde sale está en la [investigación](RESEARCH.md#el-porcentaje-de-carga-y-los-watts). La página los muestra como un rango y los redondea a decenas.
 

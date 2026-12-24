@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
+use std::sync::Once;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -424,16 +425,18 @@ fn fit(window: HWND, controller: &Com) {
 fn frame(dir: &Path) -> HWND {
     unsafe {
         let (class, instance) = (wide(CLASS), GetModuleHandleW(null()));
-        let [r, g, b] = desk();
-        // The second time it is there already, and nothing happens.
-        RegisterClassW(&WNDCLASSW {
-            lpfnWndProc: Some(on_message),
-            hInstance: instance,
-            hIcon: plain_icon(),
-            hCursor: LoadCursorW(null_mut(), IDC_ARROW),
-            hbrBackground: CreateSolidBrush(u32::from_le_bytes([r, g, b, 0])),
-            lpszClassName: class.as_ptr(),
-            ..std::mem::zeroed()
+        static KNOWN: Once = Once::new();
+        KNOWN.call_once(|| {
+            let [r, g, b] = desk();
+            RegisterClassW(&WNDCLASSW {
+                lpfnWndProc: Some(on_message),
+                hInstance: instance,
+                hIcon: plain_icon(),
+                hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+                hbrBackground: CreateSolidBrush(u32::from_le_bytes([r, g, b, 0])),
+                lpszClassName: class.as_ptr(),
+                ..std::mem::zeroed()
+            });
         });
         let window = CreateWindowExW(
             0,

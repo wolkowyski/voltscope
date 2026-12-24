@@ -56,8 +56,8 @@ const CURRENT = {
 
 async function bringHistory() {
   const [from, to] = periodOf(at);
-  const volts = await ask(`/volts?since=${from / 1000}`);
-  if (volts) past = { from, to, volts: volts.filter(([t]) => t * 1000 < to) };
+  const volts = await askVolts(from, to);
+  if (volts) past = { from, to, volts };
 }
 /** `moved`: somebody asked for another time. Not when something is added to the one that is seen. */
 function renderHistory(moved = false) {

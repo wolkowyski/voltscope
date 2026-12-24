@@ -91,7 +91,7 @@ let spent = null; // the five minutes of this month, or of the last thirty days 
 async function bringPower() {
   const now = Date.now(),
     since = Math.min(periodOf(now, 0, "month")[0], periodOf(now, -29, "day")[0]),
-    kept = await ask(`/volts?since=${since / 1000}`);
+    kept = await askVolts(since);
   if (kept) spent = kept;
 }
 function showPower() {
