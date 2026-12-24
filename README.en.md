@@ -2,6 +2,8 @@
 
 <img src="docs/img/banner.svg" alt="VoltScope. On the right, 100 real seconds of a UPS: some 194 V come in and some 222 go out" width="100%">
 
+[Español](README.md) &nbsp;|&nbsp; **English**
+
 **What voltage reaches your UPS, what it gives to your devices and how much you are using.**
 
 ![Windows 11](https://img.shields.io/badge/Windows-11-1c67b0?style=flat-square)
@@ -10,7 +12,7 @@
 ![Rust](https://img.shields.io/badge/Rust-2024-866100?style=flat-square)
 [![MIT license](https://img.shields.io/badge/license-MIT-5a6a6f?style=flat-square)](LICENSE)
 
-[**Download**](https://github.com/wolkowyski/voltscope/releases/latest) &nbsp;|&nbsp; [Getting started](#getting-started) &nbsp;|&nbsp; [What it shows](#page-by-page) &nbsp;|&nbsp; [How much to believe](#how-much-to-believe-each-figure) &nbsp;|&nbsp; [How it is made](#how-it-is-made) &nbsp;|&nbsp; [Español](README.md)
+[**Download**](https://github.com/wolkowyski/voltscope/releases/latest) &nbsp;|&nbsp; [Getting started](#getting-started) &nbsp;|&nbsp; [What it shows](#page-by-page) &nbsp;|&nbsp; [How much to believe](#how-much-to-believe-each-figure) &nbsp;|&nbsp; [How it is made](#how-it-is-made)
 
 </div>
 
