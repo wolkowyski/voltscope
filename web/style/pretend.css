@@ -168,6 +168,7 @@
   border: 0;
   background: none;
   font-size: var(--t-base);
+  text-wrap: balance; /* its unit does not go alone to the next line */
 }
 .lab-figure {
   grid-column: 2;
