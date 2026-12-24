@@ -1,77 +1,157 @@
 <div align="center">
 
-<img src="assets/icon.png" alt="" width="104" height="104">
-
-# VoltScope
+<img src="docs/img/banner.svg" alt="VoltScope. On the right, 100 real seconds of a UPS: some 194 V come in and some 222 go out" width="100%">
 
 **What voltage reaches your UPS, what it gives to your devices and how much you are using.**
 
 ![Windows 11](https://img.shields.io/badge/Windows-11-1c67b0?style=flat-square)
-[![Latest version](https://img.shields.io/github/v/release/wolkowyski/voltscope?style=flat-square&label=version&color=bf4d12)](https://github.com/wolkowyski/voltscope/releases/latest)
-[![MIT license](https://img.shields.io/badge/license-MIT-1f7a4d?style=flat-square)](LICENSE)
+[![Latest version](https://img.shields.io/github/v/release/wolkowyski/voltscope?style=flat-square&label=version&color=af4610)](https://github.com/wolkowyski/voltscope/releases/latest)
+[![Tests](https://img.shields.io/github/actions/workflow/status/wolkowyski/voltscope/release.yml?style=flat-square&label=tests&color=1e764a)](https://github.com/wolkowyski/voltscope/actions/workflows/release.yml)
+![Rust](https://img.shields.io/badge/Rust-2024-866100?style=flat-square)
+[![MIT license](https://img.shields.io/badge/license-MIT-5a6a6f?style=flat-square)](LICENSE)
 
-[Español](README.md) &nbsp;|&nbsp; [**Download**](https://github.com/wolkowyski/voltscope/releases/latest) &nbsp;|&nbsp; [How to use it](#how-to-use-it) &nbsp;|&nbsp; [What it shows](#what-it-shows) &nbsp;|&nbsp; [How much to believe](#how-much-to-believe-each-figure)
+[**Download**](https://github.com/wolkowyski/voltscope/releases/latest) &nbsp;|&nbsp; [Getting started](#getting-started) &nbsp;|&nbsp; [What it shows](#page-by-page) &nbsp;|&nbsp; [How much to believe](#how-much-to-believe-each-figure) &nbsp;|&nbsp; [How it is made](#how-it-is-made) &nbsp;|&nbsp; [Español](README.md)
 
 </div>
 
-![192 V come in, the UPS adds 28 and 220 go out, with about 220 W in use. Below, the UPS in 3D over a relief map](docs/img/now.webp)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/now.webp">
+  <img src="docs/img/anim-now.webp" alt="194 V come in, the UPS adds 28 and 222 go out, with about 230 W in use. Below, the UPS in 3D turns, opens and comes apart" width="100%">
+</picture>
 
 VoltScope reads your UPS over USB and shows live what comes in, what goes out and how much it corrects. It keeps the high voltages, the low ones and the outages, and measures how the battery responded in each one. You can see it from the PC or the phone, in Spanish or in English.
 
-- **It only reads, unless you ask for something.** From the PC you can silence the alarm or run a self-test. It cannot turn the outlets off.
-- **It tells you when a figure is not real.** This UPS reports 100 % of charge and "self-test passed" with a spent battery.
-- **It is a single file.** No installer, drivers, administrator, accounts or internet.
-
 It is made for the **TRV NEO 850 and 650**, sold in Argentina, which are Powercom inside.
 
-> The background is a map where the height is the voltage: each contour line is 2 V. If the voltage rises, so does the ground; the more unstable it is, the faster it moves; in an outage it goes flat.
+| <img src="docs/img/icon-reads.svg" alt="" width="40"><br>It only reads | <img src="docs/img/icon-honest.svg" alt="" width="40"><br>It tells when a figure is not real | <img src="docs/img/icon-file.svg" alt="" width="40"><br>It is a single file |
+|---|---|---|
+| It sends something to the UPS only if you ask: silence the alarm or run a self-test. It cannot turn the outlets off. | What the UPS reports wrong is crossed out, with the reason. What is estimated is shown as a range. | 1.5 MB. No installer, drivers, administrator rights, accounts or internet. |
+
+## Why it exists
+
+On 23 December 2026, a NEO 850 reported 100 % of battery, and that same morning it had passed its self-test. The power went out with a single monitor plugged in, and it turned off after 7 seconds.
+
+With power, this UPS does not know how its battery is: the 13.7 V that it reports are the ones of the charger. VoltScope separates what is true from what is not, and keeps every reading so that an outage can be seen again. This is that one, played over the UPS taken apart:
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/replay.webp">
+  <img src="docs/img/anim-cut.webp" alt="An outage step by step: the input falls to 0 V, the relays let go of the mains, the transistors make the 220 V, the battery sinks from 13.6 to 10.3 V and the outlets are left without voltage" width="100%">
+</picture>
+
+You can see any of yours like this. If you have not had any yet, it comes with this one and an example with a healthy battery.
+
+## What the UPS does with each voltage
+
+A bad voltage does not mean that the UPS uses its battery. Its transformer has a step to raise it and another to lower it, and corrects it that way without spending the battery. VoltScope tells you which one it is in and how many volts it adds or takes away.
+
+<img src="docs/img/zones.en.svg" alt="What goes out for what comes in. Below 165 V it uses the battery; from 165 to 200 it raises it 14 %; from 200 to 240 it lets it through; from 240 to 275 it lowers it 13 %; above 275 it uses the battery" width="100%">
+
+The green band is the normal: 220 V, 8 % to each side. The stretches overlap because the UPS remembers its step, so as not to change all the time: it begins to raise it near 200 V and lets go near 208.
+
+<sub>The raise was measured on a NEO 850. The limits of the battery come from its manual. The lowering, from the manuals of other Powercom units: it has not been seen on this one yet.</sub>
+
+> The background of the page is a map where the height is the voltage, with a contour line every 2 V. If the voltage rises, so does the ground. The more unstable it is, the faster it moves, and in an outage it goes flat.
 
 ## At a glance
 
-| | |
-|:---:|:---:|
-| ![The UPS taken apart: the battery, the transformer and the board, with its relays, transistors and capacitors in the air](docs/img/inside.webp) | ![An outage played again over the UPS taken apart: the transistors working and the battery falling](docs/img/replay.webp) |
-| **The UPS comes apart.** Touch a part to see it close up and know how it works | **An outage, step by step:** what each part does, with what was read at that moment |
+### The lab
+
+A UPS that the page works out, to try things without risk: nothing gets to yours. You move the voltage that comes in, the watts that are plugged in or the age of the battery, and the UPS in 3D, the figures and the electricity respond as the real one would. Each control shows its sum.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/lab.webp">
+  <img src="docs/img/anim-lab.webp" alt="The lab: the voltage falls and the UPS raises it, it rises and the UPS lowers it, the power goes out and the battery works. When it is aged to 5 years, it sinks" width="100%">
+</picture>
+
+With power, a 5-year battery shows the same as a new one. In an outage, it sinks in seconds. How each one ages is an example; how long a new one lasts comes from the table of its maker.
+
+### Part by part
+
+Touch a part of the UPS taken apart to see it alone, close up and opened. Beside it there is something to try, and what you do also happens in the part. Further down there is the physics with your figures, how it is drawn in a plan, what it did in your UPS and how it shows if it fails.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/part.webp">
+  <img src="docs/img/anim-part.webp" alt="The camera goes up to the relays, which turn transparent. With current in the coil, the plate goes down and the contacts touch" width="100%">
+</picture>
+
+> [!WARNING]
+> Do not open your UPS to compare: it keeps a dangerous voltage even unplugged. The type of each part is real, but its exact place is an example.
+
+### The rest
+
 | ![The watts of each half hour over the 510 that it can give, with the times that were not measured hatched](docs/img/power.webp) | ![A console, a monitor and a router added to what is used already: it fits, but barely](docs/img/plan.webp) |
+|:---:|:---:|
 | **The consumption,** in percent, watts and VA, with what it adds up to per day and per month | **What if I plug this in?** Choose devices and it tells whether the UPS stands them and how long an outage would last |
 | ![A month hour by hour: each square has the colour of its voltage and the outages are in red](docs/img/history.webp) | ![Two rules joined by lines: what comes in at the top, what goes out at the bottom](docs/img/curve.webp) |
 | **The map of a month,** hour by hour, with the outages and the worst hours | **How your UPS corrects:** the slanted lines are the times that it moved the voltage |
-| ![The battery in 3D, what is known of it and its log with each outage](docs/img/battery.webp) | ![The welcome: the voltage of now, the last hour and the UPS in 3D](docs/img/welcome.webp) |
-| **The battery,** what to believe of what the UPS says, and a log with its age and each outage | **The welcome** goes around the UPS and explains where each figure comes from |
+| ![The battery in 3D, what is known of it and its log with each outage](docs/img/battery.webp) | ![An outage close up: the voltage goes down in steps, the UPS raises it for some seconds and in the end the power goes out](docs/img/closeup.webp) |
+| **The battery,** what to believe of what the UPS says, and a log with its age and each outage | **The black box:** the 2 minutes before and the 2 after anything that happened |
 
-The pictures use sample data, and show the page in Spanish. The **EN** button at the top changes the language.
+<img src="docs/img/mini.webp" alt="194 V that go out as 222, 230 W, 44 %" align="right">
 
-## How to use it
+**The small window** keeps the volts and the watts in sight, over everything else, while you play. It does not use the graphics card: it is drawn only when a figure changes. A game in exclusive full screen covers it; in a borderless window it shows.
+
+<sub>The pictures use sample data, except the outage played again, and show the page in Spanish. The **EN** button at the top changes the language.</sub>
+
+## Getting started
 
 You need 64-bit Windows 11 and a [compatible UPS](#where-it-works) connected over USB.
 
-1. Download `voltscope.exe` from the [latest version](https://github.com/wolkowyski/voltscope/releases/latest) and keep it wherever you want. It is a single file, with no installer and no administrator rights.
-2. Open it. Its window opens, and an icon with the volts of now stays next to the clock. Closing the window does not close it: it goes on measuring, and the icon opens it again. It is not signed, so Windows may show a SmartScreen warning the first time.
-3. The first time, a welcome takes you to what the UPS cannot know: what is in each outlet, what you pay for the kWh, whether it starts with Windows, and the phone. It is answered right there, and everything can be skipped.
+1. Download `voltscope.exe` from the [latest version](https://github.com/wolkowyski/voltscope/releases/latest) and keep it wherever you want.
+2. Open it. Its window opens, and an icon with the volts of now stays next to the clock. Closing the window does not close it: it goes on measuring, and the icon opens it again.
+3. The first time, a welcome asks what the UPS cannot know: what is in each outlet, what you pay for the kWh, whether it starts with Windows and whether you want it on the phone. Everything can be skipped.
 4. If your UPS is not a NEO 850, choose which one it is in *Settings*, **Your UPS**: the limits and the notifications come from there.
-
-To check that your copy came out of this code, with [GitHub CLI](https://cli.github.com/): `gh attestation verify voltscope.exe --repo wolkowyski/voltscope`.
 
 It is worth turning on **Start with Windows** in *Settings*: the history only builds while VoltScope is open.
 
-To update it, close it from the icon and replace the file with the new one. Your data is in another folder and stays.
+<details>
+<summary><b>Windows shows a warning when it opens</b></summary>
+<br>
 
-If it does not find the UPS, `voltscope diagnose` shows what it answers for 7 seconds.
+It is SmartScreen, and it shows because the file is not signed: a certificate to sign it has to be paid for. What it does have is a GitHub certificate that tells which code it came out of. It is checked with [GitHub CLI](https://cli.github.com/):
 
-## What it shows
+```powershell
+gh attestation verify voltscope.exe --repo wolkowyski/voltscope
+```
+
+</details>
+
+<details>
+<summary><b>Updating it</b></summary>
+<br>
+
+Close it from the icon and replace the file with the new one. Your data is in another folder and stays.
+
+</details>
+
+<details>
+<summary><b>It does not find the UPS, or it keeps disconnecting</b></summary>
+<br>
+
+`voltscope diagnose` shows what it answers for 7 seconds.
+
+If it comes and goes, try another USB cable first. The chip that talks to the PC is powered through that same cable: a bad one cuts both its data and its power. VoltScope keeps it as a time without data and does not mistake it for an outage.
+
+Neither UPSMON Pro nor any driver is needed: the one that Windows installs by itself is enough.
+
+</details>
+
+## Page by page
 
 | Page | What is in it |
-|---|---|
-| **Now** | How much comes in, how much goes out, the difference and how much is used. The UPS in 3D turns, opens and comes apart, with the electricity running along the cables according to what is going on. Below, the summary of today, the profile from the last 5 minutes to 24 hours, how long you were at each voltage, the last things that happened and the battery with its log |
-| **Consumption** | The watts and the VA over the ones that it can give, what percentage it is, and how much is left before the limit. The kWh and the cost of today, of the month and by the end of it. And a list of devices to know what else you can plug in |
-| **History** | Each day, week, month or year: how much of the time it was fine, the extremes, the outages, how much the UPS corrected, how much was used and the worst hours. The week and the month, also hour by hour on a map. It can be printed or downloaded for Excel |
-| **Data** | Everything that the UPS reports and what its manual says, what each thing means and how much it can be believed. What the UPS does with each voltage and its eight signals |
-| **Lab** | A UPS that is worked out, to move the voltage, what you plug in and the age of the battery, and to cut its power |
-| **Settings** | Outlets, which UPS you have, normal voltage, notifications, small window, price of the kWh, phone, looks, language, copy of the data and help. They save themselves |
+|:---:|---|
+| <img src="docs/img/icon-now.svg" alt="" width="36"><br>**Now** | How much comes in, how much goes out, the difference and how much is used. The UPS in 3D, with the electricity running along the cables according to what is going on. The summary of today, the profile from the last 5 minutes to 24 hours, the last things that happened and the battery |
+| <img src="docs/img/icon-power.svg" alt="" width="36"><br>**Consumption** | The watts and the VA over the ones that it can give, and how much is left before the limit. The kWh and the cost of today, of the month and by the end of it. And a list of devices to know what else you can plug in |
+| <img src="docs/img/icon-history.svg" alt="" width="36"><br>**History** | Each day, week, month or year: how much of the time it was fine, the extremes, the outages, how much the UPS corrected and the worst hours. It can be printed or downloaded for Excel |
+| <img src="docs/img/icon-data.svg" alt="" width="36"><br>**Data** | Everything that the UPS reports and what its manual says, what each thing means and how much it can be believed |
+| <img src="docs/img/icon-lab.svg" alt="" width="36"><br>**Lab** | A UPS that is worked out, to move the voltage, what you plug in and the age of the battery, and to cut its power |
+| <img src="docs/img/icon-settings.svg" alt="" width="36"><br>**Settings** | Outlets, which UPS you have, normal voltage, notifications, small window, price of the kWh, phone, looks, language and copy of the data. They save themselves |
 
-### What it writes down
+<details>
+<summary><b>What it writes down, and when Windows tells you</b></summary>
+<br>
 
-| Event | When | Windows notification |
+| Event | When | Notification |
 |---|---|---|
 | Power outage | As soon as the UPS says that there is no mains. It is saved at once and while it lasts, in case the PC turns off | At once |
 | Low or high voltage | Out of the normal: 202 to 238 V, or what you choose. It ends when it is back for 2 minutes | After 30 seconds |
@@ -82,59 +162,49 @@ If it does not find the UPS, `voltscope diagnose` shows what it answers for 7 se
 | The PC turned off suddenly | When it comes back, if nobody closed the program and the UPS had not told of an outage | No |
 | No data | 10 seconds without an answer. It is not mistaken for an outage | After 2 minutes |
 
-You choose which ones to hear about in *Settings*.
+You choose which ones to hear about in *Settings*. Besides the events, every reading is kept, one each second or two. The last 7 days stay whole; after that, only what is around the outages, the spikes, the outlets turned off and the times when the PC turned off suddenly.
 
-### Part by part
-
-With the UPS open or taken apart, touch a part to see it alone, close up and opened. Beside it there is something to try, and what you do also happens in the part: the plate of the relay goes down, the current runs along the turns of the transformer. Then, the physics with your figures, how it is drawn in a plan, what it did in your UPS and how it shows if it fails.
-
-![The transformer opened: the iron core with its two wires and the current in one of them. Beside it, a control to move the voltage and see when it corrects](docs/img/part.webp)
-
-### The lab
-
-A UPS that the page works out, to try things without risk: nothing gets to yours. You move the voltage that comes in, the watts that are plugged in or the age of the battery, and the UPS in 3D, the figures and the electricity respond as the real one would. Each control shows its sum: the step of the transformer, the amperes, and how much the internal resistance of the battery keeps.
-
-![An outage with 420 W in the lab: the battery working, and beside it the three controls with their sum and their chart](docs/img/lab.webp)
-
-Cut its power with a 5-year battery and it sinks in seconds, even though with power it showed the same as a new one. How each battery ages is an example; how long a new one lasts comes from the table of its maker.
-
-### The small window
-
-![194 V that go out as 222, 230 W, 44 %](docs/img/mini.webp)
-
-The volts and the watts over everything else, to have them in sight while you play. Turn it on in *Settings*, **On Windows**, or from the icon. It is dragged from anywhere and two clicks open VoltScope. It does not use the graphics card: it is drawn only when a figure changes. Games in exclusive full screen cover it; in a borderless window it shows.
-
-### The black box
-
-Every reading of the UPS is kept, one each second or two. Touch anything that happened to see the 2 minutes before it and the 2 after: what came in, what went out, the consumption and the battery, with what changed told step by step. It can be played again.
-
-![An outage close up: the voltage goes down in steps, the UPS raises it for some seconds and in the end the power goes out](docs/img/closeup.webp)
-
-An outage can also be **seen step by step** over the UPS taken apart: the power goes out, the relays let go of the mains, the transistors make the 220 V and the battery falls as it fell. If you have not had any yet, it comes with two: one recorded with a spent battery and an example with a healthy one.
-
-The last 7 days are kept whole. After that, only what is around the outages, the spikes, the outlets turned off and the times when the PC turned off suddenly.
+</details>
 
 ## How much to believe each figure
 
 Each figure carries its mark, and tells why when you touch it. What was measured, and how, is in the [research](docs/RESEARCH.md) (in Spanish).
 
 | Mark | What it means | Figures |
-|---|---|---|
-| **Solid** | It was checked with measurements on this UPS | Input and output voltage, correction, battery voltage, state, alarm |
-| **Rough** | It is a hint, not a measure | Watts, VA and their percentage, frequency, last spike |
-| **From its manual** | The maker promises it | Highest power, power factor |
-| **Not real** | The UPS reports it, but it does not match what happens | Load percentage, battery charge, runtime, self-test, temperature, date |
+|:---:|---|---|
+| **Solid**<br><img src="docs/img/mark-firm.svg" alt="Whole line" width="48"> | It was checked with measurements on this UPS | Input and output voltage, correction, battery voltage, state, alarm |
+| **Rough**<br><img src="docs/img/mark-rough.svg" alt="Dashed line" width="48"> | It is a hint, not a measure | Watts, VA and their percentage, frequency, last spike |
+| **From its manual**<br><img src="docs/img/mark-spec.svg" alt="Double line" width="48"> | The maker promises it | Highest power, power factor |
+| **Not real**<br><img src="docs/img/mark-false.svg" alt="Dotted line" width="48"> | The UPS reports it, but it does not match what happens | Load percentage, battery charge, runtime, self-test, temperature, date |
 
 **The watts are an estimate.** The UPS only reports a percentage, and it falls short: with 10 %, the processor and the graphics card alone were already using more than 10 % of 510 W. VoltScope corrects it, and the sum can be wrong by 20 % to each side. It can be corrected in *Settings* with a plug-in meter, or with what [WattScope](https://github.com/wolkowyski/wattscope) says if it is open on the same PC.
 
+## How it is made
+
+<img src="docs/img/flow.en.svg" alt="The UPS is read over USB, read only. voltscope.exe reads 5 times per second, drops what is damaged, decides what happened and keeps it on the disk. From there it goes to its window, to the icon and the notices, to the small window and, if it is turned on, to the phone" width="100%">
+
+- **A single dependency:** `windows-sys`, the functions of Windows for Rust. The 3D drawing is WebGL 2 and the page uses no libraries.
+- **It does not get in the way.** In the background it uses 2 MB of memory and hardly any processor, measured for 12 seconds on a Ryzen 5 7600. The open window takes more: it is the engine of Edge.
+- **It stands an outage.** The beginning of an outage is written to the disk at once, because the PC may turn off at that instant.
+- **It is tested with real outages.** The tests play [recordings of this UPS](data/README.md), and run before each version comes out.
+
+The detail and the reason of each decision are in the [architecture](docs/ARCHITECTURE.md). What was measured, and how, in the [research](docs/RESEARCH.md). Both in Spanish.
+
 ## What you can ask of the UPS
 
-By touching the front button, on the drawing:
+From the PC, by touching the front button on the drawing:
 
 - **Silence the alarm, or turn it on.**
 - **Run a self-test:** a few seconds on battery. It has to be held, and it is off if the battery did not hold in the last outage, because it would turn your PC off.
 
-Only from the PC. VoltScope opens the UPS to write at that instant and nothing else. There is no order to turn the outlets off: the PC hangs from them. In that same window you can press a make-believe button to see what the real one does depending on how long you hold it.
+VoltScope opens the UPS to write at that instant and nothing else. In that same window you can press a make-believe button to see what the real one does depending on how long you hold it.
+
+### What it does not do
+
+- **It does not turn the outlets off** or set times for it: the PC hangs from them.
+- **It does not turn the PC off.** Windows does that when the UPS reports a critical battery. With a spent battery it may not have time.
+- **It does not measure the runtime.** The one that the UPS reports is false. VoltScope works out how long a new battery would last with your consumption; yours is known in each outage.
+- **It does not replace a meter.** It measures what the UPS sees, in steps of 2 V.
 
 ## From the phone
 
@@ -145,19 +215,19 @@ It is the same page, only to look. It comes turned off: turn it on in *Settings*
 - **At home,** with the phone on the same wifi. The data travels unencrypted, so use it on a network that you trust. The first time, Windows asks for permission to let it through the firewall: it is only for this program and your network.
 - **Away,** with [Tailscale](https://tailscale.com/download) on both devices. It is encrypted and no ports have to be opened.
 
-## What it does not do
-
-- **It does not turn the outlets off** or set times for it.
-- **It does not turn the PC off.** Windows does that when the UPS reports a critical battery. With a spent battery it may not have time.
-- **It does not measure the runtime.** The one that the UPS reports is false. VoltScope works out how long a new battery would last with your consumption; yours is known in each outage.
-- **It does not replace a meter.** It measures what the UPS sees, in steps of 2 V.
-
 ## Privacy
 
-- There are no accounts, telemetry or internet. The data can only be seen from the same PC, unless you turn the phone on.
+There are no accounts, telemetry or internet. The data can only be seen from the same PC, unless you turn the phone on.
+
+<details>
+<summary><b>Where your data is, and how to move it or erase it</b></summary>
+<br>
+
 - Everything is kept in `%LOCALAPPDATA%\voltscope`, in text files: `config.txt`, `history.csv`, `events.csv`, `curve.csv` and the folder `detail`, with the black box. They are about 6 MB per year, plus some 12 MB of the last 7 days. In `webview`, Windows keeps what the window needs.
 - To take it to another PC, in *Settings*, **Your data**, save a copy in a single file and bring it there. It adds to what there is without repeating anything. The key of the phone is not in it.
 - To erase everything: turn off *Start with Windows*, close it from the icon and delete that folder and the executable. If you let the phone in, delete the `voltscope` rule of the firewall too.
+
+</details>
 
 ## Where it works
 
@@ -195,7 +265,7 @@ $env:VOLTSCOPE_PLAY='data\corte-monitor.csv'; $env:VOLTSCOPE_DATA="$env:TEMP\vol
 | `assets/` | The icon and the details of the executable |
 | `data/` | [Real recordings](data/README.md) of this UPS, which the tests use |
 | `tools/` | The read-only probe used to investigate the UPS |
-| `docs/` | [Architecture](docs/ARCHITECTURE.md): how it is made and why. [Research](docs/RESEARCH.md): what was measured and how. Both in Spanish |
+| `docs/` | [Architecture](docs/ARCHITECTURE.md) and [research](docs/RESEARCH.md), both in Spanish, and the pictures |
 
 ## License
 
