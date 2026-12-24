@@ -13,8 +13,8 @@ use windows_sys::Win32::System::Registry::{
 };
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::Shell::{
-    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-    NIM_SETVERSION, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_NOSOUND, NIM_ADD, NIM_DELETE,
+    NIM_MODIFY, NIM_SETVERSION, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
@@ -28,9 +28,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use crate::collector::{Hub, Summary, now};
 use crate::events::Kind;
-use crate::notices::duration;
+use crate::notices::{Notice, duration};
+use crate::ups::Order;
 use crate::win::{registry_number, registry_string, show, wide};
-use crate::{badge, mini, say, window};
+use crate::{badge, dates, mini, say, window};
 
 pub const WM_TRAY: u32 = WM_APP + 1;
 /// Somebody started the program again: they want to see it.
@@ -48,6 +49,7 @@ const FIGURE: usize = 4;
 const NOTICES: usize = 5;
 const BROWSER: usize = 6;
 const MINI: usize = 7;
+const ALARM: usize = 8;
 /// Milliseconds: an outage has to be told soon.
 const PACE: u32 = 1000;
 /// Explorer remembers how the taskbar was chosen here.
@@ -126,7 +128,7 @@ pub fn run(hub: &'static Hub, url: String, opens: bool, welcome: bool) {
                 "It stays next to the clock. You can open it or close it from there."
             );
             let title = say!("VoltScope está midiendo", "VoltScope is measuring");
-            tell(window, &title, &text);
+            tell(window, &Notice { title, text }, false);
         }
         SetTimer(window, 1, PACE, None);
         if opens {
@@ -160,11 +162,12 @@ fn icon_data(window: HWND, flags: u32) -> NOTIFYICONDATAW {
     data
 }
 
-/// A notice of Windows, over the clock.
-fn tell(window: HWND, title: &str, text: &str) {
+/// A notice of Windows, over the clock. `quiet`: without its sound.
+fn tell(window: HWND, notice: &Notice, quiet: bool) {
     let mut data = icon_data(window, NIF_INFO);
-    copy(&mut data.szInfoTitle, title);
-    copy(&mut data.szInfo, text);
+    copy(&mut data.szInfoTitle, &notice.title);
+    copy(&mut data.szInfo, &notice.text);
+    data.dwInfoFlags = if quiet { NIIF_NOSOUND } else { 0 };
     unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) };
 }
 
@@ -275,6 +278,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             FIGURE => flip("plain_icon", tray.hub.config().plain_icon),
             NOTICES => flip("notices", tray.hub.config().notices),
             MINI => flip("mini", tray.hub.config().mini),
+            ALARM => turn_alarm(tray.hub),
             EXIT => {
                 unsafe { DestroyWindow(window) };
             }
@@ -293,7 +297,8 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) };
             mini::follow(window, &now, &tray.hub.config(), tray.hub.folder());
             if let Some(notice) = tray.hub.next_notice() {
-                tell(window, &notice.title, &notice.text);
+                let quiet = tray.hub.config().is_quiet(dates::minute());
+                tell(window, &notice, quiet);
             }
         }
         WM_ENDSESSION if w != 0 => tray.hub.close(),
@@ -310,6 +315,19 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
         _ => return unsafe { DefWindowProcW(window, message, w, l) },
     }
     0
+}
+
+/// Silences the alarm of the UPS or brings it back. It takes up to some seconds: the icon does not wait for it.
+fn turn_alarm(hub: &'static Hub) {
+    let Some(on) = hub.summary().alarm else {
+        return;
+    };
+    std::thread::spawn(move || {
+        if let Err(text) = hub.order(Order::Alarm(!on)) {
+            let title = say!("La alarma no cambió", "The alarm did not change");
+            hub.say(Notice { title, text });
+        }
+    });
 }
 
 fn show_menu(window: HWND, hub: &Hub) {
@@ -354,6 +372,13 @@ fn show_menu(window: HWND, hub: &Hub) {
             ),
             checked(config.notices),
         );
+        if let Some(on) = now.alarm {
+            let text = say!(
+                "Silenciar la alarma del UPS",
+                "Silence the alarm of the UPS"
+            );
+            item(ALARM, &text, checked(!on));
+        }
         item(
             AUTOSTART,
             &say!("Iniciar con Windows", "Start with Windows"),

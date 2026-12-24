@@ -38,12 +38,9 @@ function periodOf(date, move = 0, span = scale) {
 }
 const long = (ms, options) => new Date(ms).toLocaleDateString(LOCALE, options);
 function periodName([from, to]) {
-  if (scale === "day") return capital(long(from, { weekday: "long", day: "numeric", month: "long" }));
-  if (scale === "week")
-    return L(
-      `Del ${long(from, { day: "numeric", month: "long" })} al ${long(to - 1, { day: "numeric", month: "long" })}`,
-      `${long(from, { day: "numeric", month: "long" })} to ${long(to - 1, { day: "numeric", month: "long" })}`,
-    );
+  const day = (ms, more) => long(ms, { ...more, day: "numeric", month: "long", ...yearOf(ms) });
+  if (scale === "day") return capital(day(from, { weekday: "long" }));
+  if (scale === "week") return L(`Del ${day(from)} al ${day(to - 1)}`, `${day(from)} to ${day(to - 1)}`);
   return capital(long(from, scale === "month" ? { month: "long", year: "numeric" } : { year: "numeric" }));
 }
 /** The day, the month or whatever it is, when it is the one of now. */
@@ -55,9 +52,10 @@ const CURRENT = {
 };
 
 async function bringHistory() {
-  const [from, to] = periodOf(at);
-  const volts = await askVolts(from, to);
-  if (volts) past = { from, to, volts };
+  const [from, to] = periodOf(at),
+    volts = await askVolts(from, to);
+  // Somebody asked for another time meanwhile: that one also comes.
+  if (volts && `${periodOf(at)}` === `${[from, to]}`) past = { from, to, volts };
   await bringAgainst();
 }
 /** `moved`: somebody asked for another time. Not when something is added to the one that is seen. */
@@ -390,11 +388,19 @@ function sheetOf({ from, to, volts }) {
       L("Mínimo que informa el UPS de carga (%)", "Lowest load that the UPS says (%)"),
       L("Promedio que informa (%)", "Average that it says (%)"),
       L("Máximo que informa (%)", "Highest that it says (%)"),
+      L("Frecuencia mínima (Hz)", "Lowest frequency (Hz)"),
+      L("Frecuencia promedio (Hz)", "Average frequency (Hz)"),
+      L("Frecuencia máxima (Hz)", "Highest frequency (Hz)"),
+      L("Batería mínima (V)", "Lowest battery (V)"),
+      L("Batería promedio (V)", "Average battery (V)"),
+      L("Batería máxima (V)", "Highest battery (V)"),
       L("Consumo promedio, estimado (W)", "Average consumption, estimated (W)"),
     ],
-    ...volts.map(([start, ...rest]) => {
-      const watts = wattsOf(rest[8], rest[5]);
-      return [stamp(start * 1000), ...rest, ...(watts ? [Math.round(watts[1])] : [])];
+    ...volts.map((one) => {
+      // The ones of before did not keep all of the figures.
+      const [start, ...figures] = Object.assign(Array(17).fill(null), one),
+        watts = wattsOf(one[9], one[6]);
+      return [stamp(start * 1000), ...figures, watts && Math.round(watts[1])];
     }),
     [],
     [

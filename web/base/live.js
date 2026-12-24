@@ -65,7 +65,10 @@ function go(next, part, which = "") {
   ground.wake();
   render();
 }
-addEventListener("hashchange", route);
+addEventListener("hashchange", () => {
+  document.querySelector("dialog[open]")?.close(); // it was about the page that is left
+  route();
+});
 new IntersectionObserver(([entry]) => {
   if (page === "ahora") document.body.dataset.hero = entry.isIntersecting ? "yes" : "no";
 }).observe($("volts"));
@@ -92,6 +95,8 @@ function render() {
     if (!remote) {
       renderGauge();
       renderTerms();
+      renderAlarm();
+      followConfig();
     }
   }
   if (page === "bienvenida") renderHello();

@@ -3,12 +3,12 @@
 const HOLD = 1600; // how long the test has to be held, in milliseconds: nobody runs it by mistake
 const orders = { box: null, busy: false };
 async function sendOrder(name) {
-  orders.busy = true;
+  Object.assign(orders, { busy: true, said: null, done: false });
   renderOrders();
   const why = await send("/order", name);
-  orders.busy = false;
-  orders.said = [why, name];
+  Object.assign(orders, { busy: false, said: [why, name] });
   renderOrders();
+  if (page === "ajustes") renderAlarm(why);
 }
 /** What a self-test would do to what is plugged in, by what is known of the battery. */
 const TEST_RISK = {
@@ -195,6 +195,15 @@ function orderBox() {
             alarm,
           ),
           el(
+            "p",
+            {},
+            el(
+              "a",
+              { href: "#/ajustes/avisos", className: "text-link" },
+              L("Silenciarla en un horario", "Silence it at some hours"),
+            ),
+          ),
+          el(
             "div",
             { className: "order" },
             el("b", {}, L("Autotest: unos segundos con batería", "Self-test: a few seconds on battery")),
@@ -225,8 +234,20 @@ function renderOrders() {
   if (!busy) alarm.checked = beeper === 2;
   test.disabled = !able || state === "spent" || going || !!isOpen("outage");
   setText(risk, TEST_RISK[state]);
-  if (!said) return;
-  const [why, name] = said;
+  if (!said) {
+    told.dataset.tone = "normal";
+    setText(told, busy ? L("Enviando la orden al UPS…", "Sending it to the UPS…") : "");
+    return;
+  }
+  const [why, name] = said,
+    asked = { "alarm-on": 2, "alarm-off": 3 }[name];
+  // It was done, and later something else changed it: what was said is old.
+  if (orders.done && asked && beeper !== asked) {
+    orders.said = null;
+    setText(told, "");
+    return;
+  }
+  orders.done ||= !why && beeper === asked;
   told.dataset.tone = why ? "outage" : "normal";
   setText(
     told,
@@ -238,7 +259,7 @@ function renderOrders() {
               "Prueba terminada. Este UPS informa «aprobado» incluso con la batería agotada.",
               "Done. Careful: this UPS says «passed» even with a spent battery.",
             )
-        : beeper === (name === "alarm-on" ? 2 : 3)
+        : beeper === asked
           ? name === "alarm-on"
             ? L("Alarma activada", "Alarm on")
             : L("Alarma silenciada", "Alarm silenced")

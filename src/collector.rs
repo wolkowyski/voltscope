@@ -11,10 +11,10 @@ use crate::config::Config;
 use crate::curve::Curve;
 use crate::events::{Event, Kind, MAINS, Watch};
 use crate::history::{History, STEP};
-use crate::notices::{Notice, Notices};
+use crate::notices::{Notice, Notices, sudden};
 use crate::recorder::{Moment, Recorder};
-use crate::ups::{Extras, Ups};
-use crate::win::{awake, read, uptime};
+use crate::ups::{Extras, Order, Ups};
+use crate::win::{awake, read, shut_down, uptime};
 use crate::{backup, config, curve, dates, history, json, lang, recorder, say};
 
 /// Each answer of the UPS can be read for about 0.4 s.
@@ -25,6 +25,8 @@ const AGAIN: u64 = 1_000;
 const EXTRAS: u64 = 15_000;
 /// How often it looks whether a date came.
 const HOUR: u64 = 3_600_000;
+/// How often it looks whether the alarm has to be silent at this hour.
+const HUSH: Duration = Duration::from_secs(5);
 /// If the clock moved this much more than the time the PC was awake, it slept, or the clock was set.
 const ASLEEP: u64 = 5_000;
 /// What the page draws reading by reading.
@@ -44,10 +46,15 @@ fn unsaved(e: std::io::Error) -> String {
     say!("No se pudo guardar: {e}", "It could not be saved: {e}")
 }
 
-/// What the last reading of the time before means if nobody closed the program. An outage already tells that
-/// it took the PC with it, and if the PC did not start again since then, it was only the program.
-fn died(last: &Moment, started: u64) -> Option<Event> {
-    (started > last.at && last.input >= MAINS).then(|| Event {
+/// Whether the PC turned off suddenly after the last reading of a time when nobody closed the program. If it did not start
+/// again since then it was only the program, and so it was if Windows was shut down as it should afterwards.
+fn was_sudden(last: u64, started: u64, shut_down: Option<u64>) -> bool {
+    started > last && shut_down.is_none_or(|at| at < last)
+}
+
+/// What to write down of it. An outage already tells that it took the PC with it.
+fn died(last: &Moment) -> Option<Event> {
+    (last.input >= MAINS).then(|| Event {
         end: Some(last.at),
         worst: Some(last.input),
         ..Event::new(Kind::Died, last.at)
@@ -72,6 +79,8 @@ struct Inner {
     ranges: [Option<(f64, f64)>; 5],
     rating: Option<Rating>,
     extras: Option<Extras>,
+    /// The user turned the alarm on within the hours of silence: until they end, it stays like that.
+    spared: bool,
     /// Which one of the units of Powercom it is.
     unit: String,
     /// When the UPS answered for the last time, or when this began.
@@ -100,28 +109,38 @@ pub struct Summary {
     /// The UPS is raising the voltage, or lowering it.
     pub corrects: bool,
     pub answers: bool,
+    /// Whether its alarm is on, if it said so.
+    pub alarm: Option<bool>,
 }
 
 impl Hub {
     pub fn new(dir: PathBuf) -> Self {
         let _ = std::fs::create_dir_all(&dir);
         let now = now();
+        let config = Config::load(&dir);
+        let mut to_tell = VecDeque::new();
         let mut history = History::load(dir.clone());
         let (recorder, last) = Recorder::load(&dir);
         if let Some(last) = last {
             let step = STEP * 1000;
             history.recover(&recorder.read(last.at / step * step, last.at));
-            if let Some(event) = died(&last, now.saturating_sub(uptime())) {
-                history.note(event);
+            let started = now.saturating_sub(uptime());
+            if was_sudden(last.at, started, shut_down()) {
+                if let Some(event) = died(&last) {
+                    history.note(event);
+                }
+                if config.tells(Kind::Died) {
+                    to_tell.push_back(sudden(last.input, now.saturating_sub(last.at)));
+                }
             }
         }
         recorder.tidy(now, &history.matters());
         let inner = Inner {
-            config: Config::load(&dir),
+            config,
             history,
             watch: Watch::default(),
             notices: Notices::default(),
-            to_tell: VecDeque::new(),
+            to_tell,
             curve: Curve::load(&dir),
             recent: recorder.read(now.saturating_sub(RECENT), now).into(),
             recorder,
@@ -132,6 +151,7 @@ impl Hub {
             ranges: [None; 5],
             rating: None,
             extras: None,
+            spared: false,
             unit: String::new(),
             last: now,
             connected: false,
@@ -236,7 +256,7 @@ impl Hub {
 
     /// So that the user sees what they look like.
     pub fn try_notice(&self) {
-        self.lock().to_tell.push_back(Notice {
+        self.say(Notice {
             title: say!("Así avisa VoltScope", "This is how VoltScope tells you"),
             text: say!(
                 "Los cortes de energía y los problemas de tensión se avisan aquí.",
@@ -245,9 +265,58 @@ impl Hub {
         });
     }
 
-    /// Something was asked of the UPS: what it did has to show at once.
-    pub fn look_again(&self) {
+    /// What the user asks of the UPS.
+    pub fn order(&self, order: Order) -> Result<(), String> {
+        if let Order::Alarm(on) = order {
+            self.lock().spared = on;
+        }
+        self.send(order)
+    }
+
+    /// What it did has to show at once.
+    fn send(&self, order: Order) -> Result<(), String> {
+        let sent = Ups::order(order);
         self.asked.store(true, Ordering::Relaxed);
+        // Under development nothing was sent, and it is as if it had been.
+        #[cfg(debug_assertions)]
+        if let Order::Alarm(on) = order {
+            self.change(|inner| {
+                let beeper = if on { 2 } else { 3 };
+                inner.extras = inner.extras.map(|extras| Extras { beeper, ..extras });
+            });
+        }
+        sent
+    }
+
+    /// What the alarm has to be changed to because of the hour. None if it is as it has to be, or nobody knows how it is.
+    fn alarm_wanted(&self, minute: u32) -> Option<bool> {
+        let mut inner = self.lock();
+        let quiet = inner.config.is_quiet(minute);
+        inner.spared &= quiet;
+        let on = inner.alarm()?;
+        if quiet {
+            (on && !inner.spared).then_some(false)
+        } else {
+            inner.config.hushed.then_some(true) // even if it is on already: it is over
+        }
+    }
+
+    fn quieten(&self, on: bool) {
+        let hush = |hushed| {
+            self.change(|inner| {
+                let config = inner.config.clone();
+                self.adopt(inner, Config { hushed, ..config })
+            })
+        };
+        // It is written down before: if the PC turns off, the next start has to know that it was not the user.
+        if (on || hush(true).is_ok()) && self.send(Order::Alarm(on)).is_ok() && on {
+            let _ = hush(false); // otherwise it is tried again
+        }
+    }
+
+    /// Something that the user has to know and that is not of the UPS.
+    pub fn say(&self, notice: Notice) {
+        self.lock().to_tell.push_back(notice);
     }
 
     /// Everything that is kept, in one text. Without the key of the phones: it is of this PC.
@@ -290,9 +359,15 @@ impl Hub {
             let now = now();
             inner.recent = inner.recorder.read(now.saturating_sub(RECENT), now).into();
             inner.noted += 1;
-            let phone = inner.config.phone.clone();
+            // These are of this PC and of its UPS.
+            let (phone, hushed) = (inner.config.phone.clone(), inner.config.hushed);
             let config = inner.config.with_all(of(config::FILE));
-            self.adopt(inner, Config { phone, ..config })
+            let mine = Config {
+                phone,
+                hushed,
+                ..config
+            };
+            self.adopt(inner, mine)
         })
     }
 
@@ -339,6 +414,7 @@ impl Hub {
             open,
             corrects: inner.watch.open().any(|e| correction(&e)),
             answers: answers && inner.reading.is_some(),
+            alarm: inner.alarm(),
         }
     }
 
@@ -401,6 +477,11 @@ impl Hub {
 }
 
 impl Inner {
+    /// Whether the alarm of the UPS is on, if it is there and says so.
+    fn alarm(&self) -> Option<bool> {
+        self.extras.filter(|_| self.connected)?.alarm()
+    }
+
     fn read(&mut self, now: u64, reading: Reading) {
         self.watch.gauge = self.config.gauge;
         self.watch.power = Some(self.config.power);
@@ -582,12 +663,41 @@ fn measure(hub: &Hub) {
     }
 }
 
+/// Silences the alarm at the hours that the user chose, and brings it back when they end. Never comes back.
+fn mind_the_hours(hub: &Hub) {
+    let mut before = None;
+    loop {
+        std::thread::sleep(HUSH);
+        let wanted = hub.alarm_wanted(dates::minute());
+        // What the UPS says only once can be garbled, and what is sent only changes the alarm to the other one.
+        match wanted {
+            Some(on) if before == wanted => {
+                hub.quieten(on);
+                before = None;
+                continue;
+            }
+            Some(_) => hub.asked.store(true, Ordering::Relaxed),
+            None => {}
+        }
+        before = wanted;
+    }
+}
+
 /// Plays a recording at its own pace, over and over, to see the page in an outage without cutting
 /// the power: `VOLTSCOPE_PLAY=data\corte-monitor.csv cargo run`.
 #[cfg(debug_assertions)]
 fn play(hub: &Hub, path: &std::ffi::OsStr) {
     let csv = std::fs::read_to_string(path).expect("the recording");
     let lines = crate::answer::recording::read(&csv);
+    // What the real one says at rest.
+    let extras = Extras {
+        beeper: 2,
+        test: 1,
+        status: 12,
+        date: 17455,
+        runtime: 800,
+    };
+    hub.change(|inner| inner.extras = Some(extras));
     loop {
         let (began, mut last) = (now(), None);
         for (time, raw) in &lines {
@@ -609,6 +719,7 @@ fn play(hub: &Hub, path: &std::ffi::OsStr) {
 
 pub fn start(dir: PathBuf) -> &'static Hub {
     let hub: &'static Hub = Box::leak(Box::new(Hub::new(dir)));
+    std::thread::spawn(move || mind_the_hours(hub));
     #[cfg(debug_assertions)]
     if let Some(path) = std::env::var_os("VOLTSCOPE_PLAY") {
         std::thread::spawn(move || play(hub, &path));
@@ -700,6 +811,48 @@ mod tests {
     }
 
     #[test]
+    fn the_alarm_is_silent_at_its_hours_and_then_it_is_as_it_was() {
+        let hub = hub("hours");
+        let alarm = |hub: &Hub, beeper| {
+            hub.change(|inner| {
+                inner.connected = true;
+                inner.extras = Some(Extras {
+                    beeper,
+                    ..Extras::default()
+                });
+            });
+        };
+        let (night, day) = (0, 12 * 60);
+        hub.set_config("quiet=on").unwrap();
+        assert_eq!(hub.alarm_wanted(night), None); // nobody knows how it is
+        alarm(&hub, 1);
+        assert_eq!(hub.alarm_wanted(night), None); // garbled
+        alarm(&hub, 2);
+        assert_eq!(hub.alarm_wanted(day), None);
+        assert_eq!(hub.alarm_wanted(night), Some(false));
+        hub.quieten(false);
+        assert_eq!(hub.alarm_wanted(night), None);
+        // The next start still knows that it has to bring it back, and does it once.
+        let again = Hub::new(hub.dir.clone());
+        alarm(&again, 3);
+        assert_eq!(again.alarm_wanted(day), Some(true));
+        again.quieten(true);
+        assert_eq!(again.alarm_wanted(day), None);
+        // The one who silenced it was the user: it stays silent.
+        again.order(Order::Alarm(false)).unwrap();
+        assert_eq!(
+            (again.alarm_wanted(night), again.alarm_wanted(day)),
+            (None, None)
+        );
+        // And if they want it on at night, it is on until the next one.
+        again.order(Order::Alarm(true)).unwrap();
+        assert_eq!(again.alarm_wanted(night), None);
+        assert_eq!(again.alarm_wanted(day), None);
+        assert_eq!(again.alarm_wanted(night), Some(false));
+        std::fs::remove_dir_all(&hub.dir).unwrap();
+    }
+
+    #[test]
     fn a_pc_that_turned_off_suddenly_is_told_when_it_comes_back() {
         let last = Moment {
             at: 10_000,
@@ -709,11 +862,15 @@ mod tests {
             battery: None,
             hertz: None,
         };
-        let event = died(&last, 60_000).unwrap();
+        let event = died(&last).unwrap();
         assert_eq!((event.kind, event.start), (Kind::Died, 10_000));
         assert_eq!(event.worst, Some(204.0));
-        assert_eq!(died(&last, 5_000), None); // only the program stopped
-        assert_eq!(died(&Moment { input: 0.0, ..last }, 60_000), None);
+        assert_eq!(died(&Moment { input: 0.0, ..last }), None);
+        // It was: the time before, Windows was shut down as it should.
+        assert!(was_sudden(10_000, 60_000, Some(4_000)) && was_sudden(10_000, 60_000, None));
+        // Only the program stopped, and the PC went on or was shut down later.
+        assert!(!was_sudden(10_000, 5_000, Some(4_000)));
+        assert!(!was_sudden(10_000, 60_000, Some(20_000)));
     }
 
     #[test]
@@ -725,6 +882,7 @@ mod tests {
         }
         // Nobody closes it: it is as if the program had been stopped.
         let again = Hub::new(hub.dir.clone());
+        assert!(again.next_notice().is_none(), "the PC did not turn off");
         let read = again.detail_json(began, began + 60_000);
         assert_eq!(read.matches("],[").count(), 2, "{read}");
         let state = again.state_json(false);

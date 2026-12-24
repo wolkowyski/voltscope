@@ -30,7 +30,8 @@ function pickOne(label, options, value, run) {
 }
 /** Something that slides between two figures, and says how much it is. */
 function slideOne(label, { min, max, step = 1, value, say }, run) {
-  const input = el("input", { type: "range", min, max, step }),
+  // Its name goes on it: a label belongs to the first thing inside of it, and that is the figure.
+  const input = el("input", { type: "range", min, max, step, "aria-label": label }),
     figure = el("output", {}),
     box = el("label", { className: "slide" }, el("span", {}, label), figure, input);
   input.value = value;

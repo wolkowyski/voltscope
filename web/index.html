@@ -1232,6 +1232,48 @@
                 </p>
               </div>
             </section>
+            <section class="sheet pane here-only" data-pane="avisos">
+              <div class="head"><h2 data-en="Alarm of the UPS">Alarma del UPS</h2></div>
+              <div class="body">
+                <label class="switch"
+                  ><input type="checkbox" id="alarm-now" /><span
+                    ><span data-en="Sound alarm">Alarma sonora</span
+                    ><small
+                      data-en="It beeps while the UPS works on battery. With a low battery or an overload it always sounds, even if it is silenced."
+                      >Suena mientras el UPS usa la batería. Con batería baja o sobrecarga suena siempre,
+                      incluso silenciada.</small
+                    ></span
+                  ></label
+                >
+                <label class="switch"
+                  ><input type="checkbox" name="quiet" /><span
+                    ><span data-en="Hours of silence">Horario de silencio</span
+                    ><small
+                      data-en="Between these hours the alarm is silenced by itself, and the notifications of Windows come without sound. Then everything is as it was."
+                      >Entre estas horas, la alarma se silencia sola y los avisos de Windows llegan sin
+                      sonido. Después, todo vuelve a su estado anterior.</small
+                    ></span
+                  ></label
+                >
+                <div class="limits hours">
+                  <label
+                    ><span data-en="From">Desde</span
+                    ><select name="quiet_from"></select></label
+                  ><label
+                    ><span data-en="To">Hasta</span
+                    ><select name="quiet_to"></select
+                  ></label>
+                </div>
+                <p class="note" id="alarm-said" role="status"></p>
+                <p
+                  class="note"
+                  data-en="VoltScope has to be open to silence it and to bring it back. If it is closed in the meantime, it brings it back when it opens."
+                >
+                  VoltScope debe estar abierto para silenciarla y para volver a activarla. Si se cierra en ese
+                  lapso, la activa al abrirse.
+                </p>
+              </div>
+            </section>
             <section class="sheet pane here-only" data-pane="consumo">
               <div class="head"><h2 data-en="Consumption">Consumo</h2></div>
               <div class="body">
@@ -1387,7 +1429,7 @@
               </div>
               <div class="body">
                 <p
-                  data-en="Everything stays on this PC, in text files. They are about 6 MB per year, plus some 12 MB with each reading of the last 7 days. Each period can be printed or downloaded for Excel from the History."
+                  data-en="Everything stays on this PC, in text files. They are about 9 MB per year, plus some 15 MB with each reading of the last 7 days. Each period can be printed or downloaded for Excel from the History."
                 >
                   Todo queda en esta PC, en archivos de texto. Ocupan unos 9 MB por año, más unos 15 MB con
                   cada lectura de los últimos 7 días. Cada período se puede imprimir o descargar para Excel

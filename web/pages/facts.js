@@ -399,7 +399,12 @@ const FACTS = {
     group: "state",
     name: L("Alarma sonora", "Sound alarm"),
     trust: "firm",
-    value: () => ({ 2: L("Habilitada", "On"), 3: L("Silenciada", "Silenced") })[S.now?.extras?.beeper] ?? "—",
+    value: () => {
+      const { beeper } = S.now?.extras ?? {};
+      if (beeper === 3 && S.config.hushed === "on")
+        return L(`Silenciada hasta las ${S.config.quiet_to}`, `Silenced until ${S.config.quiet_to}`);
+      return { 2: L("Habilitada", "On"), 3: L("Silenciada", "Silenced") }[beeper] ?? "—";
+    },
     extremes: () => "",
     brief: L("Si suena durante un corte.", "Whether it beeps in an outage."),
     what: L(
@@ -408,8 +413,8 @@ const FACTS = {
     ),
     mind: () =>
       L(
-        "Para silenciarla en un corte, presiona el botón frontal menos de un segundo. Si se mantiene presionado, el UPS se apaga.",
-        "To silence it in an outage, touch the front button for less than a second. If you hold it, the UPS turns off.",
+        "Para silenciarla en un corte, presiona el botón frontal menos de un segundo. Si se mantiene presionado, el UPS se apaga. En Ajustes, Avisos y alarma, se puede silenciar en un horario.",
+        "To silence it in an outage, touch the front button for less than a second. If you hold it, the UPS turns off. In Settings, Notices and alarm, it can be silent at some hours.",
       ),
     why: L("En las pruebas cambió al instante.", "It changed at once when we tried it."),
   },
@@ -939,8 +944,10 @@ function renderSheet() {
   const f = FACTS[sheetFact],
     mind = f.mind(),
     wanted = JSON.stringify([sheetFact, f.value?.(), f.extremes?.(), mind, f.why]);
-  renderOrders();
-  if (sheetFor === wanted) return;
+  if (sheetFor === wanted) {
+    renderOrders();
+    return;
+  }
   sheetFor = wanted;
   const part = (title, text) => (text ? [el("h3", {}, title), el("p", {}, text)] : []);
   $("sheet-body").replaceChildren(
@@ -955,6 +962,7 @@ function renderSheet() {
       f.more?.(),
     ].filter(Boolean),
   );
+  renderOrders(); // once they are there
 }
 function openFact(key) {
   sheetFact = key;

@@ -82,7 +82,7 @@ function page({
     ),
   });
   const names =
-    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, wattsOf, shareOf, eventItem, charted, changesOf, storyOf, PARTS, TRIALS, seenWith, offsetOf, isKept, stepsOf, curveSaid, METERS, Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD, TRUST, GROUPS, SIGNALS, PLATE, TITLES, ZONES, PANES, DEVICES, NEVER_THERE, SAMPLES, scenesOf, replayed, replay, minutesOf, planSaid, halfHours, hoursAt, hoursOf, batteryNow, AIMS, MODEL, lab, labNow, labSaid, stepLab, changeLab, lastsOf, stepAt, loadOf, LAB_TRIES, labParts, copySaid, loadTone, signalsNow, figuresOf, termsOf, monthsLater, comparedRows, changeSaid, rowOf";
+    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, wattsOf, shareOf, eventItem, charted, changesOf, storyOf, PARTS, TRIALS, seenWith, offsetOf, isKept, stepsOf, curveSaid, METERS, Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD, TRUST, GROUPS, SIGNALS, PLATE, TITLES, ZONES, PANES, DEVICES, NEVER_THERE, SAMPLES, scenesOf, replayed, replay, minutesOf, planSaid, halfHours, hoursAt, hoursOf, batteryNow, AIMS, MODEL, lab, labNow, labSaid, stepLab, changeLab, lastsOf, stepAt, loadOf, LAB_TRIES, labParts, copySaid, loadTone, signalsNow, figuresOf, termsOf, monthsLater, comparedRows, changeSaid, rowOf, alarmSaid, isQuiet, periodName, when";
   const app = runInContext(`${scripts.map(read).join("")};({ ${names} })`, context);
   const reading = { input, fault: input, output, load, hertz: 49.7, bits: 8 };
   app.adopt({
@@ -135,6 +135,36 @@ test("it says what is going on", () => {
   assert.equal(tone({ input: 0, output: 0, open: [going("outage")] }), "outage");
 });
 
+test("it says how the alarm is at each hour, and what the hours of silence will do", () => {
+  const { alarmSaid, isQuiet } = page();
+  const night = { quiet: "on", quiet_from: "23:00", quiet_to: "07:00", hushed: "off" };
+  const at = ["22:59", "23:00", "00:00", "06:59", "07:00"].map((now) => isQuiet(night, now));
+  assert.deepEqual(at, [false, true, true, true, false]);
+  assert.ok(!isQuiet({ ...night, quiet: "off" }, "00:00"));
+  assert.ok(!isQuiet({ ...night, quiet_to: "23:00" }, "23:00"));
+  assert.match(alarmSaid(2, night, "12:00"), /Se silencia a las 23:00/);
+  assert.match(alarmSaid(3, { ...night, hushed: "on" }, "00:00"), /Se activa a las 07:00/);
+  assert.match(alarmSaid(3, night, "00:00"), /de forma permanente/); // it was the user, and the hours respect it
+  assert.match(alarmSaid(1, night, "00:00"), /todavía no informó/); // garbled
+});
+
+test("what does not change between two times is told so, even if it is tiny", () => {
+  const { comparedRows, changeSaid, sumUp } = page(),
+    sum = (normal) => ({ ...sumUp([[0, 1e6, 216, 220, 224]], [], 0, 1e12), normal, corrected: 400e3 });
+  const [normal, , , , , , corrected] = comparedRows(sum(1e6), { ...sum(0.95e6), corrected: 0 });
+  assert.equal(changeSaid(normal)[0], "+5,0 puntos");
+  assert.equal(changeSaid(corrected)[0], "Igual"); // 0.04 %
+});
+
+test("a date says its year if it is not this one", () => {
+  const { when, periodName } = page(),
+    year = new Date().getFullYear(),
+    [now, before] = [year, year - 1].map((y) => new Date(y, 5, 10, 12).getTime());
+  assert.ok(!when(now).includes(String(year)));
+  assert.ok(when(before).includes(String(year - 1)));
+  assert.ok(periodName([before, before + 864e5]).includes(String(year - 1)));
+});
+
 test("it says what the UPS does about it, and how much", () => {
   const raised = page({ input: 194, output: 222, open: [going("low"), going("boost")] });
   assert.equal(raised.status().title, "Tensión baja: el UPS la eleva");
@@ -178,7 +208,20 @@ test("a stretch of time adds up only what is inside of it", () => {
   assert.deepEqual({ ...all.of.outage }, { n: 1, ms: 100_000, most: 0 });
   assert.equal(sumUp([], [], 0, 1).average, null);
   // For the Excel of Argentina: semicolons, and commas in the decimals.
-  assert.match(sheetOf({ from: 0, to: 1e6, volts: [[0, 300, 216, 220.5, 224]] }), /;300;216;220,5;224\r\n/);
+  const sheet = (...one) => {
+    const [head, row] = sheetOf({ from: 0, to: 1e6, volts: [one] })
+      .split("\r\n")
+      .map((line) => line.split(";"));
+    assert.equal(row.length, head.length);
+    return (name) => row[head.findIndex((title) => title.includes(name))];
+  };
+  assert.equal(sheet(0, 300, 216, 220.5, 224)("Entrada promedio"), "220,5");
+  // Each figure is under its name, also where the ones before are not known.
+  const whole = sheet(0, 300, 216, 220, 224, 216, 220, 224, 10, 22, 30, 49.7, 49.9, 50, 13.7, 13.75, 13.8);
+  assert.ok(Number(whole("Consumo promedio")) > 200);
+  assert.deepEqual([whole("Frecuencia promedio"), whole("Batería promedio")], ["49,9", "13,75"]);
+  const partly = sheet(0, 300, 216, 220, 224, null, null, null, null, null, null, 49.7, 49.9, 50);
+  assert.deepEqual([partly("Consumo promedio"), partly("Frecuencia promedio")], ["", "49,9"]);
 });
 
 test("the five minutes that are going on add up as in the collector", () => {

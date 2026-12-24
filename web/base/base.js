@@ -146,10 +146,12 @@ const clock = (ms, seconds = false) =>
     second: seconds ? "2-digit" : undefined,
     hourCycle: "h23",
   });
+/** What a date needs to say its year too: nothing, if it is this one. */
+const yearOf = (ms) => (new Date(ms).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" });
 function when(ms) {
   if (sameDay(ms, Date.now())) return L(`Hoy, ${clock(ms)}`, `Today, ${clock(ms)}`);
   if (sameDay(ms, Date.now() - 864e5)) return L(`Ayer, ${clock(ms)}`, `Yesterday, ${clock(ms)}`);
-  return `${new Date(ms).toLocaleDateString(LOCALE, { day: "numeric", month: "short" })}, ${clock(ms)}`;
+  return `${new Date(ms).toLocaleDateString(LOCALE, { day: "numeric", month: "short", ...yearOf(ms) })}, ${clock(ms)}`;
 }
 function duration(ms) {
   const s = Math.max(Math.round(ms / 1000), 1),

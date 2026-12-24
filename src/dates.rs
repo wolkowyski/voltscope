@@ -57,10 +57,19 @@ pub fn today() -> i64 {
     number((now.wYear.into(), now.wMonth.into(), now.wDay.into()))
 }
 
+/// The minutes that went by since midnight, here.
+pub fn minute() -> u32 {
+    let mut now = SYSTEMTIME::default();
+    // SAFETY: it only writes on what it is given.
+    unsafe { GetLocalTime(&mut now) };
+    u32::from(now.wHour) * 60 + u32::from(now.wMinute)
+}
+
 /// What there is to tell today that was not told yet, with the name to remember it by.
 pub fn due(config: &Config, today: i64) -> Option<(String, Notice)> {
-    let battery = config.batteries.split('|').next_back().unwrap_or_default();
-    let battery = battery.get(..10).and_then(day);
+    // The newest one is the one of now, wherever it was written.
+    let batteries = config.batteries.split('|');
+    let battery = batteries.filter_map(|one| day(one.get(..10)?)).max();
     let bought = day(&config.bought);
     let all = [
         ("battery", battery, config.battery_life),
@@ -138,7 +147,7 @@ mod tests {
     #[test]
     fn each_date_is_told_a_month_before_and_when_it_comes_only_once() {
         let mut config = Config::default()
-            .with("batteries=2020-01-01|2026-12-24 Ritar\nbought=2026-12-24\nwarranty=12")
+            .with("batteries=2026-12-24 Ritar|2020-01-01\nbought=2026-12-24\nwarranty=12")
             .unwrap();
         let told = |config: &mut Config, day| {
             let (name, _) = due(config, number(day))?;

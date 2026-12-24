@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use crate::collector::Hub;
 use crate::config::Config;
-use crate::ups::{Order, Ups};
+use crate::ups::Order;
 use crate::{firewall, json, say, tray, win};
 
 /// The scripts of the page, each one with its topic. They travel as one: that way they share what they
@@ -297,11 +297,8 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
         ("POST", "/order") => {
             let order = Order::parse(request.body.trim());
             let unknown = || say!("Esa orden no existe.", "There is no such order.");
-            match order.ok_or_else(unknown).and_then(Ups::order) {
-                Ok(()) => {
-                    hub.look_again();
-                    answer(TEXT, "")
-                }
+            match order.ok_or_else(unknown).and_then(|o| hub.order(o)) {
+                Ok(()) => answer(TEXT, ""),
                 Err(why) => respond(&mut stream, "409 Conflict", TEXT, why.as_bytes()),
             }
         }

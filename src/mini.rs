@@ -350,6 +350,7 @@ mod tests {
                 open: open.map(|kind| Event::new(kind, now())),
                 corrects,
                 answers: reading.is_some(),
+                alarm: None,
             };
             let Said { big, small, tone } = say_it(&now, &Config::default());
             (big, small, tone)

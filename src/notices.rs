@@ -2,7 +2,7 @@
 //! if it lasts, and never the same thing again and again.
 
 use crate::answer::Reading;
-use crate::events::{Event, Kind};
+use crate::events::{Event, Kind, MAINS};
 use crate::say;
 
 /// Between two notices of the same kind.
@@ -51,6 +51,27 @@ pub fn duration(ms: u64) -> String {
         (0, m, s) => format!("{m} min {s} s"),
         (h, m, _) => format!("{h} h {m} min"),
     }
+}
+
+/// The PC turned off without closing anything, so many milliseconds ago. `volts`: the last ones that came in.
+pub fn sudden(volts: f64, ago: u64) -> Notice {
+    let long = duration(ago);
+    let title = say!(
+        "La PC se apagó de forma repentina",
+        "The PC turned off suddenly"
+    );
+    let text = if volts < MAINS {
+        say!(
+            "Ocurrió hace {long}, durante un corte de energía.",
+            "It was {long} ago, during an outage."
+        )
+    } else {
+        say!(
+            "Ocurrió hace {long}. El UPS no registró un corte: su última lectura fue de {volts:.0} V.",
+            "It was {long} ago. The UPS saw no outage: its last reading was {volts:.0} V."
+        )
+    };
+    Notice { title, text }
 }
 
 impl Notices {

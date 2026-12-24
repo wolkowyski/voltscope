@@ -31,6 +31,8 @@ const TOPICS = [
   "notice_silent",
   "notice_dates",
 ];
+/** The hours when the alarm of the UPS is silent. */
+const HOURS = ["quiet_from", "quiet_to"];
 /** The dates and the months of what was bought. */
 const PAPERS = ["bought", "warranty", "battery_warranty", "battery_life"];
 let startsAlone = null, // with Windows: only the PC knows
@@ -64,9 +66,14 @@ const PANES = {
   ],
   avisos: [
     "bell",
-    L("Avisos", "Notifications"),
+    L("Avisos y alarma", "Notices and alarm"),
     () => {
       const on = TOPICS.filter((name) => S.config[name] === "on").length;
+      if (S.config.quiet === "on")
+        return L(
+          `Silencio de ${S.config.quiet_from} a ${S.config.quiet_to}`,
+          `Silent from ${S.config.quiet_from} to ${S.config.quiet_to}`,
+        );
       if (S.config.notices === "off" || !on) return L("Apagados", "Off");
       return on === TOPICS.length
         ? L("Todos activos", "All on")
@@ -160,26 +167,89 @@ async function askAlone() {
     /* the page already says that it does not answer */
   }
 }
+// Every half hour, always in the 24 hours of the rest of the page.
+for (const name of HOURS)
+  fields[name].append(
+    ...Array.from({ length: 48 }, (_, i) => {
+      const time = `${String(i >> 1).padStart(2, "0")}:${i % 2 ? "30" : "00"}`;
+      return el("option", { value: time }, time);
+    }),
+  );
+let filledWith = "";
 async function fillForm() {
-  outletNames().forEach((name, i) => {
-    fields[`outlet${i}`].value = name;
-  });
-  for (const name of ["low", "high", "tariff", ...PAPERS]) fields[name].value = S.config[name];
-  fields.battery_day.value = batteries().at(-1)?.text.slice(0, 10) ?? "";
+  filledWith = JSON.stringify(S.config);
+  // What is being written stays as it is.
+  const write = (name, value) => {
+    if (fields[name] !== document.activeElement) fields[name].value = value;
+  };
+  outletNames().forEach((name, i) => write(`outlet${i}`, name));
+  for (const name of ["low", "high", "tariff", ...PAPERS, ...HOURS]) write(name, S.config[name]);
+  write("battery_day", batteries().at(-1)?.text.slice(0, 10) ?? "");
   renderTerms();
   renderGauge();
-  for (const name of ["notices", ...TOPICS]) fields[name].checked = S.config[name] === "on";
+  for (const name of ["notices", "quiet", ...TOPICS]) fields[name].checked = S.config[name] === "on";
   fields.figure.checked = S.config.plain_icon === "off";
   fields.mini.checked = S.config.mini === "on";
-  followNotices();
+  followSwitches();
+  renderAlarm();
   await askAlone();
   fields.autostart.checked = !!startsAlone;
   renderSide();
 }
-/** Without notices, which ones is of no use. */
-function followNotices() {
-  for (const name of TOPICS) fields[name].disabled = !fields.notices.checked;
+/** They can also be changed from the icon, or from another page. */
+function followConfig() {
+  if (filledWith !== JSON.stringify(S.config)) fillForm();
 }
+/** Without notices, which ones is of no use, and neither are the hours without the silence. */
+function followSwitches() {
+  for (const name of TOPICS) fields[name].disabled = !fields.notices.checked;
+  for (const name of HOURS) fields[name].disabled = !fields.quiet.checked;
+}
+/** Whether it is one of the hours of silence: src/config.rs does the same. */
+function isQuiet({ quiet, quiet_from: from, quiet_to: to }, now = clock(Date.now())) {
+  return quiet === "on" && (from <= to ? now >= from && now < to : now >= from || now < to);
+}
+/** How the alarm is and what the hours will do with it. */
+function alarmSaid(beeper, config, now) {
+  const { quiet, quiet_from: from, quiet_to: to, hushed } = config;
+  if (![2, 3].includes(beeper))
+    return L(
+      "El UPS todavía no informó el estado de su alarma.",
+      "The UPS has not said how its alarm is yet.",
+    );
+  if (quiet !== "on") return "";
+  if (from === to)
+    return L(
+      "El inicio y el fin son iguales: el horario no tiene efecto.",
+      "It begins and ends at the same time: the hours do nothing.",
+    );
+  if (beeper === 3)
+    return hushed === "on"
+      ? L(
+          `Silenciada por el horario. Se activa a las ${to}.`,
+          `Silenced by the hours. It comes back at ${to}.`,
+        )
+      : L(
+          "La alarma está silenciada de forma permanente. Actívala para que el horario tenga efecto.",
+          "The alarm is silenced for good. Turn it on for the hours to do something.",
+        );
+  return isQuiet(config, now)
+    ? L(
+        "Horario de silencio en curso, con la alarma activada.",
+        "It is one of the hours of silence, with the alarm on.",
+      )
+    : L(`Activada. Se silencia a las ${from}.`, `On. It is silenced at ${from}.`);
+}
+function renderAlarm(why) {
+  const beeper = S.live?.extras?.beeper;
+  $("alarm-now").disabled = orders.busy || ![2, 3].includes(beeper) || !S.live.connected;
+  if (!orders.busy) $("alarm-now").checked = beeper === 2;
+  setText($("alarm-said"), alarmSaid(beeper, S.config));
+  if (why != null) tellSaved(why, "");
+}
+$("alarm-now").addEventListener("change", ({ target }) =>
+  sendOrder(target.checked ? "alarm-on" : "alarm-off"),
+);
 /** Tells the PC. Gives why not, or nothing if it went well. */
 async function send(path, body = "") {
   try {
@@ -201,7 +271,7 @@ function changeOf({ name, value, checked }, all = fields) {
   }
   if (name === "autostart") return ["/autostart", onOff(checked)];
   if (name === "figure") return ["/config", `plain_icon=${onOff(!checked)}`];
-  if (["low", "high", "tariff", ...PAPERS].includes(name)) return ["/config", `${name}=${value}`];
+  if (["low", "high", "tariff", ...PAPERS, ...HOURS].includes(name)) return ["/config", `${name}=${value}`];
   if (name === "battery_day") {
     // It is the day of the one that is there now: the ones before stay as they are.
     const all = batteries(),
@@ -219,7 +289,7 @@ function tellSaved(why, well = L("Guardado", "Saved")) {
 }
 form.addEventListener("change", async (e) => {
   if (!e.target.name || e.target.name === "relief") return;
-  followNotices();
+  followSwitches();
   const why = await send(...changeOf(e.target));
   if (e.target.name === "autostart" && !why) startsAlone = e.target.checked;
   if (why && e.target.type === "date") e.target.focus();

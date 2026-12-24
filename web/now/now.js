@@ -29,7 +29,7 @@ function tellEvent(e) {
   if (e.kind === "outage") {
     const died =
       e.held != null
-        ? L(`  La batería resistió ${duration(e.held)}.`, ` The battery held for ${duration(e.held)}.`)
+        ? L(` La batería resistió ${duration(e.held)}.`, ` The battery held for ${duration(e.held)}.`)
         : "";
     if (!tookPc(e)) return lasted + died;
     const seen = seenOf(e) ? duration(seenOf(e)) : "";
@@ -156,18 +156,18 @@ function renderLevels() {
   setText(
     $("rise-say"),
     !r
-      ? ""
+      ? "—"
       : outage
         ? r.output >= 50
           ? L("desde la batería", "from the battery")
-          : ""
+          : "—"
         : by
           ? by > 0
             ? L("elevada", "raised")
             : L("reducida", "lowered")
           : r.output >= 50
             ? L("sin cambios", "same")
-            : "",
+            : "—",
   );
 }
 

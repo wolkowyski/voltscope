@@ -18,7 +18,7 @@ async function bringAgainst() {
  */
 function comparedRows(a, b) {
   const share = (sum, ms) => (sum.seconds ? (ms / 1000 / sum.seconds) * 100 : null),
-    percent = (v) => `${number(v && v < 10 ? 1 : 0).format(v)} %`,
+    percent = (v) => `${number(v >= 0.05 && v < 10 ? 1 : 0).format(v)} %`,
     watts = (sum) => (sum.usedFor ? (sum.used[1] / sum.usedFor) * 3600 : null),
     both = (name, of, say, better = 0) => ({ name, a: of(a), b: of(b), say, better });
   return [
@@ -63,7 +63,7 @@ function changeSaid({ a, b, say, better }) {
 }
 /** The name of a time, with its year if it is not this one. */
 function shortName([from, to]) {
-  const year = new Date(from).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" },
+  const year = yearOf(from),
     day = (ms) => long(ms, { day: "numeric", month: "short", ...year });
   return {
     day: () => capital(long(from, { weekday: "short", day: "numeric", month: "short", ...year })),

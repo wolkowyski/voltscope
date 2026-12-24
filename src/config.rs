@@ -38,6 +38,8 @@ const LIFE: u32 = 36;
 const MONTHS: std::ops::RangeInclusive<f64> = 1.0..=240.0;
 /// How many of the dates that were told are remembered.
 const REMEMBERED: usize = 12;
+/// The hours of silence before anybody chooses them, in minutes since midnight.
+const NIGHT: (u32, u32) = (23 * 60, 7 * 60);
 const NEW_KEY: &str = "new";
 const KEY_LENGTH: usize = 16;
 /// 32 letters that are not mistaken for one another, in case the key has to be typed.
@@ -80,6 +82,12 @@ pub struct Config {
     pub battery_life: Option<u32>,
     /// The dates that were told already, by the names of `dates::due`.
     pub reminded: String,
+    /// Whether the alarm of the UPS is silent at some hours, and which ones: from and to, in minutes since midnight.
+    pub quiet: bool,
+    pub quiet_from: u32,
+    pub quiet_to: u32,
+    /// It was silenced because of the hour, and not by the user: it has to sound again afterwards.
+    pub hushed: bool,
 }
 
 impl Default for Config {
@@ -103,6 +111,10 @@ impl Default for Config {
             battery_warranty: None,
             battery_life: Some(LIFE),
             reminded: String::new(),
+            quiet: false,
+            quiet_from: NIGHT.0,
+            quiet_to: NIGHT.1,
+            hushed: false,
         }
     }
 }
@@ -129,6 +141,19 @@ fn number(value: &str, range: std::ops::RangeInclusive<f64>) -> Result<f64, Stri
             "It has to be between {least} and {most}."
         )
     })
+}
+
+/// The minutes since midnight of `23:00`, or why not.
+fn minutes(value: &str) -> Result<u32, String> {
+    let part = |text: &str, end: u32| {
+        let digits = text.len() == 2 && text.bytes().all(|b| b.is_ascii_digit());
+        let number = text.parse::<u32>().ok();
+        number.filter(|n| digits && *n < end)
+    };
+    let (hour, minute) = value.split_once(':').unwrap_or_default();
+    let time = part(hour, 24).zip(part(minute, 60));
+    time.map(|(h, m)| h * 60 + m)
+        .ok_or_else(|| say!("Falta la hora.", "The time is missing."))
 }
 
 fn dated(day: &str) -> Result<(), String> {
@@ -199,6 +224,10 @@ impl Config {
             "battery_warranty" => self.battery_warranty = months(value)?,
             "battery_life" => self.battery_life = months(value)?,
             "reminded" => self.reminded = value.into(),
+            "quiet" => self.quiet = switch(value)?,
+            "quiet_from" => self.quiet_from = minutes(value)?,
+            "quiet_to" => self.quiet_to = minutes(value)?,
+            "hushed" => self.hushed = switch(value)?,
             "lang" if value == Lang::English.id() => self.lang = Lang::English,
             "lang" => self.lang = Lang::Spanish,
             "notices" => self.notices = switch(value)?,
@@ -243,6 +272,17 @@ impl Config {
         self.notices && self.topics[DATES]
     }
 
+    /// Whether nothing has to make noise at that minute of the day. The hours can go through midnight.
+    pub fn is_quiet(&self, minute: u32) -> bool {
+        let (from, to) = (self.quiet_from, self.quiet_to);
+        let inside = if from <= to {
+            (from..to).contains(&minute)
+        } else {
+            !(to..from).contains(&minute)
+        };
+        self.quiet && inside
+    }
+
     /// A date was told: it is not told again. Only the last ones are remembered.
     pub fn remind(&mut self, name: &str) {
         let told = self.reminded.split('|').filter(|one| !one.is_empty());
@@ -264,6 +304,7 @@ impl Config {
         let switch = |on| if on { "on" } else { "off" }.to_string();
         let optional = |v: Option<f64>| v.map(|v| v.to_string()).unwrap_or_default();
         let months = |v: Option<u32>| optional(v.map(f64::from));
+        let hour = |minutes: u32| format!("{:02}:{:02}", minutes / 60, minutes % 60);
         let mut all = vec![
             ("low".into(), self.limits.low.to_string()),
             ("high".into(), self.limits.high.to_string()),
@@ -286,6 +327,10 @@ impl Config {
             ("battery_warranty".into(), months(self.battery_warranty)),
             ("battery_life".into(), months(self.battery_life)),
             ("reminded".into(), self.reminded.clone()),
+            ("quiet".into(), switch(self.quiet)),
+            ("quiet_from".into(), hour(self.quiet_from)),
+            ("quiet_to".into(), hour(self.quiet_to)),
+            ("hushed".into(), switch(self.hushed)),
         ];
         let topics = TOPICS.iter().zip(self.topics);
         all.extend(topics.map(|(name, on)| (format!("notice_{name}"), switch(on))));
@@ -341,7 +386,7 @@ mod tests {
     fn what_is_saved_comes_back() {
         let dir = std::env::temp_dir().join(format!("voltscope-config-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let changes = "low=205\nhigh=235\nmini=on\nnotice_range=off\nwelcomed=on\noutlets=Alargue|PC|Monitor 1|\nlang=en\ntariff=150,5\ngauge=1.12\npower=650,390\nbatteries=2023-05-01 Ritar 7 Ah|2027-01-15\nbought=2023-04-30\nwarranty=12\nbattery_life=";
+        let changes = "low=205\nhigh=235\nmini=on\nnotice_range=off\nwelcomed=on\noutlets=Alargue|PC|Monitor 1|\nlang=en\ntariff=150,5\ngauge=1.12\npower=650,390\nbatteries=2023-05-01 Ritar 7 Ah|2027-01-15\nbought=2023-04-30\nwarranty=12\nbattery_life=\nquiet=on\nquiet_from=22:30\nquiet_to=06:05";
         let config = Config::default().with(changes).unwrap();
         assert_eq!((config.lang, config.tariff), (Lang::English, Some(150.5)));
         config.save(&dir).unwrap();
@@ -357,6 +402,25 @@ mod tests {
             }
         );
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_hours_of_silence_can_go_through_midnight() {
+        let quiet = |hours: &str, minute| {
+            let config = Config::default()
+                .with(&format!("quiet=on\n{hours}"))
+                .unwrap();
+            config.is_quiet(minute)
+        };
+        let night = "quiet_from=23:00\nquiet_to=07:00";
+        let at_night = [22 * 60 + 59, 23 * 60, 0, 6 * 60 + 59, 7 * 60].map(|m| quiet(night, m));
+        assert_eq!(at_night, [false, true, true, true, false]);
+        let nap = "quiet_from=14:00\nquiet_to=16:00";
+        let at_noon = [13 * 60 + 59, 14 * 60, 16 * 60].map(|m| quiet(nap, m));
+        assert_eq!(at_noon, [false, true, false]);
+        // From one hour to the same one there is nothing, and turned off neither.
+        assert!(!quiet("quiet_from=09:00\nquiet_to=09:00", 9 * 60));
+        assert!(!Config::default().is_quiet(0));
     }
 
     #[test]
@@ -397,6 +461,10 @@ mod tests {
             "batteries=2027-02-30",
             "bought=2027-13-01",
             "warranty=0",
+            "quiet_from=24:00",
+            "quiet_from=7:00",
+            "quiet_to=",
+            "quiet_to=07:+5",
         ] {
             assert!(Config::default().with(changes).is_err(), "{changes}");
         }

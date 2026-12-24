@@ -8,8 +8,8 @@ use windows_sys::Win32::Security::Cryptography::{
     BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
 };
 use windows_sys::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey,
-    RegEnumValueW, RegGetValueW, RegOpenKeyExW,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_SZ, RRF_RT_REG_BINARY,
+    RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
 };
 use windows_sys::Win32::System::SystemInformation::{GetSystemDirectoryW, GetTickCount64};
 use windows_sys::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
@@ -110,6 +110,31 @@ pub fn awake() -> u64 {
 /// Milliseconds since the PC started, asleep or not.
 pub fn uptime() -> u64 {
     unsafe { GetTickCount64() }
+}
+
+/// When Windows was shut down as it should for the last time, in milliseconds since 1970. If the power goes, it does not
+/// change.
+pub fn shut_down() -> Option<u64> {
+    const TO_1970: u64 = 11_644_473_600_000; // from 1601, where Windows counts from
+    let (key, value) = (
+        wide(r"SYSTEM\CurrentControlSet\Control\Windows"),
+        wide("ShutdownTime"),
+    );
+    let mut tenths = [0u8; 8]; // of a microsecond
+    let mut size = tenths.len() as u32;
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_BINARY,
+            std::ptr::null_mut(),
+            tenths.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    let since_1601 = u64::from_le_bytes(tenths) / 10_000;
+    since_1601.checked_sub(TO_1970).filter(|_| rc == 0)
 }
 
 /// Opens an address or a folder with what Windows uses for it.

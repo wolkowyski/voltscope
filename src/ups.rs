@@ -4,6 +4,8 @@
 
 use std::io::{Error, Result};
 use std::ptr::{null, null_mut};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, HDEVINFO, SP_DEVICE_INTERFACE_DATA,
@@ -40,6 +42,9 @@ const DATE: u8 = 0x0D;
 const RUNTIME: u8 = 0x37;
 /// The number of the report and what it brings.
 const REPORT: usize = 8;
+/// It takes up to two seconds to show that its alarm changed: how often it is looked at, and how many times.
+const LOOK: Duration = Duration::from_millis(100);
+const LOOKS: usize = 40;
 
 /// What only the USB chip says. Most of it is of no use, and the page tells so.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -54,6 +59,13 @@ pub struct Extras {
     pub date: u16,
     /// Seconds.
     pub runtime: u16,
+}
+
+impl Extras {
+    /// Whether the alarm is on, if what the UPS says of it makes sense.
+    pub fn alarm(&self) -> Option<bool> {
+        alarm(self.beeper)
+    }
 }
 
 /// What can be asked of it. Nothing here turns its outlets off on purpose.
@@ -73,6 +85,15 @@ impl Order {
             "test" => Self::Test,
             _ => return None,
         })
+    }
+}
+
+/// While it goes to battery it garbles this too: then nobody knows.
+fn alarm(beeper: u8) -> Option<bool> {
+    match beeper {
+        ALARM_ON => Some(true),
+        ALARM_OFF => Some(false),
+        _ => None,
     }
 }
 
@@ -129,6 +150,9 @@ impl Ups {
                 "The UPS cannot be found. Check the USB cable."
             )
         })?;
+        // Anything sent to the alarm changes it to the other one: two at once would leave it as it was.
+        static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let refused = |e| {
             say!(
                 "El UPS no aceptó la orden: {e}",
@@ -136,23 +160,40 @@ impl Ups {
             )
         };
         let (id, value) = match order {
-            // Any value changes it to the other one: it is only sent if it is needed.
             Order::Alarm(on) => {
-                let wanted = if on { ALARM_ON } else { ALARM_OFF };
-                if ups.report(BEEPER).map_err(refused)?[0] == wanted {
+                if ups.alarm().map_err(refused)? == on {
                     return Ok(());
                 }
-                (BEEPER, wanted - 1)
+                (BEEPER, if on { 1 } else { 2 })
             }
             Order::Test => (TEST, 1),
         };
         let mut data = [0u8; REPORT];
         (data[0], data[1]) = (id, value);
         let sent = unsafe { HidD_SetFeature(ups.device, data.as_ptr().cast(), REPORT as u32) };
-        if sent != 0 {
-            return Ok(());
+        if sent == 0 {
+            return Err(refused(Error::last_os_error()));
         }
-        Err(refused(Error::last_os_error()))
+        let Order::Alarm(on) = order else {
+            return Ok(());
+        };
+        // Until it says so it is not done, and another order would undo it.
+        let done = (0..LOOKS).any(|_| {
+            std::thread::sleep(LOOK);
+            ups.alarm().is_ok_and(|now| now == on)
+        });
+        done.then_some(()).ok_or_else(|| {
+            say!(
+                "El UPS no confirmó el cambio de la alarma. Intenta nuevamente.",
+                "The UPS did not confirm that its alarm changed. Try again."
+            )
+        })
+    }
+
+    /// Whether its alarm is on. Without knowing it, nothing can be sent.
+    fn alarm(&self) -> Result<bool> {
+        let garbled = std::io::ErrorKind::InvalidData;
+        alarm(self.report(BEEPER)?[0]).ok_or(garbled.into())
     }
 
     fn report(&self, id: u8) -> Result<[u8; REPORT - 1]> {
