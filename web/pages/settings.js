@@ -149,6 +149,7 @@ async function fillForm() {
   renderGauge();
   for (const name of ["notices", ...TOPICS]) fields[name].checked = S.config[name] === "on";
   fields.figure.checked = S.config.plain_icon === "off";
+  fields.mini.checked = S.config.mini === "on";
   followNotices();
   await askAlone();
   fields.autostart.checked = !!startsAlone;
@@ -277,6 +278,54 @@ async function askKept() {
   );
   renderSide();
 }
+
+/* ---------- a copy, for another PC ---------- */
+/** What a copy brings, in one sentence, or nothing if it is not one. src/backup.rs says how it is written. */
+function copySaid(text) {
+  if (!text.startsWith("voltscope-copy 1")) return null;
+  const linesOf = (name) => {
+      const [, after = ""] = text.split(new RegExp(`\\n@ ${name}\\r?\\n`));
+      return after.split("\n@ ")[0].split("\n").filter(Boolean);
+    },
+    days = linesOf("history.csv").map((line) => Number(line.split(",")[0]) * 1000),
+    events = new Set(linesOf("events.csv").map((line) => line.split(",", 2).join())).size;
+  if (!days.length) return L("No tiene mediciones, solo ajustes.", "It has no measurements, only settings.");
+  const [from, to] = [Math.min(...days), Math.max(...days)].map((ms) => dayOf(ms));
+  return L(
+    `Tiene lo medido del ${from} al ${to}, con ${count(events, "evento", "eventos")}. Se suma a lo de esta PC sin repetir nada, y los ajustes pasan a ser los de la copia.`,
+    `It has what was measured from ${from} to ${to}, with ${count(events, "event", "events")}. It adds to what is on this PC without repeating anything, and the settings become the ones of the copy.`,
+  );
+}
+let copyRead = "";
+/** Asks before taking it, or puts the question away. */
+function askCopy(text, said = "") {
+  copyRead = text;
+  $("copy-ask").hidden = !text;
+  setText($("copy-told"), said);
+}
+$("copy-save").addEventListener("click", (e) => {
+  e.target.download = `voltscope ${new Date().toLocaleDateString("sv")}.txt`; // that is how Sweden writes 2026-12-24
+});
+$("copy-pick").addEventListener("click", () => $("copy-file").click());
+$("copy-file").addEventListener("change", async ({ target }) => {
+  const text = (await target.files[0]?.text()) ?? "";
+  target.value = ""; // the same one can be chosen again
+  if (!text) return;
+  const said = copySaid(text);
+  askCopy(said ? text : "", said ?? "");
+  tellSaved(
+    said ? "" : L("Ese archivo no es una copia de VoltScope.", "That file is not a copy of VoltScope."),
+    "",
+  );
+});
+$("copy-leave").addEventListener("click", () => askCopy(""));
+$("copy-take").addEventListener("click", async (e) => {
+  e.target.disabled = true;
+  const why = await send("/copy", copyRead);
+  e.target.disabled = false;
+  if (why) tellSaved(why);
+  else location.reload(); // the settings can be others, the language too
+});
 
 /* ---------- looks, which each browser keeps ---------- */
 const LOOKS = { theme: "auto", size: "1", flow: String(flowRate) };

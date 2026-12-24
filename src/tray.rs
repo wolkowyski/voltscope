@@ -30,11 +30,11 @@ use crate::collector::{Hub, Summary, now};
 use crate::events::Kind;
 use crate::notices::duration;
 use crate::win::{registry_number, registry_string, show, wide};
-use crate::{badge, say, window};
+use crate::{badge, mini, say, window};
 
-const WM_TRAY: u32 = WM_APP + 1;
+pub const WM_TRAY: u32 = WM_APP + 1;
 /// Somebody started the program again: they want to see it.
-const WM_WAKE: u32 = WM_APP + 2;
+pub const WM_WAKE: u32 = WM_APP + 2;
 const NIN_SELECT: u32 = WM_USER;
 const NIN_KEYSELECT: u32 = WM_USER + 1;
 /// Someone clicked on a notice.
@@ -47,6 +47,7 @@ const EXIT: usize = 3;
 const FIGURE: usize = 4;
 const NOTICES: usize = 5;
 const BROWSER: usize = 6;
+const MINI: usize = 7;
 /// Milliseconds: an outage has to be told soon.
 const PACE: u32 = 1000;
 /// Explorer remembers how the taskbar was chosen here.
@@ -273,6 +274,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             AUTOSTART => set_autostart(!autostart()),
             FIGURE => flip("plain_icon", tray.hub.config().plain_icon),
             NOTICES => flip("notices", tray.hub.config().notices),
+            MINI => flip("mini", tray.hub.config().mini),
             EXIT => {
                 unsafe { DestroyWindow(window) };
             }
@@ -289,6 +291,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
                 data.hIcon = icon;
             }
             unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) };
+            mini::follow(window, &now, &tray.hub.config(), tray.hub.folder());
             if let Some(notice) = tray.hub.next_notice() {
                 tell(window, &notice.title, &notice.text);
             }
@@ -296,6 +299,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
         WM_ENDSESSION if w != 0 => tray.hub.close(),
         WM_DESTROY => {
             window::close();
+            mini::close();
             tray.hub.close();
             unsafe {
                 Shell_NotifyIconW(NIM_DELETE, &icon_data(window, 0));
@@ -326,6 +330,14 @@ fn show_menu(window: HWND, hub: &Hub) {
             0,
         );
         separate();
+        item(
+            MINI,
+            &say!(
+                "Mini ventana siempre visible",
+                "Small window, always visible"
+            ),
+            checked(config.mini),
+        );
         item(
             FIGURE,
             &say!(

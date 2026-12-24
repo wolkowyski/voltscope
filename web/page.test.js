@@ -81,7 +81,7 @@ function page({
     ),
   });
   const names =
-    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, wattsOf, shareOf, eventItem, charted, changesOf, storyOf, PARTS, TRIALS, seenWith, offsetOf, isKept, stepsOf, curveSaid, METERS, Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD, TRUST, GROUPS, SIGNALS, PLATE, TITLES, ZONES, PANES, DEVICES, NEVER_THERE, SAMPLES, scenesOf, replayed, replay, minutesOf, planSaid, halfHours, hoursAt, hoursOf, batteryNow, AIMS, MODEL";
+    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, wattsOf, shareOf, eventItem, charted, changesOf, storyOf, PARTS, TRIALS, seenWith, offsetOf, isKept, stepsOf, curveSaid, METERS, Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD, TRUST, GROUPS, SIGNALS, PLATE, TITLES, ZONES, PANES, DEVICES, NEVER_THERE, SAMPLES, scenesOf, replayed, replay, minutesOf, planSaid, halfHours, hoursAt, hoursOf, batteryNow, AIMS, MODEL, lab, labNow, labSaid, stepLab, changeLab, lastsOf, stepAt, loadOf, LAB_TRIES, labParts, copySaid";
   const app = runInContext(`${scripts.map(read).join("")};({ ${names} })`, context);
   const reading = { input, fault: input, output, load, hertz: 49.7, bits: 8 };
   app.adopt({
@@ -425,7 +425,7 @@ test("an outage that is played again goes scene by scene, as it was read", () =>
     for (const [i, one] of scenes.entries()) {
       assert.ok(one.to >= one.from && one.lasts > 0, `${id} ${i}`);
       assert.ok(!i || one.from >= scenes[i - 1].from, `${id} ${i} goes on`);
-      assert.ok(AIMS[one.hot] && [...VIEWS.replay.left, ...VIEWS.replay.right].includes(one.hot), one.hot);
+      assert.ok(AIMS[one.hot] && [...VIEWS.pretend.left, ...VIEWS.pretend.right].includes(one.hot), one.hot);
     }
   }
   // With the spent one the outlets are left without voltage, and with the healthy one the power is back.
@@ -440,9 +440,52 @@ test("an outage that is played again goes scene by scene, as it was read", () =>
   assert.equal(scenesOf(cut).at(-1).from, 1500);
   assert.deepEqual(scenesOf([[0, 210, 210, 20, 13.7]]), []);
   // While it plays, the page tells that moment, and the one of now is kept.
-  Object.assign(replay, { on: "agotada", points: SAMPLES.agotada.points, scenes: [{}], at: 4000, begun: 1 });
+  Object.assign(replay, { points: SAMPLES.agotada.points, at: 4000, begun: 1 });
   S.now = replayed(S.live);
   assert.deepEqual([status().tone, S.now.volts, S.live.reading.input], ["battery", 10.3, 220]);
+});
+
+test("the laboratory does what the UPS would with what is moved", () => {
+  const { lab, labNow, labSaid, stepLab, changeLab, lastsOf, minutesOf, stepAt, wattsOf, loadOf, S } = page();
+  // The step remembers: with the same volts, it depends on where they come from.
+  assert.deepEqual(
+    [stepAt(204, 1), stepAt(204, 0), stepAt(208, 1), stepAt(236, -1), stepAt(232, -1)],
+    [1, 0, 0, -1, 0],
+  );
+  const reading = (change) => {
+    changeLab(change);
+    const { input, output } = labNow(S.live).reading;
+    return [input, output];
+  };
+  assert.deepEqual(reading({ volts: 194 }), [194, 221]);
+  assert.deepEqual(reading({ volts: 220 }), [220, 220]);
+  assert.deepEqual(reading({ volts: 150 }), [150, 220]); // from its battery
+  assert.deepEqual(reading({ volts: 220, cut: true }), [0, 220]);
+  assert.ok(Math.abs(wattsOf(loadOf(300, 220), 220)[1] - 300) < 1e-9);
+  // A new battery lasts what its table says; an old one less, and less the more it is asked for.
+  assert.ok(Math.abs(lastsOf(200, 0) - minutesOf(200)) < 1e-9);
+  assert.ok(lastsOf(200, 3) < lastsOf(200, 0) * 0.85 && lastsOf(400, 4) === 0 && lastsOf(60, 4) > 5);
+  /** Goes on until it ends, and gives why and after how many seconds. */
+  const until = (change) => {
+    changeLab({ cut: false, volts: 220 });
+    lab.used = 0;
+    changeLab({ ...change, cut: true });
+    for (let i = 0; i < 5000 && !lab.dead; i++) stepLab(0.02);
+    assert.equal(labNow(S.live).reading.output, 0);
+    return [lab.dead, lab.spent];
+  };
+  const [why, seconds] = until({ watts: 200, years: 0 });
+  assert.equal(why, "empty");
+  assert.ok(Math.abs(seconds / 60 - lastsOf(200, 0)) < 0.5, `${seconds}`);
+  assert.equal(until({ watts: 200, years: 6 })[0], "weak");
+  const [over, after] = until({ watts: 700, years: 0 });
+  assert.deepEqual([over, Math.round(after)], ["over", 3]);
+  // The power is back: the outlets too, and the charger does its part.
+  changeLab({ cut: false });
+  assert.deepEqual([lab.dead, labNow(S.live).reading.output], [null, 220]);
+  assert.match(labSaid().title, /Volvió/);
+  // What is live is as it was.
+  assert.equal(S.live.reading.input, 220);
 });
 
 test("a new battery lasts less the more is used, as its table says", () => {
@@ -456,6 +499,29 @@ test("a new battery lasts less the more is used, as its table says", () => {
     [0, 200, 450, 530, 570, 700].map((w) => planSaid(w)[0]),
     ["quiet", "normal", "high", "outage", "outage", "outage"],
   );
+});
+
+test("a copy says what it brings before it is taken", () => {
+  const { copySaid } = page(),
+    at = (day) => new Date(`2026-12-${day}T12:00`).getTime() / 1000,
+    copy = [
+      "voltscope-copy 1",
+      "@ config.txt",
+      "low=202",
+      "@ history.csv",
+      `${at("03")},300,214,225.1,232`,
+      `${at("24")},300,214,225.1,232`,
+      "@ events.csv",
+      `outage,${at("05")}000,,,,`,
+      `outage,${at("05")}000,${at("05")}900,,,`, // the same one, once it ended
+      `low,${at("06")}000,${at("06")}900,190.0,,`,
+      "@ curve.csv",
+      "",
+    ];
+  for (const end of ["\n", "\r\n"])
+    assert.match(copySaid(copy.join(end)), /del 3 .+ al 24 .+, con 2 eventos/);
+  assert.match(copySaid(copy.slice(0, 3).join("\n")), /solo ajustes/);
+  assert.equal(copySaid("low=202\n"), null);
 });
 
 test("another UPS changes what it can give, everywhere", () => {
@@ -552,10 +618,26 @@ test("in English nothing is left in Spanish", () => {
       "SAMPLES",
       "PARTS",
       "METERS",
+      "LAB_TRIES",
     ])
       for (const text of textsOf(name === "METERS" ? app.METERS.map((m) => m.name) : app[name]))
         assert.ok(!spanish.test(text), `${name}: ${text}`);
     for (const text of textsOf(app.status())) assert.ok(!spanish.test(text), text);
+    for (const { label, note } of Object.values(app.labParts))
+      for (const text of [label, note]) assert.ok(!spanish.test(text), text);
+    for (const change of [
+      { volts: 220 },
+      { cut: true },
+      { cut: false },
+      { volts: 190 },
+      { volts: 150 },
+      { watts: 700 },
+    ]) {
+      app.changeLab(change);
+      for (const dead of [null, "weak", "empty", "over"])
+        for (const text of textsOf((Object.assign(app.lab, { dead }), app.labSaid())))
+          assert.ok(!spanish.test(text), text);
+    }
     for (const { points } of Object.values(app.SAMPLES))
       for (const { short, title, text } of app.scenesOf(points)) {
         const told = typeof text === "function" ? text({ input: 194, output: 222, volts: 11 }, 9000) : text;

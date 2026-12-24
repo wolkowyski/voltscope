@@ -66,7 +66,8 @@ Si no encuentra el UPS, `voltscope diagnose` muestra durante 7 segundos lo que c
 | **Consumo** | Los watts y los VA sobre los que puede dar, qué porcentaje es, y cuánto queda antes del límite. Los kWh y el gasto de hoy, del mes y a fin de mes. Y una lista de equipos para saber qué más podés enchufar |
 | **Historial** | Cada día, semana, mes o año: qué parte del tiempo anduvo bien, los extremos, los cortes, cuánto corrigió el UPS, cuánto se usó y a qué hora anda peor. La semana y el mes, también hora por hora en un mapa. Se imprime o se descarga para Excel |
 | **Datos** | Todo lo que informa el UPS y lo que dice su manual, qué quiere decir cada cosa y cuánto se le puede creer. Qué hace el UPS con cada tensión y sus ocho señales |
-| **Ajustes** | Tomas, qué UPS tenés, tensión normal, avisos, precio del kWh, celular, apariencia, idioma y ayuda. Se guardan solos |
+| **Laboratorio** | Un UPS calculado, para mover la tensión, lo que enchufás y la edad de la batería, y cortarle la luz |
+| **Ajustes** | Tomas, qué UPS tenés, tensión normal, avisos, mini ventana, precio del kWh, celular, apariencia, idioma, copia de los datos y ayuda. Se guardan solos |
 
 ### Qué anota
 
@@ -88,6 +89,20 @@ En *Ajustes* se elige de cuáles enterarse.
 Con el UPS por dentro o desarmado, tocá una pieza para verla sola, de cerca y abierta. Al costado hay algo para probar, y lo que hacés pasa también en la pieza: la chapa del relé baja, la corriente recorre las vueltas del transformador. Después, la física con tus números, cómo se dibuja en un plano, qué hizo en tu UPS y cómo se nota si falla.
 
 ![El transformador abierto: el núcleo de hierro con sus dos alambres y la corriente en uno de ellos. Al lado, un control para mover la tensión y ver cuándo corrige](docs/img/part.webp)
+
+### El laboratorio
+
+Un UPS que calcula la página, para probar sin riesgo: nada le llega al tuyo. Movés la tensión que entra, los watts enchufados o la edad de la batería, y el UPS en 3D, los números y la electricidad responden como lo haría el de verdad. Cada control muestra su cuenta: el escalón del transformador, los amperes, y cuánto se queda la resistencia interna de la batería.
+
+![Un corte con 420 W en el laboratorio: la batería trabajando, y al costado los tres controles con su cuenta y su gráfico](docs/img/lab.webp)
+
+Cortale la luz con una batería de 5 años y se hunde en segundos, aunque con luz marcaba lo mismo que una nueva. Cómo envejece cada batería es un ejemplo; lo que dura una nueva sale de la tabla de su fabricante.
+
+### La mini ventana
+
+![194 V que salen como 222, 230 W, 44 %](docs/img/mini.webp)
+
+Los volts y los watts por encima de todo, para tenerlos a la vista mientras jugás. Se activa en *Ajustes*, **En Windows**, o desde el ícono. Se arrastra desde cualquier parte y con doble clic abre VoltScope. No usa la placa de video: se dibuja solo cuando un número cambia. Los juegos en pantalla completa exclusiva la tapan; en ventana sin bordes se ve.
 
 ### La caja negra
 
@@ -141,6 +156,7 @@ Es la misma página, solo para mirar. Viene apagado: se activa en *Ajustes*, **C
 
 - No hay cuentas, telemetría ni internet. Los datos se ven solo desde la misma PC, salvo que actives el celular.
 - Todo se guarda en `%LOCALAPPDATA%\voltscope`, en archivos de texto: `config.txt`, `history.csv`, `events.csv`, `curve.csv` y la carpeta `detail`, con la caja negra. Son unos 6 MB por año, más unos 12 MB de los últimos 7 días. En `webview`, Windows guarda lo que necesita la ventana.
+- Para llevarlo a otra PC, en *Ajustes*, **Tus datos**, guardás una copia en un solo archivo y la traés allá. Se suma a lo que haya sin repetir nada. No lleva la clave del celular.
 - Para borrar todo: desactivá *Iniciar con Windows*, cerralo desde el ícono y eliminá esa carpeta y el ejecutable. Si dejaste entrar al celular, borrá también la regla `voltscope` del firewall.
 
 ## En qué equipos anda
@@ -149,7 +165,7 @@ Es la misma página, solo para mirar. Viene apagado: se activa en *Ajustes*, **C
 |---|---|---|
 | UPS | TRV NEO 850 (USB `0D9F:0004`) | TRV NEO 650, con sus límites en *Ajustes*. Otros Powercom (`0D9F`): VoltScope prueba leerlos y, si no puede, lo dice. Los NEO 650A y 850A no tienen USB |
 | Órdenes | Alarma y autotest, con la sonda y en un NEO 850 | Las mismas desde VoltScope |
-| Ventana | La propia, con el WebView2 que trae Windows 11, y Chrome | Firefox, Edge |
+| Ventana | La propia, con el WebView2 que trae Windows 11, Chrome y la mini ventana | Firefox, Edge. La mini ventana sobre un juego |
 | Celular | La página en una ventana angosta y el acceso por la red, desde la misma PC | Un celular real, Tailscale |
 
 ## Desarrollo

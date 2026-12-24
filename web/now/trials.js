@@ -134,10 +134,8 @@ const TRIALS = {
         say: fmtV,
       },
       (v) => {
-        if (v <= RAISES) step = 1;
-        else if (v >= LOWERS) step = -1;
-        else if ((step > 0 && v >= LETS_GO) || (step < 0 && v <= 2 * NOMINAL - LETS_GO)) step = 0;
-        const out = Math.round(v * (step > 0 ? 1.14 : step < 0 ? 0.87 : 1)),
+        step = stepAt(v, step);
+        const out = givenBy(v, step),
           tap = 111 - step * 34;
         left.setAttribute("d", `M28 ${Y(v)}H150C190 ${Y(v)} 190 59 222 59`);
         right.setAttribute("d", `M268 ${tap}C300 ${tap} 300 ${Y(out)} 330 ${Y(out)}H452`);

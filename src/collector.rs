@@ -14,8 +14,8 @@ use crate::history::{History, STEP};
 use crate::notices::{Notice, Notices};
 use crate::recorder::{Moment, Recorder};
 use crate::ups::{Extras, Ups};
-use crate::win::{awake, uptime};
-use crate::{json, lang, say};
+use crate::win::{awake, read, uptime};
+use crate::{backup, config, curve, history, json, lang, recorder, say};
 
 /// Each answer of the UPS can be read for about 0.4 s.
 const PACE: Duration = Duration::from_millis(200);
@@ -36,6 +36,10 @@ const HEARTBEAT: Duration = Duration::from_secs(10);
 pub fn now() -> u64 {
     let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
     since.map_or(0, |d| d.as_millis() as u64)
+}
+
+fn unsaved(e: std::io::Error) -> String {
+    say!("No se pudo guardar: {e}", "It could not be saved: {e}")
 }
 
 /// What the last reading of the time before means if nobody closed the program. An outage already tells that
@@ -227,6 +231,52 @@ impl Hub {
         self.asked.store(true, Ordering::Relaxed);
     }
 
+    /// Everything that is kept, in one text. Without the key of the phones: it is of this PC.
+    pub fn copy(&self) -> String {
+        let mut inner = self.lock();
+        inner.history.flush();
+        inner.recorder.write();
+        inner.curve.save();
+        let mut files = vec![(config::FILE.into(), inner.config.for_phones().text())];
+        for name in [history::VOLTS, history::EVENTS, curve::FILE] {
+            files.push((name.into(), read(&self.dir.join(name))));
+        }
+        let detail = inner.recorder.files();
+        files.extend(detail.map(|(name, text)| (format!("{}/{name}", recorder::FOLDER), text)));
+        backup::pack(&files)
+    }
+
+    /// Adds what a copy has to what there is here, without repeating anything, and takes its settings. Or why not.
+    pub fn take_copy(&self, text: &str) -> Result<(), String> {
+        let strange = || {
+            say!(
+                "Ese archivo no es una copia de VoltScope.",
+                "That file is not a copy of VoltScope."
+            )
+        };
+        let files = backup::unpack(text).ok_or_else(strange)?;
+        let of = |wanted: &str| {
+            let found = files.iter().find(|(name, _)| *name == wanted);
+            found.map_or("", |(_, text)| text)
+        };
+        self.change(|inner| {
+            let taken = inner.history.take(of(history::VOLTS), of(history::EVENTS));
+            taken.map_err(unsaved)?;
+            inner.curve.take(of(curve::FILE)).map_err(unsaved)?;
+            for (name, text) in &files {
+                if let Some((recorder::FOLDER, name)) = name.split_once('/') {
+                    inner.recorder.take(name, text).map_err(unsaved)?;
+                }
+            }
+            let now = now();
+            inner.recent = inner.recorder.read(now.saturating_sub(RECENT), now).into();
+            inner.noted += 1;
+            let phone = inner.config.phone.clone();
+            let config = inner.config.with_all(of(config::FILE));
+            self.adopt(inner, Config { phone, ..config })
+        })
+    }
+
     /// Where everything is kept.
     pub fn folder(&self) -> &Path {
         &self.dir
@@ -243,12 +293,15 @@ impl Hub {
     pub fn set_config(&self, changes: &str) -> Result<(), String> {
         self.change(|inner| {
             let config = inner.config.with(changes)?;
-            let failed = |e| say!("No se pudo guardar: {e}", "It could not be saved: {e}");
-            config.save(&self.dir).map_err(failed)?;
-            lang::choose(config.lang);
-            inner.config = config;
-            Ok(())
+            self.adopt(inner, config)
         })
+    }
+
+    fn adopt(&self, inner: &mut Inner, config: Config) -> Result<(), String> {
+        config.save(&self.dir).map_err(unsaved)?;
+        lang::choose(config.lang);
+        inner.config = config;
+        Ok(())
     }
 
     pub fn summary(&self) -> Summary {
@@ -581,6 +634,51 @@ mod tests {
         let end = format!(r#""end":{}"#, began + 3 * hour);
         assert!(hub.events_json().contains(&end));
         std::fs::remove_dir_all(&hub.dir).unwrap();
+    }
+
+    #[test]
+    fn a_copy_adds_what_was_missing_and_only_once() {
+        let (old, new) = (hub("copy-old"), hub("copy-new"));
+        let (began, day) = (now() / 300_000 * 300_000, 86_400_000);
+        for (hub, at, volts) in [(&old, began - 40 * day, "230.0"), (&new, began, "210.0")] {
+            hub.take(at, answer(volts));
+            hub.take(at + 2_000, answer(volts));
+            hub.take(at + 4_000, answer("000.0"));
+            hub.take(at + 5_000, answer("000.0"));
+            hub.take(at + 9_000, answer(volts));
+            hub.take(at + 10_000, answer(volts));
+        }
+        old.set_config("tariff=150\nphone=new").unwrap();
+        new.set_config("phone=new\nlow=205").unwrap();
+        let (key, copy) = (new.config().phone, old.copy());
+        assert!(!copy.contains(&old.config().phone.unwrap()));
+        let count = |hub: &Hub| {
+            let outages = hub.events_json().matches("outage").count();
+            let detail = hub.detail_json(began - 40 * day, began - 39 * day);
+            let stretches: Vec<u64> = [began - 40 * day, began]
+                .map(|at| hub.volts_json(at / 1000).matches('[').count() as u64 - 1)
+                .into();
+            (outages, stretches, detail.matches('[').count() - 1)
+        };
+        for _ in 0..2 {
+            new.take_copy(&copy).unwrap();
+            assert_eq!(count(&new), (2, vec![2, 1], 6));
+        }
+        assert_eq!(new.config().tariff, Some(150.0));
+        assert_eq!((new.config().phone, new.config().limits.low), (key, 202.0));
+        // It is the same after starting again, and the last reading of the old one is not the one of now.
+        new.close();
+        let again = Hub::new(new.dir.clone());
+        assert_eq!(count(&again), (2, vec![2, 1], 6));
+        assert!(!again.events_json().contains("died"));
+        // Anything else changes nothing, and no name chooses where it is written.
+        assert!(new.take_copy("low=210").is_err());
+        let sly = "voltscope-copy 1\n@ detail/../../sly.csv\n1,2,3,4,5\n@ ../sly.csv\n1\n";
+        new.take_copy(sly).unwrap();
+        assert!(!new.dir.join("../sly.csv").exists() && !new.dir.join("../../sly.csv").exists());
+        for hub in [old, new] {
+            std::fs::remove_dir_all(&hub.dir).unwrap();
+        }
     }
 
     #[test]

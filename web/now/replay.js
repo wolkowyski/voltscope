@@ -39,27 +39,21 @@ const SAMPLES = {
 const LEAD = 8000, // what is seen before the cut, in milliseconds
   LONGEST = 9e5; // the most that is brought of one
 const replay = {
+  box: $("replay"),
+  name: L("Repetición", "Replay"),
+  area: [0.32, 0.08, 0.86, 0.68],
+  now: replayed,
+  said: sceneSaid,
+  step: stepReplay,
+  playing: false,
   on: null,
   points: [],
   scenes: [],
   nth: 0,
   at: 0,
   into: 0,
-  playing: false,
   begun: 0,
-  view: "front",
 };
-Object.assign(VIEWS, {
-  replay: {
-    yaw: -0.98,
-    pitch: 0.4,
-    ghost: 1,
-    apart: 1,
-    left: ["mosfets", "battery", "transformer"],
-    right: ["relays", "outlets", "wall", "buzzer"],
-    note: "",
-  },
-});
 /** Where the camera looks at for each part, with everything taken apart. */
 const AIMS = {
   wall: { yaw: -0.62, pitch: 0.3, at: [40, 50, 280], near: 0.42 },
@@ -197,9 +191,8 @@ function scenesOf(points) {
     },
   ].filter(Boolean);
 }
-/** The page as it was at that moment, or nothing if nothing is played again. */
+/** The page as it was at that moment. */
 function replayed(live) {
-  if (!replay.on || !replay.scenes.length) return null;
   const { input, output, load, volts } = readAt(replay.points, replay.at),
     going = (kind) => ({ kind, start: replay.begun, end: null, worst: null, held: null, curve: [] }),
     by = output - input;
@@ -232,8 +225,9 @@ async function pointsOf(which) {
   return read.map(([t, ...rest]) => [t - cut, ...rest]);
 }
 async function showReplay(which) {
-  if (which == null || !scene.drawing || isOpen("outage")) {
-    if (replay.on) leaveReplay();
+  if (which == null) {
+    replay.on = null;
+    stopPretending(replay);
     return;
   }
   const own = ownCuts(),
@@ -242,13 +236,7 @@ async function showReplay(which) {
   const points = (await pointsOf(asked)) ?? SAMPLES.agotada.points;
   if (page !== "ahora" || !location.hash.startsWith("#/ahora/repetir")) return;
   const chosen = SAMPLES[asked] || own.some((e) => `${e.start}` === asked) ? asked : "agotada";
-  if (!replay.on) {
-    replay.view = scene.view;
-    scrollTo({ top: 0, behavior: "instant" });
-  }
   Object.assign(replay, { on: chosen, points, scenes: scenesOf(points), begun: Date.now() });
-  $("ahora").toggleAttribute("data-replay", true);
-  $("replay").hidden = false;
   $("replay-which").replaceChildren(
     ...[
       ...own.slice(0, 2).map((e) => [`${e.start}`, when(e.start)]),
@@ -271,22 +259,9 @@ async function showReplay(which) {
       el("li", {}, el("button", { type: "button", data: { nth: i } }, el("i"), el("span", {}, short))),
     ),
   );
-  scene.view = "replay";
-  Object.assign(scene, { held: false, focus: { at: [38, 98, 143], near: 0 } });
   drawReplayLines();
-  settle(VIEWS.replay, 1500);
+  pretend(replay);
   playFrom(0);
-}
-function leaveReplay() {
-  Object.assign(replay, { on: null, playing: false });
-  S.now = S.live;
-  $("ahora").toggleAttribute("data-replay", false);
-  $("replay").hidden = true;
-  scene.halted = false;
-  if (!motionOn()) scene.focus = null;
-  choose(null);
-  show(replay.view);
-  render();
 }
 /** Goes on from a scene. Without motion, one goes from scene to scene by hand. */
 function playFrom(nth) {
@@ -328,10 +303,6 @@ function sceneSaid() {
 function stepReplay(seconds) {
   const now = replay.scenes[replay.nth],
     look = AIMS[now.hot];
-  if (S.live.open.some((e) => e.kind === "outage")) {
-    location.hash = "#/ahora"; // there is one now: that is what matters
-    return;
-  }
   if (replay.playing) {
     replay.into += seconds;
     if (replay.into >= now.lasts) {
@@ -393,7 +364,4 @@ $("replay-play").addEventListener("click", () => {
 $("replay-scenes").addEventListener("click", (e) => {
   const nth = e.target.closest("button")?.dataset.nth;
   if (nth != null) playFrom(Number(nth));
-});
-addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && replay.on && !document.querySelector("dialog[open]")) location.hash = "#/ahora";
 });

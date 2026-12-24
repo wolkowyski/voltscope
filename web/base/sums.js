@@ -17,6 +17,9 @@ function wattsOf(load, volts) {
   if (load < 1) return [0, middle(0.25), middle(1)];
   return [1 - doubt, 1, 1 + doubt].map((k) => middle(load) * k);
 }
+/** The other way around: what the UPS would say with some watts. */
+const loadOf = (watts, volts) =>
+  100 * (watts / (FULL_AMPS * volts * USUAL_FACTOR * (Number(S.config.gauge) || 1))) ** 2;
 /** How much of what the UPS can give some watts are, in percent. src/answer.rs has the same sum. */
 const shareOf = (watts) => (watts / MOST_W) * 100;
 /**
@@ -47,11 +50,11 @@ const fmtMinutes = (m) =>
       ? L("alrededor de 1 min", "about 1 min")
       : m > 45
         ? L("más de 45 min", "over 45 min")
-        : L(`unos ${nf0.format(m)} min`, `some ${nf0.format(m)} min`);
-/** The ones of now. */
+        : L(`unos ${nf0.format(m)} min`, `about ${nf0.format(m)} min`);
+/** The ones of now. In the laboratory they are chosen, and there is nothing to work out. */
 const wattsNow = () => {
   const r = fresh();
-  return r && wattsOf(r.load, r.output);
+  return r && (S.now.watts ?? wattsOf(r.load, r.output));
 };
 /** To the nearest ten: more would look like a measure. */
 const fmtW = (w) => `${nf0.format(Math.round(w / 10) * 10)} W`;

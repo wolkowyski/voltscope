@@ -1,12 +1,13 @@
 //! The black box: every reading of the last days, one by one, and for ever the ones around what matters. It
 //! is written all the time, because the PC can turn off before anybody knows that something is wrong.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::json;
-use crate::win::{append, read, replace};
+use crate::win::{add, append, read, replace};
 
-const FOLDER: &str = "detail";
+pub const FOLDER: &str = "detail";
 /// Milliseconds of each file.
 const DAY: u64 = 86_400_000;
 /// How many days are kept whole.
@@ -112,20 +113,55 @@ impl Recorder {
     fn days(&self) -> Vec<u64> {
         let files = std::fs::read_dir(&self.dir).into_iter().flatten().flatten();
         let mut days: Vec<u64> = files
-            .filter_map(|file| {
-                let name = file.file_name().into_string().ok()?;
-                let start: u64 = name.strip_suffix(".csv")?.parse().ok()?;
-                Some(start * 1000 / DAY)
-            })
+            .filter_map(|file| Self::day_of(&file.file_name().into_string().ok()?))
             .collect();
         days.sort_unstable();
         days
+    }
+
+    /// Every file, with its name.
+    pub fn files(&self) -> impl Iterator<Item = (String, String)> {
+        let days = self.days().into_iter();
+        days.map(|day| {
+            let path = self.file(day);
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            (name.into_owned(), read(&path))
+        })
     }
 
     fn of_day(&self, day: u64) -> Vec<Moment> {
         let text = read(&self.file(day));
         let lines = text.lines().filter_map(|line| Moment::parse(line, day));
         lines.collect()
+    }
+
+    /// The file of a day, by its name: nothing that comes from outside chooses where it is written.
+    fn day_of(name: &str) -> Option<u64> {
+        let start: u64 = name.strip_suffix(".csv")?.parse().ok()?;
+        let day = start / (DAY / 1000);
+        (start == day * (DAY / 1000)).then_some(day)
+    }
+
+    /// The readings of another copy that are not here, each file with its name.
+    pub fn take(&mut self, name: &str, text: &str) -> std::io::Result<()> {
+        let Some(day) = Self::day_of(name) else {
+            return Ok(());
+        };
+        self.write();
+        let known: HashSet<u64> = self.of_day(day).iter().map(|m| m.at).collect();
+        let new = text.lines().filter_map(|line| Moment::parse(line, day));
+        let new: Vec<String> = new
+            .filter(|m| !known.contains(&m.at))
+            .map(|m| m.text())
+            .collect();
+        if !new.is_empty() {
+            // If nobody writes there any more, that is how it ends.
+            add(&self.file(day), &format!("{}\n{CLOSED}", new.join("\n")))?;
+        }
+        self.since = self.days().first().map_or(self.since, |first| {
+            self.of_day(*first).iter().map(|m| m.at).min()
+        });
+        Ok(())
     }
 
     /// `unusual`: something is going on. Tells whether another day began.
@@ -145,7 +181,8 @@ impl Recorder {
         another
     }
 
-    fn write(&mut self) {
+    /// Leaves on the disk what is only in memory.
+    pub fn write(&mut self) {
         let (Some(first), Some(last)) = (self.waiting.first(), self.waiting.last()) else {
             return;
         };

@@ -51,6 +51,8 @@ UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events 
 | `firewall` | Si Windows deja entrar al celular, y pedir el permiso |
 | `tray`, `badge` | El ícono, su menú, y los volts dibujados en él |
 | `window` | La ventana propia, donde se ve la página |
+| `mini` | La mini ventana, siempre por encima de lo demás |
+| `backup` | Cómo se escribe una copia de los datos en un solo archivo |
 | `win`, `json` | Ayudas chicas |
 
 ## Lectura
@@ -112,6 +114,16 @@ La página se ve en una ventana del propio programa, con WebView2: el motor de E
 - **Solo muestra lo suyo.** Un enlace hacia afuera se abre en el navegador. No tiene las herramientas de desarrollador ni acceso a nada del programa: habla con él por la misma puerta que un navegador.
 - **Una sola.** Si se abre el programa otra vez, le avisa al que ya está midiendo y termina.
 
+**La mini ventana no usa WebView2.** Está para cuando hay un juego corriendo, así que no puede costar nada: es una ventana de Windows que se dibuja en memoria, con el mismo papel que el ícono, y solo cuando cambia lo que dice. Nunca toma el teclado. Una vez por segundo se vuelve a poner encima, porque un juego que ocupa toda la pantalla se pone sobre las que ya estaban.
+
+## Una copia de los datos
+
+Un solo archivo de texto: una línea que dice qué es, y después cada archivo detrás de una línea con su nombre. Se puede abrir y leer.
+
+- **Traer una copia suma, no reemplaza.** De cada cosa entra solo lo que esta PC no tiene: los cinco minutos por su comienzo, los eventos por su tipo y su comienzo, las lecturas por su momento. Traerla dos veces no cambia nada. Los ajustes sí pasan a ser los de la copia.
+- **No lleva la clave del celular:** es de esta PC, y el archivo puede terminar en cualquier lado.
+- **Ningún nombre de adentro decide dónde se escribe.** Solo valen los archivos conocidos, y los de la caja negra solo si su nombre es un día. Cada línea se entiende antes de guardarse.
+
 ## La página
 
 **Un mapa donde la altura es la tensión.** El fondo tiene una curva de nivel cada 2 V, el paso con el que mide el UPS. Los colores son los de un mapa: agua para lo bajo, tierra para lo normal, roca para lo alto. El rojo es solo para los cortes, el amarillo solo para la batería, y lo que hace el UPS por su cuenta va en tinta.
@@ -122,7 +134,9 @@ El relieve fluye solo, y más rápido cuanto más se mueve la tensión. Todo lo 
 
 **Cuánto puede dar viaja en la página.** El UPS no lo dice, así que lo elige el usuario y llega escrito en el `<html>`, igual que el idioma: los textos y las escalas se arman una sola vez con eso. Al cambiarlo, las páginas abiertas se cargan de nuevo.
 
-**Un corte repetido es la misma página en otro momento.** `S.live` es siempre lo último que dijo el programa, y `S.now` lo que se muestra. Mientras se repite un corte, `S.now` sale de la caja negra, y el dibujo, los números y el fondo se comportan como ese día sin saberlo. Si se corta la luz de verdad, la repetición se cierra.
+**Un corte repetido y el laboratorio son la misma página en otro momento.** `S.live` es siempre lo último que dijo el programa, y `S.now` lo que se muestra. Mientras se repite un corte, `S.now` sale de la caja negra; en el laboratorio, de los tres controles. El dibujo, los números y el fondo se comportan como si fuera ahora sin saberlo. `pretend.js` dice qué tiene que traer cada uno. Si se corta la luz de verdad, se cierran, y mientras tanto no se le puede dar ninguna orden al UPS.
+
+**La batería del laboratorio** es una fuente con una resistencia adentro: `V = E − I · r`, y como lo que se pide son watts, sale de una ecuación de segundo grado. Cuando no tiene solución, no hay corriente que dé esos watts y la tensión se hunde. Nueva resiste 23 mΩ, como dice la [ficha de la CSB GP1272](https://csb-battery.com/wp-content/uploads/2026/03/CSB-Datasheet-GP1272-01312026.pdf), y dura lo que dice su tabla. A los 3 años del manual conserva un 80 %, que es donde se la da por gastada. Desde ahí es un ejemplo, elegido para que termine como la que se midió: se hunde con un monitor.
 
 **Dos idiomas, uno al lado del otro.** Cada texto se escribe en español y en inglés en el mismo lugar: `L("Hoy", "Today")` en los scripts, `data-en` en la página y `say!` en el programa. Una prueba busca español en la página en inglés. El idioma se guarda en la PC; un celular puede elegir el suyo.
 
@@ -148,7 +162,8 @@ No usa librerías ni se compila. Los scripts viajan juntos en un solo archivo, d
 | **`now/`** | **La página de Ahora** |
 | `now.js`, `battery.js`, `orders.js` | Qué está pasando, la batería con su libreta, y lo que se le puede pedir al UPS |
 | `parts.js`, `trials.js`, `part.js` | Cada pieza: qué se dice de ella, qué se puede probar, y cómo se muestra |
-| `replay.js`, `hello.js` | Un corte repetido en 3D, y la bienvenida |
+| `pretend.js`, `replay.js`, `lab.js` | La página en otro momento: un corte repetido en 3D, y el laboratorio |
+| `hello.js` | La bienvenida |
 | **`pages/`** | **Las demás:** consumo (`power.js`, `plan.js`), historial (`history.js`, `week.js`, `closeup.js`), datos (`facts.js`, `curve.js`) y ajustes (`settings.js`, `phone.js`) |
 | `pair.html`, `pair.js` | Lo que ve un celular hasta que muestra su clave |
 

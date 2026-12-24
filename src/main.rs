@@ -8,6 +8,7 @@
 #![windows_subsystem = "windows"]
 
 mod answer;
+mod backup;
 mod badge;
 mod collector;
 mod config;
@@ -18,6 +19,7 @@ mod history;
 mod http;
 mod json;
 mod lang;
+mod mini;
 mod notices;
 mod recorder;
 mod tray;

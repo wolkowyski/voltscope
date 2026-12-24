@@ -33,13 +33,18 @@ async function route() {
 }
 /** While they melt, the figures at the top are the ones of the page that is seen. */
 function go(next, part, which = "") {
+  if (["repetir", "laboratorio"].includes(part) && !canPretend()) {
+    part = undefined;
+    history.replaceState(null, "", "#/ahora");
+  }
   if (page === "bienvenida" && next !== page) leaveHello();
   const changed = page !== next;
   page = document.body.dataset.page = next;
   if (changed) document.body.dataset.hero = page === "ahora" ? "yes" : "no";
   for (const id of PAGES) $(id).hidden = id !== page;
+  const here = part === "laboratorio" && !narrow.matches ? location.hash : `#/${page}`;
   for (const a of $("menu").children) {
-    if (a.hash === `#/${page}`) a.setAttribute("aria-current", "page");
+    if (a.hash === here) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
   if (changed) scrollTo({ top: 0, behavior: "instant" });
@@ -50,9 +55,11 @@ function go(next, part, which = "") {
     enterScene();
     showPart(part);
     showReplay(part === "repetir" ? which : null);
+    showLab(part === "laboratorio");
   } else {
     showPart(null);
     showReplay(null);
+    showLab(false);
   }
   changeStills();
   ground.wake();
@@ -94,7 +101,8 @@ function adopt(now) {
   // Another page chose another UPS: what this one says is written with the figures of the one before.
   if (config.power && config.power !== `${MOST_VA},${MOST_W}`) location.reload();
   S.live = now;
-  S.now = replayed(now) ?? now;
+  S.now = pretending?.now(now) ?? now;
+  if (pretending && !canPretend()) location.hash = "#/ahora";
   S.config = { ...config, low: Number(config.low), high: Number(config.high) };
 }
 const PATIENCE = 25000; // the collector says something every 10 s

@@ -66,7 +66,8 @@ If it does not find the UPS, `voltscope diagnose` shows what it answers for 7 se
 | **Consumption** | The watts and the VA over the ones that it can give, what percentage it is, and how much is left before the limit. The kWh and the cost of today, of the month and by the end of it. And a list of devices to know what else you can plug in |
 | **History** | Each day, week, month or year: how much of the time it was fine, the extremes, the outages, how much the UPS corrected, how much was used and the worst hours. The week and the month, also hour by hour on a map. It can be printed or downloaded for Excel |
 | **Data** | Everything that the UPS reports and what its manual says, what each thing means and how much it can be believed. What the UPS does with each voltage and its eight signals |
-| **Settings** | Outlets, which UPS you have, normal voltage, notifications, price of the kWh, phone, looks, language and help. They save themselves |
+| **Lab** | A UPS that is worked out, to move the voltage, what you plug in and the age of the battery, and to cut its power |
+| **Settings** | Outlets, which UPS you have, normal voltage, notifications, small window, price of the kWh, phone, looks, language, copy of the data and help. They save themselves |
 
 ### What it writes down
 
@@ -88,6 +89,20 @@ You choose which ones to hear about in *Settings*.
 With the UPS open or taken apart, touch a part to see it alone, close up and opened. Beside it there is something to try, and what you do also happens in the part: the plate of the relay goes down, the current runs along the turns of the transformer. Then, the physics with your figures, how it is drawn in a plan, what it did in your UPS and how it shows if it fails.
 
 ![The transformer opened: the iron core with its two wires and the current in one of them. Beside it, a control to move the voltage and see when it corrects](docs/img/part.webp)
+
+### The lab
+
+A UPS that the page works out, to try things without risk: nothing gets to yours. You move the voltage that comes in, the watts that are plugged in or the age of the battery, and the UPS in 3D, the figures and the electricity respond as the real one would. Each control shows its sum: the step of the transformer, the amperes, and how much the internal resistance of the battery keeps.
+
+![An outage with 420 W in the lab: the battery working, and beside it the three controls with their sum and their chart](docs/img/lab.webp)
+
+Cut its power with a 5-year battery and it sinks in seconds, even though with power it showed the same as a new one. How each battery ages is an example; how long a new one lasts comes from the table of its maker.
+
+### The small window
+
+![194 V that go out as 222, 230 W, 44 %](docs/img/mini.webp)
+
+The volts and the watts over everything else, to have them in sight while you play. Turn it on in *Settings*, **On Windows**, or from the icon. It is dragged from anywhere and two clicks open VoltScope. It does not use the graphics card: it is drawn only when a figure changes. Games in exclusive full screen cover it; in a borderless window it shows.
 
 ### The black box
 
@@ -141,6 +156,7 @@ It is the same page, only to look. It comes turned off: turn it on in *Settings*
 
 - There are no accounts, telemetry or internet. The data can only be seen from the same PC, unless you turn the phone on.
 - Everything is kept in `%LOCALAPPDATA%\voltscope`, in text files: `config.txt`, `history.csv`, `events.csv`, `curve.csv` and the folder `detail`, with the black box. They are about 6 MB per year, plus some 12 MB of the last 7 days. In `webview`, Windows keeps what the window needs.
+- To take it to another PC, in *Settings*, **Your data**, save a copy in a single file and bring it there. It adds to what there is without repeating anything. The key of the phone is not in it.
 - To erase everything: turn off *Start with Windows*, close it from the icon and delete that folder and the executable. If you let the phone in, delete the `voltscope` rule of the firewall too.
 
 ## Where it works
@@ -149,7 +165,7 @@ It is the same page, only to look. It comes turned off: turn it on in *Settings*
 |---|---|---|
 | UPS | TRV NEO 850 (USB `0D9F:0004`) | TRV NEO 650, with its limits in *Settings*. Other Powercom units (`0D9F`): VoltScope tries to read them and says so if it cannot. The NEO 650A and 850A have no USB |
 | Orders | Alarm and self-test, with the probe and on a NEO 850 | The same ones from VoltScope |
-| Window | Its own, with the WebView2 that Windows 11 brings, and Chrome | Firefox, Edge |
+| Window | Its own, with the WebView2 that Windows 11 brings, Chrome and the small window | Firefox, Edge. The small window over a game |
 | Phone | The page in a narrow window and the access through the network, from the same PC | A real phone, Tailscale |
 
 ## Development

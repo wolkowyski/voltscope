@@ -150,13 +150,15 @@ pub fn random<const N: usize>() -> [u8; N] {
 }
 
 /// Adds some lines and waits until they are on the disk: the power may go at any moment.
-pub fn append(path: &Path, line: &str) {
-    let add = || -> std::io::Result<()> {
-        let mut file: File = OpenOptions::new().create(true).append(true).open(path)?;
-        file.write_all(format!("{line}\n").as_bytes())?;
-        file.sync_data()
-    };
-    let _ = add(); // a full disk must not stop the measuring
+pub fn add(path: &Path, lines: &str) -> std::io::Result<()> {
+    let mut file: File = OpenOptions::new().create(true).append(true).open(path)?;
+    file.write_all(format!("{lines}\n").as_bytes())?;
+    file.sync_data()
+}
+
+/// The same with what is measured: a full disk must not stop it.
+pub fn append(path: &Path, lines: &str) {
+    let _ = add(path, lines);
 }
 
 /// What was being written when the power went can be anything, and may have no end. The next line must

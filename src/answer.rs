@@ -9,6 +9,9 @@ const FULL_AMPS: f64 = 2.77;
 /// Of the power supplies of today.
 const FACTOR: f64 = 0.95;
 
+/// Under 1 % the UPS says 0: what there is then, more or less, in percent.
+const UNSEEN: f64 = 0.25;
+
 /// What a UPS can give, according to its manual.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Power {
@@ -53,7 +56,8 @@ impl Reading {
 
     /// How much of the watts that the UPS can give are in use, in percent. `gauge`: what a meter said over this.
     pub fn used(&self, gauge: f64, power: Power) -> f64 {
-        let amps = FULL_AMPS * (power.va / NEO_850.va) * (self.load / 100.0).sqrt();
+        let load = self.load.max(UNSEEN);
+        let amps = FULL_AMPS * (power.va / NEO_850.va) * (load / 100.0).sqrt();
         amps * self.output * FACTOR * gauge / power.watts * 100.0
     }
 }

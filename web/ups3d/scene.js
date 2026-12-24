@@ -292,9 +292,12 @@ function drawUps(drawing, { yaw, pitch, ghost, apart = 0, hot, area, focus, only
 const wholeArea = () =>
   narrow.matches
     ? [0.04, 0.02, 0.96, 0.98]
-    : replay.on
-      ? [0.32, 0.08, 0.86, 0.68]
-      : [0.27 - 0.02 * scene.apart, 0.12 + 0.08 * scene.apart, 0.85, 0.83 + 0.05 * scene.apart];
+    : (pretending?.area ?? [
+        0.27 - 0.02 * scene.apart,
+        0.12 + 0.08 * scene.apart,
+        0.85,
+        0.83 + 0.05 * scene.apart,
+      ]);
 const partArea = () => (narrow.matches ? [0.08, 0.08, 0.92, 0.92] : [0.04, 0.1, 0.56, 0.8]);
 /** How the camera and the rest of the pieces are while a part is seen, or on the way to it. */
 function aloneNow() {
@@ -388,8 +391,11 @@ function placeCallouts() {
   const { clientWidth: W, clientHeight: H } = stage,
     k = rem(),
     reading = stage.querySelector(".reading"),
-    gutter = parseFloat(getComputedStyle(reading).left),
-    top = { left: reading.offsetTop + reading.offsetHeight + 56 * k, right: 70 * k };
+    { box, beside } = pretending ?? {},
+    under = reading.offsetTop + reading.offsetHeight + 56 * k,
+    left = parseFloat(getComputedStyle(reading).left),
+    gutter = { left, right: beside ? box.offsetWidth + 28 * k : left },
+    top = { left: under, right: beside ? under : 70 * k };
   for (const side of ["left", "right"]) {
     const items = [...callouts.children]
       .filter((item) => item.className.includes(side))
@@ -399,7 +405,7 @@ function placeCallouts() {
       })
       .sort((a, b) => a.y - b.y);
     const room = 66 * k,
-      last = H - (replay.on ? $("replay").offsetHeight + 44 * k : 104 * k);
+      last = H - (box && !beside ? box.offsetHeight + 44 * k : beside ? 60 * k : 104 * k);
     let from = top[side];
     // In a low window some do not fit: better without them than over what is said.
     const fit = Math.max(Math.floor((last - from) / room) + 1, 0);
@@ -415,9 +421,9 @@ function placeCallouts() {
     });
     for (const { item, x, y, at } of items) {
       item.style.top = `${at}px`;
-      item.style[side] = `${gutter}px`;
+      item.style[side] = `${gutter[side]}px`;
       const width = item.firstChild.offsetWidth,
-        start = side === "left" ? gutter + width + 14 * k : W - gutter - width - 14 * k,
+        start = side === "left" ? gutter.left + width + 14 * k : W - gutter.right - width - 14 * k,
         bend = side === "left" ? Math.min(start + 46 * k, x - 12) : Math.max(start - 46 * k, x + 12);
       const g = leaders.querySelector(`[data-part="${item.dataset.part}"]`);
       g.firstChild.setAttribute(
@@ -637,7 +643,7 @@ function redraw() {
 let awake = false,
   lastFrame = 0,
   onScreen = true;
-const watching = () => (motionOn() || replay.playing) && looking() && onScreen && !$("ahora").hidden;
+const watching = () => (motionOn() || pretending?.playing) && looking() && onScreen && !$("ahora").hidden;
 /** What is true now, for when nothing moves. */
 function drawStill() {
   redraw();
@@ -653,9 +659,9 @@ function frame(now) {
     passed = Math.min(now - lastFrame, 200) / 1000;
   sparkTime += passed * hurry();
   lastFrame = now;
-  if (replay.on) stepReplay(passed);
+  if (pretending) pretending.step(passed);
   else if (scene.focus) {
-    // The outage was left: the camera steps back.
+    // It was left: the camera steps back.
     scene.focus.near *= Math.exp(-passed * 4);
     if (scene.focus.near < 0.004) scene.focus = null;
   }
@@ -663,13 +669,13 @@ function frame(now) {
     move(now);
     redraw();
     requestAnimationFrame(frame);
-  } else if (replay.on) {
+  } else if (pretending?.playing) {
     redraw();
     requestAnimationFrame(frame);
   } else {
     // A part shows itself from every side, until somebody takes it.
     if (scene.part && !scene.held && !scene.hot) scene.yaw += (sparkTime - before) * 0.09;
-    if (scene.part) redraw();
+    if (scene.part || pretending) redraw();
     else draw();
     paced(Math.min(Math.max(flowRate, 24), 60), frame);
   }

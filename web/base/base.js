@@ -41,6 +41,16 @@ const RAISES = 200,
   LETS_GO = 208,
   LOWERS = 240;
 const NOMINAL = 220;
+/** What its transformer does to the voltage with each step: raising it, lowering it, or neither. */
+const STEPS = { 1: 1.14, 0: 1, [-1]: 0.87 };
+const givenBy = (volts, step) => Math.round(volts * STEPS[step]);
+/** The step it is in with some volts. It remembers the one it had: between two of them, it depends on where they come from. */
+function stepAt(volts, had) {
+  if (volts <= RAISES) return 1;
+  if (volts >= LOWERS) return -1;
+  const holds = had > 0 ? volts < LETS_GO : had < 0 && volts > 2 * NOMINAL - LETS_GO;
+  return holds ? had : 0;
+}
 // What it can give, according to its manual: it comes written on the page.
 const [MOST_VA, MOST_W] = document.documentElement.dataset.power.split(",").map(Number),
   OWN_FACTOR = MOST_W / MOST_VA;

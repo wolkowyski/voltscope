@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::json;
 use crate::win::replace;
 
-const FILE: &str = "curve.csv";
+pub const FILE: &str = "curve.csv";
 
 pub struct Curve {
     path: PathBuf,
@@ -19,13 +19,25 @@ impl Curve {
     pub fn load(dir: &Path) -> Self {
         let path = dir.join(FILE);
         let text = std::fs::read_to_string(&path).unwrap_or_default();
-        let line = |line: &str| {
+        let times = Self::parse(&text).collect();
+        Self { path, times }
+    }
+
+    fn parse(text: &str) -> impl Iterator<Item = ((u16, u16), u32)> {
+        text.lines().filter_map(|line| {
             let mut fields = line.split(',');
             let volts = (fields.next()?.parse().ok()?, fields.next()?.parse().ok()?);
             Some((volts, fields.next()?.parse().ok()?))
-        };
-        let times = text.lines().filter_map(line).collect();
-        Self { path, times }
+        })
+    }
+
+    /// What another copy counted. The bigger of both and not the sum: it may be an older one of this same UPS.
+    pub fn take(&mut self, text: &str) -> std::io::Result<()> {
+        for (volts, n) in Self::parse(text) {
+            let times = self.times.entry(volts).or_default();
+            *times = n.max(*times);
+        }
+        self.write()
     }
 
     pub fn add(&mut self, input: f64, output: f64) {
@@ -33,10 +45,14 @@ impl Curve {
         *times = times.saturating_add(1);
     }
 
-    pub fn save(&self) {
+    fn write(&self) -> std::io::Result<()> {
         let lines = self.times.iter();
         let lines: String = lines.map(|((i, o), n)| format!("{i},{o},{n}\n")).collect();
-        let _ = replace(&self.path, &lines); // a full disk must not stop the measuring
+        replace(&self.path, &lines)
+    }
+
+    pub fn save(&self) {
+        let _ = self.write(); // a full disk must not stop the measuring
     }
 
     /// `[input, output, times]` of each one.

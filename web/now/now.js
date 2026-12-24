@@ -482,8 +482,8 @@ function renderTop() {
     $("link-text"),
     !S.alive
       ? L("VoltScope no contesta", "VoltScope does not answer")
-      : replay.on
-        ? L("Repetición", "Replay")
+      : pretending
+        ? pretending.name
         : r
           ? L("En vivo", "Live")
           : S.now?.connected
@@ -497,8 +497,8 @@ function renderTop() {
     $("glance").dataset.for = said.join();
     $("glance").replaceChildren(...said.map((one, i) => (i === 1 ? icon(one) : el("b", {}, one))));
   }
-  document.title = replay.on
-    ? L("Repetición, VoltScope", "Replay, VoltScope")
+  document.title = pretending
+    ? `${pretending.name}, VoltScope`
     : r
       ? `${nf0.format(r.input)} V, VoltScope`
       : "VoltScope";
@@ -506,11 +506,11 @@ function renderTop() {
 function renderNow() {
   renderTop();
   if ($("ahora").hidden) return;
-  const { title, more } = replay.on ? sceneSaid() : status();
+  const { title, more } = pretending?.said() ?? status();
   setText($("verdict"), title);
   setText($("verdict-more"), more);
   renderLevels();
-  if (replay.on) {
+  if (pretending) {
     renderCallouts();
     return;
   }

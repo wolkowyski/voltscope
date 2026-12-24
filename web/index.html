@@ -38,6 +38,11 @@
         <symbol id="i-silent" viewBox="0 0 24 24">
           <path d="M9 3v4M15 3v5M7 8h10v3a5 5 0 0 1-1 3M7 9v2a5 5 0 0 0 7 4.6M12 16v5M3 3l18 18" />
         </symbol>
+        <symbol id="i-lab" viewBox="0 0 24 24">
+          <path
+            d="M9 3h6M10.2 3v6.2L4.6 18.8A1.5 1.5 0 0 0 5.9 21h12.2a1.5 1.5 0 0 0 1.3-2.2L13.8 9.2V3M7.4 14.5h9.2"
+          />
+        </symbol>
         <symbol id="i-usb" viewBox="0 0 24 24">
           <rect x="7" y="9" width="10" height="12" rx="2" />
           <path d="M9 9V3h6v6M11 5.5v.5M13 5.5v.5" />
@@ -104,6 +109,7 @@
       <nav id="menu" aria-label="Páginas" data-en-aria-label="Pages">
         <a href="#/ahora" data-en="Now">Ahora</a><a href="#/consumo" data-en="Consumption">Consumo</a
         ><a href="#/historial" data-en="History">Historial</a><a href="#/datos" data-en="Data">Datos</a
+        ><a href="#/ahora/laboratorio" class="lab-link" data-en="Lab">Laboratorio</a
         ><a href="#/ajustes" data-en="Settings">Ajustes</a>
       </nav>
       <p class="glance" id="glance" aria-hidden="true"></p>
@@ -434,18 +440,21 @@
               <a class="plain again" href="#/ahora/repetir"
                 ><svg class="icon" aria-hidden="true"><use href="#i-play" /></svg
                 ><span data-en="See an outage step by step">Ver un corte paso a paso</span></a
+              ><a class="plain again" href="#/ahora/laboratorio"
+                ><svg class="icon" aria-hidden="true"><use href="#i-lab" /></svg
+                ><span data-en="Lab">Laboratorio</span></a
               >
             </div>
             <p class="note" id="view-note"></p>
           </div>
           <section
             id="replay"
-            class="replay"
+            class="pretend"
             aria-label="Un corte, paso a paso"
             data-en-aria-label="An outage, step by step"
             hidden
           >
-            <div class="replay-top">
+            <div class="pretend-top">
               <nav
                 class="part-list"
                 id="replay-which"
@@ -469,6 +478,24 @@
                 ></svg>
               </div>
             </div>
+          </section>
+          <section id="lab" class="part lab" aria-labelledby="lab-title" hidden>
+            <div class="lab-top">
+              <h2 id="lab-title" data-en="Lab">Laboratorio</h2>
+              <button type="button" class="main" id="lab-cut"></button>
+              <a class="plain" href="#/ahora" data-en="Leave">Salir</a>
+            </div>
+            <p class="note" data-en="It is a UPS worked out by the page: nothing of this gets to yours.">
+              Es un UPS calculado por la página: nada de esto le llega al tuyo.
+            </p>
+            <div
+              class="choice"
+              id="lab-tries"
+              role="group"
+              aria-label="Para probar"
+              data-en-aria-label="To try"
+            ></div>
+            <div id="lab-parts"></div>
           </section>
         </div>
 
@@ -1120,6 +1147,17 @@
                     ></span
                   ></label
                 >
+                <label class="switch"
+                  ><input type="checkbox" name="mini" /><span
+                    ><span data-en="Small window, always visible">Mini ventana siempre visible</span
+                    ><small
+                      data-en="The volts and the watts over everything else, to have them in sight while you play. It is dragged from anywhere, and two clicks open VoltScope. Games in exclusive full screen cover it: set them to borderless window."
+                      >Los volts y los watts por encima de todo, para tenerlos a la vista mientras jugás. Se
+                      arrastra desde cualquier parte, y con doble clic abre VoltScope. Los juegos en pantalla
+                      completa exclusiva la tapan: ponelos en ventana sin bordes.</small
+                    ></span
+                  ></label
+                >
               </div>
             </section>
             <section class="sheet pane here-only" data-pane="celular">
@@ -1194,6 +1232,30 @@
                   el Historial.
                 </p>
                 <dl class="tally" id="kept"></dl>
+                <h3 data-en="Take them to another PC">Llevarlos a otra PC</h3>
+                <p
+                  data-en="A copy is a single file with everything: what was measured, the events, each reading that is kept and your settings. The link of the phone is not in it. It is left in your downloads folder."
+                >
+                  Una copia es un solo archivo con todo: lo que se midió, los eventos, cada lectura guardada y
+                  tus ajustes. El enlace del celular no va. Queda en tu carpeta de descargas.
+                </p>
+                <p class="actions">
+                  <a class="plain" id="copy-save" href="/copy" download data-en="Save a copy"
+                    >Guardar una copia</a
+                  ><button type="button" class="plain" id="copy-pick" data-en="Bring a copy">
+                    Traer una copia
+                  </button>
+                  <input type="file" id="copy-file" accept=".txt" hidden />
+                </p>
+                <div id="copy-ask" class="copy-ask" hidden>
+                  <p id="copy-told" role="status"></p>
+                  <p class="actions">
+                    <button type="button" class="main" id="copy-take" data-en="Add it">Sumarla</button
+                    ><button type="button" class="text-link" id="copy-leave" data-en="Cancel">
+                      Cancelar
+                    </button>
+                  </p>
+                </div>
               </div>
             </section>
             <section class="sheet pane" data-pane="ayuda">

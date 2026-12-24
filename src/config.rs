@@ -9,7 +9,7 @@ use crate::notices::topic;
 use crate::win::{random, replace};
 use crate::{json, say};
 
-const FILE: &str = "config.txt";
+pub const FILE: &str = "config.txt";
 /// 220 V ± 8 %: where the ENRE begins to fine the distributors of Buenos Aires (Resolution 538/2025).
 const USUAL: Limits = Limits {
     low: 202.0,
@@ -49,6 +49,8 @@ pub struct Config {
     pub topics: [bool; TOPICS.len()],
     /// The icon of the program next to the clock, instead of the volts.
     pub plain_icon: bool,
+    /// The small window that stays over everything else.
+    pub mini: bool,
     /// What is plugged into each outlet: the one without battery, the one beside it, and the two below.
     pub outlets: [String; OUTLETS],
     /// The key that lets phones in. Without it, nothing outside this PC can connect.
@@ -72,6 +74,7 @@ impl Default for Config {
             notices: true,
             topics: [true; TOPICS.len()],
             plain_icon: false,
+            mini: false,
             outlets: Default::default(),
             phone: None,
             welcomed: false,
@@ -156,6 +159,7 @@ impl Config {
             "lang" => self.lang = Lang::Spanish,
             "notices" => self.notices = switch(value)?,
             "plain_icon" => self.plain_icon = switch(value)?,
+            "mini" => self.mini = switch(value)?,
             "welcomed" => self.welcomed = switch(value)?,
             "outlets" => {
                 let names: Vec<&str> = value.split('|').map(str::trim).collect();
@@ -207,6 +211,7 @@ impl Config {
             ("high".into(), self.limits.high.to_string()),
             ("notices".into(), switch(self.notices)),
             ("plain_icon".into(), switch(self.plain_icon)),
+            ("mini".into(), switch(self.mini)),
             ("outlets".into(), self.outlets.join("|")),
             ("phone".into(), self.phone.clone().unwrap_or_default()),
             ("welcomed".into(), switch(self.welcomed)),
@@ -227,17 +232,25 @@ impl Config {
     /// A line that makes no sense is left out, and the rest counts.
     pub fn load(dir: &Path) -> Self {
         let text = std::fs::read_to_string(dir.join(FILE)).unwrap_or_default();
-        text.lines().fold(Self::default(), |config, line| {
+        Self::default().with_all(&text)
+    }
+
+    /// The same with whatever makes sense of a file.
+    pub fn with_all(&self, text: &str) -> Self {
+        text.lines().fold(self.clone(), |config, line| {
             config.with(line).unwrap_or(config)
         })
     }
 
-    pub fn save(&self, dir: &Path) -> std::io::Result<()> {
+    pub fn text(&self) -> String {
         let lines = self.entries().into_iter();
-        let lines: String = lines
+        lines
             .map(|(name, value)| format!("{name}={value}\n"))
-            .collect();
-        replace(&dir.join(FILE), &lines)
+            .collect()
+    }
+
+    pub fn save(&self, dir: &Path) -> std::io::Result<()> {
+        replace(&dir.join(FILE), &self.text())
     }
 
     /// The phones do not get the key: they already have it.
@@ -265,7 +278,7 @@ mod tests {
     fn what_is_saved_comes_back() {
         let dir = std::env::temp_dir().join(format!("voltscope-config-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let changes = "low=205\nhigh=235\nnotice_range=off\nwelcomed=on\noutlets=Alargue|PC|Monitor 1|\nlang=en\ntariff=150,5\ngauge=1.12\npower=650,390\nbatteries=2023-05-01 Ritar 7 Ah|2027-01-15";
+        let changes = "low=205\nhigh=235\nmini=on\nnotice_range=off\nwelcomed=on\noutlets=Alargue|PC|Monitor 1|\nlang=en\ntariff=150,5\ngauge=1.12\npower=650,390\nbatteries=2023-05-01 Ritar 7 Ah|2027-01-15";
         let config = Config::default().with(changes).unwrap();
         assert_eq!((config.lang, config.tariff), (Lang::English, Some(150.5)));
         config.save(&dir).unwrap();

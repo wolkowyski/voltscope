@@ -1,15 +1,16 @@
 //! What is kept on the disk: the voltage in stretches of five minutes, and the events. Both are text
 //! files that only grow, about 6 MB per year.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use crate::events::{Event, Kind, MAINS, join};
 use crate::json;
 use crate::recorder::Moment;
-use crate::win::{append, read};
+use crate::win::{add, append, read};
 
-const VOLTS: &str = "history.csv";
-const EVENTS: &str = "events.csv";
+pub const VOLTS: &str = "history.csv";
+pub const EVENTS: &str = "events.csv";
 /// Seconds of each stretch.
 pub const STEP: u64 = 300;
 /// The longest that a reading counts for: with more, something was missing.
@@ -153,6 +154,7 @@ impl History {
         for event in events.lines().filter_map(Event::parse) {
             history.put(event);
         }
+        history.events.sort_by_key(Event::until); // the ones of another copy were written at the end
         history.events = join(history.events);
         history
     }
@@ -232,6 +234,33 @@ impl History {
         let all = self.events.iter().filter(|e| KINDS.contains(&e.kind));
         all.map(|e| (e.start.saturating_sub(AROUND), e.until() + AROUND))
             .collect()
+    }
+
+    /// What another copy has and this one does not: the stretches and the events that nobody wrote here. What is in both
+    /// stays as it is here.
+    pub fn take(&mut self, volts: &str, events: &str) -> std::io::Result<()> {
+        self.flush();
+        let has = |start| self.volts.binary_search_by_key(&start, |s| s.start).is_ok();
+        let volts = volts.lines().filter_map(Stretch::parse);
+        let volts: Vec<Stretch> = volts.filter(|s| !has(s.start)).collect();
+        let known: HashSet<(Kind, u64)> = self.events.iter().map(|e| (e.kind, e.start)).collect();
+        let new = |e: &Event| !known.contains(&(e.kind, e.start));
+        let events: Vec<Event> = events
+            .lines()
+            .filter_map(Event::parse)
+            .filter(new)
+            .collect();
+        let files: [(&str, Vec<String>); 2] = [
+            (VOLTS, volts.iter().map(Stretch::text).collect()),
+            (EVENTS, events.iter().map(Event::text).collect()),
+        ];
+        for (name, lines) in files.iter().filter(|(_, lines)| !lines.is_empty()) {
+            add(&self.dir.join(name), &lines.join("\n"))?;
+        }
+        volts.into_iter().for_each(|stretch| self.keep(stretch));
+        events.into_iter().for_each(|event| self.put(event));
+        self.events.sort_by_key(Event::until);
+        Ok(())
     }
 
     /// Something that began or ended. Only an outage is written as soon as it begins, and with it what was

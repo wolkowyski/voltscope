@@ -41,7 +41,9 @@ const APP_JS: &str = concat!(
     include_str!("../web/pages/week.js"),
     include_str!("../web/pages/history.js"),
     include_str!("../web/pages/closeup.js"),
+    include_str!("../web/now/pretend.js"),
     include_str!("../web/now/replay.js"),
+    include_str!("../web/now/lab.js"),
     include_str!("../web/pages/phone.js"),
     include_str!("../web/pages/settings.js"),
     include_str!("../web/now/hello.js"),
@@ -58,6 +60,7 @@ const STYLE: &str = concat!(
     include_str!("../web/style/hello.css"),
     include_str!("../web/style/dialogs.css"),
     include_str!("../web/style/parts.css"),
+    include_str!("../web/style/pretend.css"),
     include_str!("../web/style/closeup.css"),
     include_str!("../web/style/motion.css"),
     include_str!("../web/style/narrow.css"),
@@ -74,6 +77,8 @@ const PAIR_HTML: &str = include_str!("../web/pair.html");
 const PAIR_JS: &str = include_str!("../web/pair.js");
 const ICON: &[u8] = include_bytes!("../assets/icon.png");
 const MAX_REQUEST: u64 = 16 * 1024;
+/// A copy of the data grows about 6 MB per year.
+const MAX_COPY: u64 = 128 * 1024 * 1024;
 /// What `/version` answers starts like this, so a second launch recognises the first one.
 pub const NAME: &str = "voltscope ";
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -158,7 +163,8 @@ struct Request {
 }
 
 impl Request {
-    fn read(stream: &TcpStream) -> std::io::Result<Self> {
+    /// `may_be_long`: whether, by its head, what comes after can be a copy of the data.
+    fn read(stream: &TcpStream, may_be_long: impl FnOnce(&Self) -> bool) -> std::io::Result<Self> {
         stream.set_read_timeout(Some(TIMEOUT))?;
         stream.set_write_timeout(Some(TIMEOUT))?;
         // Some browsers try HTTPS first even if the address says HTTP. Hanging up at once, instead
@@ -200,8 +206,26 @@ impl Request {
                 _ => {}
             }
         }
+        let most = if may_be_long(&request) {
+            MAX_COPY
+        } else {
+            MAX_REQUEST
+        };
+        if length > most {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        reader.get_mut().set_limit(length);
         reader.take(length).read_to_string(&mut request.body)?;
         Ok(request)
+    }
+
+    /// From a page of this program, and not from another website.
+    fn is_own(&self, port: u16) -> bool {
+        let own = |origin: &String| {
+            let host = origin.strip_prefix("http://");
+            host.is_some_and(|host| is_own_host(host, port))
+        };
+        is_own_host(&self.host, port) && self.origin.as_ref().is_none_or(own)
     }
 }
 
@@ -247,12 +271,8 @@ fn look(stream: &mut TcpStream, hub: &Hub, path: &str, phone: bool) -> Option<st
 }
 
 fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
-    let request = Request::read(&stream)?;
-    let foreign = |origin: &String| {
-        let host = origin.strip_prefix("http://");
-        !host.is_some_and(|host| is_own_host(host, port))
-    };
-    if !is_own_host(&request.host, port) || request.origin.as_ref().is_some_and(foreign) {
+    let request = Request::read(&stream, |r| r.path == "/copy" && r.is_own(port))?;
+    if !request.is_own(port) {
         return respond(&mut stream, "403 Forbidden", TEXT, b"forbidden");
     }
     let mut answer = |kind, body: &str| respond(&mut stream, "200 OK", kind, body.as_bytes());
@@ -282,6 +302,14 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
             hub.try_notice();
             answer(TEXT, "")
         }
+        ("GET", "/copy") => {
+            let name = "Content-Disposition: attachment\r\n"; // the page gives it its name
+            respond_with(&mut stream, "200 OK", TEXT, name, hub.copy().as_bytes())
+        }
+        ("POST", "/copy") => match hub.take_copy(&request.body) {
+            Ok(()) => answer(TEXT, ""),
+            Err(why) => respond(&mut stream, "400 Bad Request", TEXT, why.as_bytes()),
+        },
         ("POST", "/folder") => {
             win::show(&hub.folder().to_string_lossy());
             answer(TEXT, "")
@@ -315,7 +343,7 @@ fn same_key(given: &str, key: &str) -> bool {
 
 /// A phone shows its key once and gets a cookie that no script can read. With it, it can only look.
 fn handle_phone(mut stream: TcpStream, hub: &Hub) -> std::io::Result<()> {
-    let request = Request::read(&stream)?;
+    let request = Request::read(&stream, |_| false)?;
     let Some(key) = hub.config().phone else {
         return Ok(());
     };
@@ -527,6 +555,8 @@ mod tests {
             "POST /notice",
             "POST /order",
             "POST /folder",
+            "GET /copy",
+            "POST /copy",
             "GET /phone",
             "GET /wattscope",
         ] {

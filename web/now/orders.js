@@ -220,7 +220,7 @@ function renderOrders() {
     beeper = S.now?.extras?.beeper,
     { state } = batteryNow(),
     going = S.now?.extras?.test === 5,
-    able = !!fresh() && !busy;
+    able = !!fresh() && !busy && !pretending; // what is seen then is not what there is
   alarm.disabled = !able || !beeper;
   if (!busy) alarm.checked = beeper === 2;
   test.disabled = !able || state === "spent" || going || !!isOpen("outage");

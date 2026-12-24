@@ -2,7 +2,20 @@
 
 Lo más nuevo, arriba.
 
-## 0.7.0
+## 1.0.0
+
+La versión final. Junta lo que iba a ser la 0.7.0 con tres cosas nuevas.
+
+**Laboratorio**
+- Una sección nueva para probar sin riesgo: movés la tensión que entra, lo que enchufás y la edad de la batería, y el UPS en 3D, los números y la electricidad responden como el de verdad. Nada le llega al tuyo.
+- Podés cortarle la luz: la batería trabaja, cae y se apaga según los watts y los años que tenga.
+- Cada control muestra su cuenta y su gráfico: el escalón del transformador, los amperes y la resistencia interna de la batería.
+
+**Mini ventana**
+- Los volts y los watts siempre a la vista, por encima de todo, para cuando jugás. En un corte dice hace cuánto. Se activa en Ajustes o desde el ícono.
+
+**Tus datos, a otra PC**
+- En Ajustes guardás una copia de todo en un solo archivo y la traés en otra PC. Se suma a lo que haya, sin repetir nada.
 
 **Una ventana propia**
 - VoltScope se abre en su ventana, sin pestañas ni dirección. Recuerda dónde la dejaste y su barra sigue el tema claro u oscuro.

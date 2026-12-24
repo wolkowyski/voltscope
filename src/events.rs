@@ -28,7 +28,7 @@ pub const SILENCE: u64 = 10_000;
 /// Points of the battery that an outage keeps: twenty minutes of them.
 const CURVE: usize = 400;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Kind {
     Outage,
     Low,
