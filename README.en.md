@@ -27,7 +27,7 @@ It is made for the **TRV NEO 850 and 650**, sold in Argentina, which are Powerco
 
 | <img src="docs/img/icon-reads.svg" alt="" width="40"><br>It only reads | <img src="docs/img/icon-honest.svg" alt="" width="40"><br>It tells when a figure is not real | <img src="docs/img/icon-file.svg" alt="" width="40"><br>It is a single file |
 |---|---|---|
-| It sends something to the UPS only if you ask: silence the alarm or run a self-test. It cannot turn the outlets off. | What the UPS reports wrong is crossed out, with the reason. What is estimated is shown as a range. | 1.7 MB. No installer, drivers, administrator rights, accounts or internet. |
+| It sends something to the UPS only if you ask or schedule it: silence the alarm or run a self-test. It cannot turn the outlets off. | What the UPS reports wrong is crossed out, with the reason. What is estimated is shown as a range. | 1.7 MB. No installer, drivers, administrator rights, accounts or internet. |
 
 ## Why it exists
 
@@ -177,7 +177,7 @@ It is set in the BIOS of the PC, as «Restore on AC Power Loss» or something li
 | Close to the limit | The consumption goes over 90 % of the watts that the UPS can give | After 10 seconds |
 | Short spike or dip | The UPS reports a jolt between two readings | No |
 | Outlets off | There is power, but the UPS cut its output | At once |
-| The PC turned off suddenly | When it comes back, if nobody closed the program and the UPS had not told of an outage | No |
+| The PC turned off suddenly | When it starts, if nobody closed the program, Windows was not shut down as usual and the UPS had not told of an outage | When VoltScope starts |
 | No data | 10 seconds without an answer. It is not mistaken for an outage | After 2 minutes |
 | Warranties and battery replacement | With the dates that are set in *Settings* | A month before, and on the day of the replacement |
 
@@ -215,7 +215,7 @@ The detail and the reason of each decision are in the [architecture](docs/ARCHIT
 
 From the PC, by touching the front button on the drawing:
 
-- **Silence the alarm, or turn it on.**
+- **Silence the alarm, or turn it on.** It can also be done from the icon next to the clock, or by the hour: in *Settings*, **Notices and alarm**, you choose when it is silenced by itself and the Windows notifications come without sound.
 - **Run a self-test:** a few seconds on battery. It has to be held, and it is off if the battery did not hold in the last outage, because it would turn your PC off.
 
 VoltScope opens the UPS to write at that instant and nothing else. In that same window you can press a make-believe button to see what the real one does depending on how long you hold it.

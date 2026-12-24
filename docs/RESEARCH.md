@@ -11,7 +11,7 @@ Relevamiento del 23-12-2026 sobre un solo equipo, sin tocar drivers. Lo que se h
 - Jugando, la PC usa casi todo lo que el UPS puede entregar (510 W).
 - **La batería está muerta y el UPS no lo avisa.** En un corte real apagó la PC al instante, y hasta medio segundo antes informaba 100 % de carga, 13,7 V y ninguna alerta de reemplazo.
 - El autotest tampoco sirve para saberlo: con la batería muerta dio «aprobado».
-- Cualquier programa puede silenciar la alarma, pedir el autotest y apagar la salida, sin administrador. Ya se sabe cómo se programan los tiempos, pero falta probarlo. VoltScope solo manda las dos primeras, y si el usuario lo pide.
+- Cualquier programa puede silenciar la alarma, pedir el autotest y apagar la salida, sin administrador. Ya se sabe cómo se programan los tiempos, pero falta probarlo. VoltScope solo manda las dos primeras, y si el usuario las pide o las programa.
 - Hasta cambiar la batería, el UPS solo estabiliza la tensión. No cubre ni un microcorte. Por eso VoltScope empieza por la tensión.
 
 ## Equipo
@@ -66,7 +66,7 @@ El primer byte cuenta cuánto llegó de la respuesta: 47 es una completa. Con ot
 | Carga de la batería | `0x0E` | **Engañosa con red**: 97 a 100 % con la batería muerta. A batería bajó de 96 a 0 % en 3 s |
 | Reemplazar batería | `0x0A` | **No avisó** con la batería muerta |
 | Elevador / reductor de tensión | respuesta original | **Buena, medida subiendo**: se prende el bit de corrección y la salida se separa de la entrada. Bajando, sin probar |
-| Alarma sonora | `0x13` | Buena: 2 = habilitada, 3 = silenciada |
+| Alarma sonora | `0x13` | Buena: 2 = habilitada, 3 = silenciada. **Salvo al pasar a batería**: en el [autotest](../data/orden-autotest.csv) dijo 3, 2, 1 y otra vez 3 en menos de un segundo, sin que nadie la tocara |
 | Porcentaje de carga | `0x1F` | **Grueso y corto**: ver abajo |
 | Autonomía | `0x37` | **Falsa**: siempre 8 s × porcentaje de batería. Da 800 s con cualquier consumo |
 | Temperatura | `0x2C` y respuesta original | **Fija**: 25,0 °C en todas las respuestas, ver abajo. El campo `0x2C` alterna entre 25 y 49, y ese 49 es la frecuencia mal copiada |

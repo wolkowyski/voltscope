@@ -27,7 +27,7 @@ Está hecho para los **TRV NEO 850 y 650**, con electrónica de Powercom.
 
 | <img src="docs/img/icon-reads.svg" alt="" width="40"><br>Solo lee | <img src="docs/img/icon-honest.svg" alt="" width="40"><br>Indica qué datos no son reales | <img src="docs/img/icon-file.svg" alt="" width="40"><br>Es un solo archivo |
 |---|---|---|
-| Envía una orden al UPS solo si se la pide el usuario: silenciar la alarma o hacer un autotest. No puede apagar las tomas. | Lo que el UPS informa mal aparece marcado y con su motivo. Lo que se estima se muestra como un rango. | Pesa 1,7 MB. Sin instalador, drivers, permisos de administrador, cuentas ni internet. |
+| Envía una orden al UPS solo si el usuario la pide o la programa: silenciar la alarma o hacer un autotest. No puede apagar las tomas. | Lo que el UPS informa mal aparece marcado y con su motivo. Lo que se estima se muestra como un rango. | Pesa 1,7 MB. Sin instalador, drivers, permisos de administrador, cuentas ni internet. |
 
 ## Por qué existe
 
@@ -177,7 +177,7 @@ Se configura en el BIOS de la PC, en la opción «Restore on AC Power Loss» o u
 | Cerca del límite | El consumo supera el 90 % de los watts que el UPS puede entregar | A los 10 segundos |
 | Pico o caída breve | El UPS informa una variación entre dos lecturas | No |
 | Tomas apagadas | Hay red, pero el UPS cortó su salida | De inmediato |
-| La PC se apagó de forma repentina | Al volver, si nadie cerró el programa y el UPS no había informado un corte | No |
+| La PC se apagó de forma repentina | Al iniciar, si nadie cerró el programa, Windows no se apagó de forma normal y el UPS no había informado un corte | Al iniciar VoltScope |
 | Sin datos | 10 segundos sin respuesta. No se confunde con un corte | A los 2 minutos |
 | Garantías y cambio de batería | Con las fechas cargadas en *Ajustes* | Un mes antes, y en la fecha de cambio |
 
@@ -215,14 +215,14 @@ El detalle y el motivo de cada decisión están en la [arquitectura](docs/ARCHIT
 
 Desde la PC, al seleccionar el botón frontal en el dibujo:
 
-- **Silenciar o activar la alarma.**
+- **Silenciar o activar la alarma.** También se puede desde el ícono junto al reloj, o en un horario: en *Ajustes*, **Avisos y alarma**, se eligen las horas en que se silencia sola y los avisos de Windows llegan sin sonido.
 - **Hacer un autotest:** unos segundos con batería. Hay que mantener presionado, y queda bloqueado si en el último corte la batería no resistió, porque apagaría la PC.
 
 VoltScope abre el UPS para escribir solo en ese instante. En la misma ventana hay un simulador del botón, para ver qué hace el real según cuánto se lo mantenga presionado.
 
 ### Lo que no hace
 
-- **No apaga las tomas** ni programa horarios: alimentan la PC.
+- **No apaga las tomas** ni programa su apagado: alimentan la PC.
 - **No apaga la PC.** De eso se encarga Windows cuando el UPS informa batería crítica. Con la batería agotada puede no llegar a tiempo.
 - **No mide la autonomía.** La que informa el UPS es falsa. VoltScope calcula cuánto duraría una batería nueva con el consumo actual; la real se conoce en cada corte.
 - **No reemplaza un multímetro.** Mide lo que ve el UPS, en pasos de 2 V.

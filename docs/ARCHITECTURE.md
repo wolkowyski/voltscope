@@ -15,7 +15,7 @@ Que se pueda responder, con la PC prendida:
 
 | Principio | Qué implica |
 |---|---|
-| No hace daño | Abre el UPS con permiso de lectura. Para una orden que pide el usuario lo abre para escribir, la manda y lo cierra. Solo hay dos: la alarma y el autotest |
+| No hace daño | Abre el UPS con permiso de lectura. Para una orden que el usuario pide o programa lo abre para escribir, la manda y lo cierra. Solo hay dos: la alarma y el autotest |
 | Nada inventado | Un dato que el UPS informa mal se muestra tachado, con el porqué. Un rato sin datos es un hueco, nunca 0 V |
 | Aguanta un corte | El principio de un corte llega al disco en el acto. Una línea a medio escribir no arruina la siguiente, y los ajustes se reemplazan enteros o no se tocan |
 | Liviano | Un ejecutable y una sola dependencia, `windows-sys`. La página frena las animaciones cuando no se la mira |
@@ -201,7 +201,9 @@ La página se entera de cada cambio por una conexión que queda abierta (`/live`
 
 La clave tiene 80 bits y va en el código QR después del `#`, la parte de la dirección que el navegador no manda. Después queda en una cookie que ningún script puede leer. Cambiarla o desactivar el acceso corta en el momento a quien esté mirando.
 
-**Las órdenes.** `POST /order` acepta `alarm-on`, `alarm-off` y `test`; nada más. La alarma se lee antes de mandarla, porque cualquier valor la alterna. La versión de desarrollo hace como que las manda y no toca el UPS. La página no ofrece el autotest si en el último corte la batería no aguantó.
+**Las órdenes.** `POST /order` acepta `alarm-on`, `alarm-off` y `test`; nada más. La alarma se lee antes de mandarla, porque cualquier valor la alterna; si el UPS contesta algo que no es ninguno de sus dos estados, no se manda nada. Después se espera hasta 4 segundos a que confirme el cambio: una segunda orden antes de eso la dejaría como estaba. La versión de desarrollo hace como que las manda y no toca el UPS. La página no ofrece el autotest si en el último corte la batería no aguantó.
+
+**El horario de silencio.** Un hilo mira cada 5 segundos si la alarma está como corresponde a la hora. Solo actúa si lo ve dos veces seguidas, con una lectura nueva entre medio, porque al pasar a batería el UPS informa mal también este dato. Antes de silenciarla lo anota en `config.txt`, en `hushed`: si la PC se apaga en el medio, el próximo inicio sabe que tiene que activarla. Si la silenció el usuario, el horario no la activa. Si el usuario la activa dentro del horario, queda así hasta que termina.
 
 El permiso del firewall lo pide Windows, una sola vez: vale para este programa, ese puerto y las redes privadas. Solo ese paso corre como administrador, y llama a `netsh` por su ruta completa: por el nombre solo, probaría primero con uno que esté al lado del `.exe`, por ejemplo en Descargas.
 

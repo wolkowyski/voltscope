@@ -2,6 +2,28 @@
 
 Lo más nuevo, arriba.
 
+## 1.2.0
+
+**Horario de silencio**
+- En Ajustes, Avisos y alarma, se eligen las horas en que la alarma del UPS se silencia sola, por ejemplo de noche. Al terminar, vuelve a activarse. Durante ese horario, los avisos de Windows llegan sin sonido.
+- Si la alarma ya estaba silenciada, el horario no la modifica. Si se activa a mano dentro del horario, queda activada hasta el siguiente.
+- La alarma también se silencia desde el ícono junto al reloj y desde Ajustes.
+
+**Avisos**
+- Al iniciar, VoltScope avisa si la PC se había apagado de forma repentina, cuánto tiempo pasó y qué tensión había.
+
+**Arreglos**
+- En la descarga para Excel, la columna de consumo mostraba la frecuencia: faltaban las columnas de frecuencia y batería, que se agregaron en la 1.1.0.
+- Una segunda orden a la alarma antes de que el UPS confirmara la primera la dejaba como estaba. Ahora se espera la confirmación.
+- Si VoltScope se cerraba de manera forzada y después la PC se apagaba de forma normal, quedaba registrado un apagado repentino.
+- Al abrir el botón frontal, la alarma aparecía silenciada durante un segundo aunque estuviera activada.
+- Los ajustes abiertos no se actualizaban si se cambiaban desde el ícono.
+- Con las baterías cargadas en otro orden, el aviso de reemplazo tomaba la última escrita en vez de la más nueva.
+- En la comparación, una diferencia mínima se mostraba como «+0,0 puntos» en vez de «Igual».
+- Las fechas de otros años no indicaban el año.
+- Al ir a otra página con un detalle abierto, quedaba encima.
+- Los controles deslizantes no tenían nombre para los lectores de pantalla.
+
 ## 1.1.0
 
 **Esquema eléctrico en vivo**
