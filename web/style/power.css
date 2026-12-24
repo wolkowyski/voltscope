@@ -38,6 +38,21 @@
   grid-row: 2;
   font-size: 3.5rem;
 }
+.meter {
+  --fill: var(--fill-quiet);
+}
+.meter[data-tone="normal"] {
+  --fill: var(--fill-normal);
+}
+.meter[data-tone="battery"] {
+  --fill: var(--fill-battery);
+}
+.meter[data-tone="high"] {
+  --fill: var(--fill-high);
+}
+.meter[data-tone="outage"] {
+  --fill: var(--fill-outage);
+}
 .meter-bar {
   position: relative;
   grid-row: 1 / span 2;
@@ -58,14 +73,14 @@
 /* What is used for sure, what may be used, and a line in the most likely. */
 .meter-bar .sure {
   clip-path: inset(0 calc(100% - var(--from, 0%)) 0 0);
-  background: var(--tone);
+  background: var(--fill);
 }
 .meter-bar .doubt {
   clip-path: inset(0 calc(100% - var(--to, 0%)) 0 var(--from, 0%));
   background: repeating-linear-gradient(
     115deg,
-    color-mix(in srgb, var(--tone) 62%, transparent) 0 0.2rem,
-    color-mix(in srgb, var(--tone) 18%, transparent) 0.2rem 0.5rem
+    color-mix(in srgb, var(--fill) 62%, transparent) 0 0.2rem,
+    color-mix(in srgb, var(--fill) 18%, transparent) 0.2rem 0.5rem
   );
 }
 .meter-bar::after {
@@ -415,32 +430,25 @@
 }
 .ups-curve .went {
   stroke: var(--ink-2);
-  opacity: 0.4;
-  transition: opacity 0.15s;
+  opacity: 0.32;
 }
 .ups-curve .up {
   stroke: var(--low);
-  opacity: 0.8;
+  opacity: 0.75;
 }
 .ups-curve .down {
   stroke: var(--high);
-  opacity: 0.8;
+  opacity: 0.75;
 }
-.ups-curve .rest {
-  opacity: 0.12;
-}
-.ups-curve .chosen {
-  opacity: 1;
-}
-.ups-curve .guess {
+.ups-curve .guess path {
   stroke: var(--high);
   stroke-width: 2;
   stroke-dasharray: 3 8;
 }
-.ups-curve .guess-name {
+.ups-curve .guess text {
   fill: var(--high);
 }
-.ups-curve .now {
+.ups-curve .now path {
   stroke: var(--ink);
   stroke-width: 4;
   stroke-dasharray: 10 8;
@@ -451,15 +459,50 @@
     stroke-dashoffset: -18;
   }
 }
-.ups-curve .now-end {
+/* While one is pointed at, it is the only one with colour: the rest stays as a drawing under it. */
+.ups-curve svg > :is(.went, .now, .guess) {
+  transition: opacity 0.15s;
+}
+.ups-curve .asking > .went {
+  opacity: 0.1;
+}
+.ups-curve .asking > :is(.now, .guess) {
+  opacity: 0.08;
+}
+.ups-curve .over {
+  opacity: 1;
+  stroke-width: 6;
+}
+.ups-curve .over.same {
+  stroke: var(--normal);
+}
+.ups-curve .end {
   fill: var(--panel);
   stroke: var(--ink);
   stroke-width: 4;
 }
-.ups-curve .now-plate {
+.ups-curve :is(.plate, .tag) {
   fill: var(--ink);
 }
-.ups-curve .now-name {
+.ups-curve :is(.end.up, .end.down, .end.same) {
+  stroke: var(--curve);
+}
+.ups-curve :is(.plate.up, .plate.down, .plate.same) {
+  fill: var(--curve);
+}
+.ups-curve .chosen :is(.up, .down, .same) {
+  opacity: 1;
+}
+.ups-curve .chosen .up {
+  --curve: var(--low);
+}
+.ups-curve .chosen .down {
+  --curve: var(--high);
+}
+.ups-curve .chosen .same {
+  --curve: var(--normal);
+}
+.ups-curve :is(.plate-name, .tag-name) {
   font: 600 16px var(--figures);
   fill: var(--desk);
 }

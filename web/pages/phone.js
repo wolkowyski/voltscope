@@ -90,13 +90,13 @@ async function setPhone(value) {
   setTimeout(askDoor, 300); // the door takes a moment
 }
 async function allowPhones() {
-  doorError = L("Aceptá el permiso que pide Windows.", "Accept the permission that Windows asks for.");
+  doorError = L("Acepta el permiso que solicita Windows.", "Accept the permission that Windows asks for.");
   renderPhone();
   try {
     const answer = await fetch("/phone/allow", { method: "POST" });
     doorError = answer.ok ? "" : await answer.text();
   } catch {
-    doorError = L("VoltScope no contesta.", "VoltScope does not answer.");
+    doorError = L("VoltScope no responde.", "VoltScope does not answer.");
   }
   askDoor();
 }
@@ -119,7 +119,7 @@ function renderPhone() {
         "p",
         {},
         L(
-          "Mirá desde el celular la tensión, los cortes y el historial. Es esta misma página, sin instalar nada, y desde ahí solo se puede mirar.",
+          "Permite consultar la tensión, los cortes y el historial desde el teléfono. Es esta misma página, sin instalar nada, y desde allí solo se puede consultar.",
           "See the voltage, the outages and the history from your phone. It is this same page, with nothing to install, and from there it can only be looked at.",
         ),
       ),
@@ -127,7 +127,7 @@ function renderPhone() {
         "p",
         { className: "note" },
         L(
-          "Queda dentro de tu casa: entra solo quien esté en tu red y tenga la clave. Viaja sin cifrar, así que activalo únicamente en un wifi de confianza.",
+          "El acceso es local: solo entra quien esté en la misma red y tenga la clave. Los datos viajan sin cifrar, por lo que conviene activarlo únicamente en una red wifi de confianza.",
           "It stays inside of your home: only who is on your network and has the key can come in. It travels unencrypted, so turn it on only on a wifi that you trust.",
         ),
       ),
@@ -143,7 +143,7 @@ function renderPhone() {
         "p",
         {},
         L(
-          "Windows tiene esta red marcada como pública, y ahí conviene que no entre nadie. Si es la de tu casa, cambiala a privada en Configuración, Red e Internet.",
+          "Windows tiene esta red marcada como pública, donde no conviene permitir accesos. Si es la red de tu casa, cámbiala a privada en Configuración, Red e Internet.",
           "Windows has this network marked as public, and there it is better that nobody comes in. If it is the one of your home, change it to private in Settings, Network and Internet.",
         ),
       ),
@@ -154,15 +154,11 @@ function renderPhone() {
         "p",
         {},
         L(
-          "El firewall de Windows no deja entrar al celular. Hace falta que lo permitas una vez: Windows te va a pedir confirmación, y vale solo para VoltScope y tu red.",
+          "El firewall de Windows bloquea el acceso del teléfono. Hay que permitirlo una sola vez: Windows pide confirmación, y el permiso vale solo para VoltScope y esta red.",
           "The Windows firewall does not let the phone in. You have to allow it once: Windows will ask you to confirm, and it is only for VoltScope and your network.",
         ),
       ),
-      el(
-        "p",
-        { className: "save" },
-        act(L("Dejar entrar a mi celular", "Let my phone in"), allowPhones, true),
-      ),
+      el("p", { className: "save" }, act(L("Permitir el acceso", "Let my phone in"), allowPhones, true)),
     );
   } else if (door && !door.open) {
     text.push(
@@ -170,7 +166,7 @@ function renderPhone() {
         "p",
         {},
         L(
-          "Abriendo la entrada para el celular. Si esto no cambia, otro programa está usando ese puerto.",
+          "Abriendo el acceso para el teléfono. Si esto no cambia, otro programa está usando ese puerto.",
           "Opening the door for the phone. If this does not change, another program is using that port.",
         ),
       ),
@@ -190,7 +186,7 @@ function renderPhone() {
         el(
           "div",
           { className: "choice", role: "group" },
-          pick(L("En casa", "At home"), false),
+          pick(L("En la red local", "At home"), false),
           pick(L("Con Tailscale", "With Tailscale"), true),
         ),
       );
@@ -203,31 +199,31 @@ function renderPhone() {
               {},
               away
                 ? L(
-                    "Con Tailscale prendido en los dos, escaneá el código con la cámara.",
+                    "Con Tailscale activo en ambos equipos, escanea el código con la cámara.",
                     "With Tailscale on in both, scan the code with the camera.",
                   )
                 : L(
-                    "Con el celular en el mismo wifi, escaneá el código con la cámara.",
+                    "Con el teléfono en la misma red wifi, escanea el código con la cámara.",
                     "With the phone on the same wifi, scan the code with the camera.",
                   ),
             ),
             el(
               "p",
               { className: "note" },
-              L(`O abrí ${link} y escribí la clave: `, `Or open ${link} and write the key: `),
+              L(`O abre ${link} y escribe la clave: `, `Or open ${link} and write the key: `),
               el("code", {}, key.replace(/(.{4})(?=.)/g, "$1 ")),
             ),
           ]
-        : [el("p", {}, L("Esta PC no está en ninguna red.", "This PC is not on any network."))]),
+        : [el("p", {}, L("Esta PC no está conectada a ninguna red.", "This PC is not on any network."))]),
       el(
         "p",
         { className: "note", role: "status" },
         door.looking
           ? L(
-              `${door.looking === 1 ? "Hay 1 página abierta" : `Hay ${door.looking} páginas abiertas`} desde afuera de la PC.`,
+              `${door.looking === 1 ? "Hay 1 página abierta" : `Hay ${door.looking} páginas abiertas`} fuera de esta PC.`,
               `${door.looking === 1 ? "There is 1 page open" : `There are ${door.looking} pages open`} from outside of the PC.`,
             )
-          : L("Ahora no hay nadie mirando.", "Nobody is looking now."),
+          : L("No hay conexiones en este momento.", "Nobody is looking now."),
       ),
     );
   }
@@ -246,7 +242,7 @@ function renderPhone() {
                   renderPhone();
                 }, 2500);
               } catch {
-                doorError = L("Este navegador no dejó copiarlo.", "This browser did not let it be copied.");
+                doorError = L("El navegador no permitió copiarlo.", "This browser did not let it be copied.");
               }
               renderPhone();
             })
@@ -268,7 +264,7 @@ function renderPhone() {
           class: "qr",
           viewBox: `-4 -4 ${size} ${size}`,
           role: "img",
-          "aria-label": L("Código para entrar desde el celular", "Code to come in from the phone"),
+          "aria-label": L("Código de acceso para el teléfono", "Code to come in from the phone"),
           "shape-rendering": "crispEdges",
         },
         svg("path", {

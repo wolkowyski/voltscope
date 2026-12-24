@@ -48,7 +48,7 @@ jobs:
 
           ---
 
-          Descargá ``voltscope.exe``, guardalo donde quieras y abrilo. Hace falta Windows 11 de 64 bits y un UPS compatible por USB. No instala nada ni pide permisos de administrador.
+          Descarga ``voltscope.exe``, guárdalo en su ubicación definitiva y ábrelo. Requiere Windows 11 de 64 bits y un UPS compatible por USB. No instala nada ni pide permisos de administrador.
 
           El archivo no está firmado, así que Windows puede mostrar un aviso de SmartScreen la primera vez. Lo compiló GitHub a partir del código de esta etiqueta.
 

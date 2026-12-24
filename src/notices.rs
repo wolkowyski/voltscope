@@ -70,28 +70,28 @@ impl Notices {
             let Some(r) = r else { return String::new() };
             let (input, output, by) = (r.input, r.output, (r.output - r.input).abs());
             say!(
-                "Entran {input:.0} V y salen {output:.0} V: {does} {by:.0} V, sin usar la batería.",
+                "Entrada de {input:.0} V y salida de {output:.0} V: {does} {by:.0} V, sin usar la batería.",
                 "{input:.0} V come in and {output:.0} V go out: {does} {by:.0} V, without using the battery."
             )
         };
         let lasting = || {
             say!(
-                "Llegó a {volts:.0} V, y lleva más de 30 segundos así.",
+                "Llegó a {volts:.0} V y continúa así desde hace más de 30 segundos.",
                 "It reached {volts:.0} V, and it has been like this for over 30 seconds."
             )
         };
         let (title, text) = match event.kind {
             Kind::Outage => (
-                say!("Se cortó la luz", "The power went out"),
+                say!("Corte de energía", "The power went out"),
                 say!(
-                    "El UPS pasó a batería. Guardá lo que estés haciendo.",
+                    "El UPS pasó a la batería. Guarda tu trabajo.",
                     "The UPS is on its battery. Save what you are doing."
                 ),
             ),
             Kind::Off => (
                 say!("El UPS apagó sus tomas", "The UPS turned its outlets off"),
                 say!(
-                    "Hay luz, pero sus salidas quedaron sin tensión.",
+                    "Hay energía, pero sus salidas quedaron sin tensión.",
                     "There is power, but its outlets have no voltage."
                 ),
             ),
@@ -99,32 +99,32 @@ impl Notices {
             Kind::High => (say!("Tensión alta", "High voltage"), lasting()),
             Kind::Boost => (
                 say!(
-                    "El UPS está subiendo la tensión",
+                    "El UPS está elevando la tensión",
                     "The UPS is raising the voltage"
                 ),
                 corrected(say!("suma", "it adds")),
             ),
             Kind::Trim => (
                 say!(
-                    "El UPS está bajando la tensión",
+                    "El UPS está reduciendo la tensión",
                     "The UPS is lowering the voltage"
                 ),
-                corrected(say!("saca", "it takes away")),
+                corrected(say!("resta", "it takes away")),
             ),
             Kind::Load => (
                 say!(
-                    "Estás cerca del límite del UPS",
+                    "Carga cerca del límite del UPS",
                     "You are close to the limit of the UPS"
                 ),
                 say!(
-                    "Usás cerca del {volts:.0} % de lo que puede dar. Si se corta la luz, puede no aguantarlo.",
+                    "El consumo ronda el {volts:.0} % de su capacidad. En un corte puede no ser suficiente.",
                     "You use about {volts:.0} % of what it can give. In an outage it may not stand it."
                 ),
             ),
             Kind::Glitch | Kind::Died | Kind::Silent => (
-                say!("El UPS no contesta", "The UPS does not answer"),
+                say!("El UPS no responde", "The UPS does not answer"),
                 say!(
-                    "Hace 2 minutos que no manda datos. Revisá el cable USB.",
+                    "No envía datos desde hace 2 minutos. Revisa el cable USB.",
                     "It has sent no data for 2 minutes. Check the USB cable."
                 ),
             ),
@@ -138,12 +138,12 @@ impl Notices {
             |(kind, start, _): &(Kind, u64, u64)| (*kind, *start) == (event.kind, event.start);
         self.told.iter().find(|told| same(told))?;
         let title = match event.kind {
-            Kind::Outage => say!("Volvió la luz", "The power is back"),
+            Kind::Outage => say!("Volvió la energía", "The power is back"),
             Kind::Off => say!(
                 "Las tomas tienen tensión otra vez",
                 "The outlets have voltage again"
             ),
-            Kind::Silent => say!("El UPS volvió a contestar", "The UPS answers again"),
+            Kind::Silent => say!("El UPS volvió a responder", "The UPS answers again"),
             Kind::Low | Kind::High => say!(
                 "La tensión volvió a la normalidad",
                 "The voltage is back to normal"
@@ -196,7 +196,7 @@ mod tests {
         assert_eq!(notices.going_on(9_000, &boost, Some(&r)), None);
         let told = notices.going_on(10_000, &boost, Some(&r)).unwrap().text;
         assert!(
-            told.starts_with("Entran 194 V y salen 222 V: suma 28 V"),
+            told.starts_with("Entrada de 194 V y salida de 222 V: suma 28 V"),
             "{told}"
         );
         // Nobody is waiting for it to end.

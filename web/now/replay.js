@@ -6,7 +6,7 @@ const SAMPLES = {
   agotada: {
     name: L("Batería agotada", "Spent battery"),
     told: L(
-      "Es un corte de verdad: el que grabamos el 23-12-2026 en un NEO 850, con un monitor enchufado y la batería gastada.",
+      "Un corte real, registrado el 23-12-2026 en un NEO 850 con un monitor conectado y la batería agotada.",
       "It is a real outage: the one that we recorded on 23-12-2026 on a NEO 850, with a monitor plugged in and its battery worn out.",
     ),
     points: [
@@ -20,7 +20,7 @@ const SAMPLES = {
   sana: {
     name: L("Batería sana", "Healthy battery"),
     told: L(
-      "Es un ejemplo armado, para ver cómo tendría que ser: un corte de un minuto con una batería nueva y 200 W.",
+      "Un ejemplo calculado de una respuesta correcta: un corte de un minuto con una batería nueva y 200 W.",
       "It is a made-up example, to see how it should be: an outage of one minute with a new battery and 200 W.",
     ),
     points: [
@@ -89,13 +89,14 @@ function scenesOf(points) {
       to: cut - 1,
       lasts: 5,
       hot: "wall",
-      short: L("Con luz", "With power"),
-      title: L("Todo en calma", "All quiet"),
+      short: L("Con red", "With power"),
+      title: L("Funcionamiento normal", "All quiet"),
       text: ({ input, output }) => {
-        const helped = output - input >= 10;
+        const by = output - input,
+          helped = Math.abs(by) >= 10;
         return L(
-          `Entran ${fmtV(input)} ${helped ? `y el UPS los sube a ${fmtV(output)}` : "y pasan derecho a tus equipos"}. La batería espera, con el cargador puesto.`,
-          `${fmtV(input)} come in ${helped ? `and the UPS raises them to ${fmtV(output)}` : "and go straight to your devices"}. The battery waits, with the charger on.`,
+          `Entrada de ${fmtV(input)}${helped ? `, que el UPS ${by > 0 ? "eleva" : "reduce"} a ${fmtV(output)}` : ", que pasa sin cambios a los equipos"}. La batería está en espera, con el cargador activo.`,
+          `${fmtV(input)} come in ${helped ? `and the UPS ${by > 0 ? "raises" : "lowers"} them to ${fmtV(output)}` : "and go straight to your devices"}. The battery waits, with the charger on.`,
         );
       },
     },
@@ -106,9 +107,9 @@ function scenesOf(points) {
       hot: "wall",
       still: true,
       short: L("El corte", "The cut"),
-      title: L("Se corta la luz", "The power goes out"),
+      title: L("Se corta la energía", "The power goes out"),
       text: L(
-        "La entrada cae a 0 V. El microcontrolador lo nota enseguida. Lo que sigue pasa en 2 a 4 milésimas, según el manual: acá, en cámara lenta.",
+        "La entrada cae a 0 V y el microcontrolador lo detecta. Lo que sigue ocurre en 2 a 4 milésimas de segundo, según el manual: aquí se muestra en cámara lenta.",
         "The input falls to 0 V. The microcontroller notices at once. What comes next happens in 2 to 4 thousandths of a second, according to the manual: here, in slow motion.",
       ),
     },
@@ -119,9 +120,9 @@ function scenesOf(points) {
       hot: "relays",
       still: true,
       short: L("Los relés", "The relays"),
-      title: L("Clic: los relés sueltan la red", "Click: the relays let go of the mains"),
+      title: L("Los relés se separan de la red", "Click: the relays let go of the mains"),
       text: L(
-        "El UPS se separa de la calle. Así, lo que genere va a tus equipos y no se escapa por el enchufe, donde podría haber alguien arreglando la línea.",
+        "El UPS queda aislado de la red eléctrica. Así, la energía que genera llega solo a los equipos y no vuelve por el tomacorriente, donde podría haber personal trabajando en la línea.",
         "The UPS separates from the street. That way, what it makes goes to your devices and does not escape through the plug, where somebody could be repairing the line.",
       ),
     },
@@ -131,9 +132,9 @@ function scenesOf(points) {
       lasts: 5,
       hot: "mosfets",
       short: L("Los transistores", "The transistors"),
-      title: L("Los transistores arman los 220 V", "The transistors make the 220 V"),
+      title: L("Los transistores generan los 220 V", "The transistors make the 220 V"),
       text: L(
-        "Dan vuelta la corriente de la batería 50 veces por segundo y el transformador la eleva. Para tus equipos, no pasó nada.",
+        "Invierten la corriente de la batería 50 veces por segundo y el transformador la eleva. Los equipos no perciben el cambio.",
         "They flip the current of the battery 50 times per second and the transformer raises it. For your devices, nothing happened.",
       ),
     },
@@ -142,11 +143,11 @@ function scenesOf(points) {
       to: ends,
       lasts: Math.min(Math.max((ends - cut) / 1000, 6), 14),
       hot: "battery",
-      short: L("A batería", "On battery"),
-      title: L("La batería, sola", "The battery, alone"),
+      short: L("Con batería", "On battery"),
+      title: L("Solo la batería", "The battery, alone"),
       text: ({ volts }, at) =>
         L(
-          `Van ${duration(at - cut)}. Da ${fmtV1(volts)}${volts < 10.8 ? ": se está hundiendo" : volts < 11.6 ? ", y va cayendo" : ", y se sostiene"}.`,
+          `Transcurrieron ${duration(at - cut)}. Entrega ${fmtV1(volts)}${volts < 10.8 ? ": se está desplomando" : volts < 11.6 ? ", en descenso" : ", estable"}.`,
           `${duration(at - cut)} so far. It gives ${fmtV1(volts)}${volts < 10.8 ? ": it is sinking" : volts < 11.6 ? ", and falling" : ", and it holds"}.`,
         ),
     },
@@ -159,7 +160,7 @@ function scenesOf(points) {
       short: L("Se apaga", "It turns off"),
       title: L("Las tomas quedan sin tensión", "The outlets are left without voltage"),
       text: L(
-        `La batería no dio más: aguantó ${held}. Lo que estaba en las tomas negras se apagó de golpe.`,
+        `La batería se agotó: resistió ${held}. Los equipos de las tomas negras se apagaron de forma repentina.`,
         `The battery could not give any more: it held for ${held}. What was in the black outlets turned off suddenly.`,
       ),
     },
@@ -171,9 +172,9 @@ function scenesOf(points) {
         hot: "outlets",
         still: true,
         short: L("Se apaga la PC", "The PC turns off"),
-        title: L("Acá se apaga la PC", "Here the PC turns off"),
+        title: L("En este punto se apaga la PC", "Here the PC turns off"),
         text: L(
-          `Es lo último que VoltScope llegó a leer: ${held} después del corte.`,
+          `Es la última lectura de VoltScope: ${held} después del corte.`,
           `It is the last thing that VoltScope could read: ${held} into the outage.`,
         ),
       },
@@ -182,10 +183,10 @@ function scenesOf(points) {
       to: Math.min(back[0] + 9000, last),
       lasts: 6,
       hot: "relays",
-      short: L("Vuelve", "It is back"),
-      title: L("Vuelve la luz", "The power is back"),
+      short: L("Regreso", "It is back"),
+      title: L("Vuelve la energía", "The power is back"),
       text: L(
-        `Entran ${fmtV(back[1])}. Otro clic: los relés conectan la red, y el cargador empieza a devolverle a la batería lo que gastó.`,
+        `Entrada de ${fmtV(back[1])}. Los relés vuelven a conectar la red, y el cargador empieza a reponer la energía que entregó la batería.`,
         `${fmtV(back[1])} come in. Another click: the relays connect the mains, and the charger begins to give the battery back what it used.`,
       ),
     },
@@ -250,7 +251,7 @@ async function showReplay(which) {
     $("replay-told"),
     SAMPLES[chosen]?.told ??
       L(
-        "Es un corte tuyo: cada número es el que VoltScope leyó en ese momento.",
+        "Es un corte de tu historial: cada valor es el que VoltScope leyó en ese momento.",
         "It is one of yours: each figure is the one that VoltScope read at that moment.",
       ),
   );
@@ -281,8 +282,8 @@ function tellScene() {
     replay.playing
       ? L("Pausa", "Pause")
       : nth === scenes.length - 1 && replay.into >= now.lasts
-        ? L("De nuevo", "Again")
-        : L("Seguir", "Go on"),
+        ? L("Repetir", "Again")
+        : L("Continuar", "Go on"),
   );
   [...$("replay-scenes").children].forEach((item, i) => {
     item.firstChild.toggleAttribute("aria-current", i === nth);

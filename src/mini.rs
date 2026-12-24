@@ -63,7 +63,7 @@ fn say_it(now_is: &Summary, config: &Config) -> Said {
     let Some(r) = now_is.reading.filter(|_| now_is.answers) else {
         return said(
             say!("Sin datos", "No data"),
-            say!("El UPS no contesta", "The UPS does not answer"),
+            say!("El UPS no responde", "The UPS does not answer"),
             QUIET,
         );
     };
@@ -74,9 +74,9 @@ fn say_it(now_is: &Summary, config: &Config) -> Said {
         Some(event) if event.kind == Kind::Outage => {
             let long = duration(now().saturating_sub(event.start));
             if r.output >= 50.0 {
-                said(say!("A batería", "On battery"), long, BATTERY)
+                said(say!("Con batería", "On battery"), long, BATTERY)
             } else {
-                said(say!("Sin luz", "No power"), long, OUTAGE)
+                said(say!("Sin energía", "No power"), long, OUTAGE)
             }
         }
         Some(event) if event.kind == Kind::Off => {
@@ -362,9 +362,9 @@ mod tests {
         let edge = shown(Some(reading(204.0, 232.0, 22.0)), None, true);
         assert_eq!(edge.2, LOW);
         let alone = shown(Some(reading(0.0, 220.0, 22.0)), Some(Kind::Outage), false);
-        assert_eq!((alone.0.as_str(), alone.2), ("A batería", BATTERY));
+        assert_eq!((alone.0.as_str(), alone.2), ("Con batería", BATTERY));
         let dead = shown(Some(reading(0.0, 0.0, 0.0)), Some(Kind::Outage), false);
-        assert_eq!((dead.0.as_str(), dead.2), ("Sin luz", OUTAGE));
+        assert_eq!((dead.0.as_str(), dead.2), ("Sin energía", OUTAGE));
         assert_eq!(shown(None, None, false).2, QUIET);
     }
 }

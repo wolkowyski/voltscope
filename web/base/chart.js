@@ -326,10 +326,10 @@ function profile(canvas, tip, spec, plot, tell, pick) {
   return draw;
 }
 function tellVolts([t, low, middle, high, out, five]) {
-  const after = out >= 50 ? L(`, salen ${nf0.format(out)}`, `, ${nf0.format(out)} go out`) : "";
+  const after = out >= 50 ? L(`, salida ${nf0.format(out)} V`, `, ${nf0.format(out)} go out`) : "";
   if (!five)
     return (
-      L(`${clock(t, true)}: entran ${fmtV(middle)}`, `${clock(t, true)}: ${fmtV(middle)} come in`) + after
+      L(`${clock(t, true)}: entrada ${fmtV(middle)}`, `${clock(t, true)}: ${fmtV(middle)} come in`) + after
     );
   const [least, usual, most] = [low, middle, high].map(nf0.format);
   return (
@@ -357,29 +357,23 @@ function charted() {
     first = whole ? to : (S.recent[0]?.[0] ?? to);
   const before = S.volts.filter(([t]) => t * 1000 + HALF >= from && (whole || t * 1000 + HALF <= first)),
     since = whole ? [] : S.recent.filter(([t, v]) => t >= from && v >= 50);
-  const runs = [
-    ...runsOf(asPoints(before), FIVE),
-    ...runsOf(
-      since.map(([t, v, out]) => [t, v, v, v, out, false]),
-      GAP,
-    ),
-  ];
+  const [old, own] =
+    series === "volts"
+      ? [asPoints(before), since.map(([t, v, out]) => [t, v, v, v, out, false])]
+      : [figuresOf(before, true), figuresOf(whole ? [] : S.recent.filter(([t]) => t >= from), false)];
+  const runs = [...runsOf(old, FIVE), ...runsOf(own, GAP)];
   return { from, to, runs, step: MARKS[span] };
 }
-const plotNow = profile($("chart"), $("chart-tip"), charted, plotVolts, tellVolts);
+const plotNow = profile($("chart"), $("chart-tip"), charted, plotAny, tellAny);
 function drawChart() {
   if (!S.config) return;
   const points = plotNow().runs.flat(),
-    range = points.length && [Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[3]))];
-  const said = range
-    ? L(
-        `${capital(between(...range))} en ${SPANS[span]}.`,
-        `${capital(between(...range))} in ${SPANS[span]}.`,
-      )
-    : L(
-        "Todavía no hay lecturas de este rato. El perfil se va a ir dibujando solo.",
-        "There are no readings of this time yet. The profile will draw itself little by little.",
-      );
+    said = points.length
+      ? L(`${rangeSaid(points)} en ${SPANS[span]}.`, `${rangeSaid(points)} in ${SPANS[span]}.`)
+      : L(
+          "Todavía no hay lecturas de este período. El gráfico se completa a medida que llegan.",
+          "There are no readings of this time yet. The profile will draw itself little by little.",
+        );
   if ($("chart").getAttribute("aria-label") !== said) $("chart").setAttribute("aria-label", said);
   setText($("chart-note"), said);
 }

@@ -13,7 +13,7 @@ const VIEWS = {
     left: ["led"],
     right: ["button"],
     note: L(
-      "Arrastrá para girarlo. El botón de verdad se puede usar desde acá: tocalo para ver qué hace.",
+      "Arrastra para girarlo. El botón real se puede usar desde aquí: selecciónalo para ver sus funciones.",
       "Drag to turn it. The real button can be used from here: touch it to see what it does.",
     ),
   },
@@ -24,7 +24,7 @@ const VIEWS = {
     left: ["usb", "surge", "wall"],
     right: ["outlets", "fuse"],
     note: L(
-      "Arrastrá para girarlo. Tocá una parte para saber qué es.",
+      "Arrastra para girarlo. Selecciona una parte para ver de qué se trata.",
       "Drag to turn it. Touch a part to know what it is.",
     ),
   },
@@ -35,7 +35,7 @@ const VIEWS = {
     left: ["battery", "transformer"],
     right: ["board", "outlets", "wall"],
     note: L(
-      "Tocá una pieza para verla de cerca; su lugar exacto es de ejemplo. No abras el UPS: guarda tensión peligrosa aun desenchufado.",
+      "Selecciona un componente para verlo de cerca; su ubicación exacta es ilustrativa. No abras el UPS: conserva tensión peligrosa incluso desconectado.",
       "Touch a part to see it close up; its exact place is an example. Do not open the UPS: it keeps a dangerous voltage even unplugged.",
     ),
   },
@@ -47,10 +47,20 @@ const VIEWS = {
     left: ["mosfets", "battery", "transformer"],
     right: ["relays", "chip", "caps", "buzzer", "board", "bridge"],
     note: L(
-      "Las piezas son las que lleva un UPS como este, pero su lugar es de ejemplo. Tocá cualquiera para verla de cerca y saber cómo funciona.",
+      "Son los componentes de un UPS como este, en una ubicación ilustrativa. Selecciona cualquiera para verlo de cerca y conocer cómo funciona.",
       "The parts are the ones that a UPS like this has, but their place is an example. Touch any of them to see it close up and know how it works.",
     ),
   },
+};
+/** The plan of the circuit goes over the place of the drawing, which stays as when it is taken apart. */
+VIEWS.diagram = {
+  ...VIEWS.apart,
+  left: [],
+  right: [],
+  note: L(
+    "Esquema simplificado del circuito. El color indica la tensión de cada tramo. Selecciona un componente para ver cómo funciona.",
+    "A simple plan of the circuit. The colour tells the voltage of each stretch. Choose a component to see how it works.",
+  ),
 };
 const scene = {
   drawing: null,
@@ -85,30 +95,34 @@ const narrow = matchMedia("(max-width: 860px)");
 
 /** What each part says next to its name. */
 const TOLD = {
-  wall: () => [L("Entra de la pared", "Comes from the wall"), fmtV(fresh()?.input)],
-  outlets: () => [L("Sale a tus equipos", "Goes to your devices"), fmtV(fresh()?.output)],
+  wall: () => [L("Entrada de red", "Comes from the wall"), fmtV(fresh()?.input)],
+  outlets: () => [L("Salida a los equipos", "Goes to your devices"), fmtV(fresh()?.output)],
   surge: () => [
     S.config?.outlets.split("|")[0] || L("Toma sin batería", "Outlet without battery"),
-    fresh() ? (fresh().input >= 50 ? L("Con luz", "With power") : L("Sin luz", "No power")) : "—",
+    fresh()
+      ? fresh().input >= 50
+        ? L("Con red eléctrica", "With power")
+        : L("Sin energía", "No power")
+      : "—",
   ],
   usb: () => [
     L("Conexión USB", "USB connection"),
-    isOpen("silent") || !S.now?.connected ? L("Cortada", "Cut") : L("Conectada", "Connected"),
+    isOpen("silent") || !S.now?.connected ? L("Desconectada", "Cut") : L("Conectada", "Connected"),
   ],
-  fuse: () => [L("Fusible", "Fuse"), L("Con reposición", "Resettable")],
+  fuse: () => [L("Fusible", "Fuse"), L("Rearmable", "Resettable")],
   led: () => [
     L("Estado", "State"),
     {
-      battery: L("A batería", "On battery"),
+      battery: L("Con batería", "On battery"),
       outage: L("Sin salida", "No output"),
       off: L("Sin salida", "No output"),
-      low: L("Con luz", "With power"),
-      normal: L("Con luz", "With power"),
-      high: L("Con luz", "With power"),
+      low: L("Con red eléctrica", "With power"),
+      normal: L("Con red eléctrica", "With power"),
+      high: L("Con red eléctrica", "With power"),
     }[status().tone] ?? L("Sin datos", "No data"),
   ],
   button: () => [
-    L("El botón", "The button"),
+    L("Botón frontal", "The button"),
     S.now?.extras?.beeper === 3
       ? L("Alarma silenciada", "Alarm silenced")
       : L("Silenciar y probar", "Silence and test"),
@@ -121,12 +135,12 @@ const TOLD = {
     if (isOpen("outage"))
       return [
         L("Transformador", "Transformer"),
-        r.output >= 50 ? L("Trabajando", "Working") : L("En reposo", "At rest"),
+        r.output >= 50 ? L("En uso", "Working") : L("En reposo", "At rest"),
       ];
     return [
       L("Transformador", "Transformer"),
       by
-        ? `${by > 0 ? L("Suma", "Adds") : L("Saca", "Takes away")} ${fmtV(Math.abs(by))}`
+        ? `${by > 0 ? L("Suma", "Adds") : L("Resta", "Takes away")} ${fmtV(Math.abs(by))}`
         : L("En reposo", "At rest"),
     ];
   },
@@ -137,7 +151,7 @@ const TOLD = {
       : !isOpen("outage")
         ? L("Con la red", "On the mains")
         : fresh().output >= 50
-          ? L("A batería", "On battery")
+          ? L("Con batería", "On battery")
           : L("Sin batería", "No battery"),
   ],
   relays: () => {
@@ -147,12 +161,12 @@ const TOLD = {
       !fresh()
         ? "—"
         : isOpen("outage")
-          ? L("Separan la red", "Mains cut off")
+          ? L("Separados de la red", "Mains cut off")
           : !by
-            ? L("Pasa derecho", "Straight through")
+            ? L("Paso directo", "Straight through")
             : by > 0
-              ? L("En el escalón de subida", "On the raising step")
-              : L("En el escalón de bajada", "On the lowering step"),
+              ? L("En el escalón de elevación", "On the raising step")
+              : L("En el escalón de reducción", "On the lowering step"),
     ];
   },
   mosfets: () => [
@@ -160,10 +174,10 @@ const TOLD = {
     !fresh()
       ? "—"
       : isOpen("outage") && fresh().output >= 50
-        ? L("Haciendo los 220 V", "Making the 220 V")
+        ? L("Generando los 220 V", "Making the 220 V")
         : L("En espera", "Waiting"),
   ],
-  caps: () => [L("Capacitores", "Capacitors"), L("Emparejan la tensión", "They smooth the voltage")],
+  caps: () => [L("Capacitores", "Capacitors"), L("Estabilizan la tensión", "They smooth the voltage")],
   chip: () => [L("Microcontrolador", "Microcontroller"), fresh() ? L("Midiendo", "Measuring") : "—"],
   buzzer: () => [L("Alarma", "Alarm"), FACTS.beeper.value()],
   bridge: () => [L("Placa USB", "USB board"), TOLD.usb()[1]],
@@ -259,7 +273,9 @@ function drawUps(drawing, { yaw, pitch, ghost, apart = 0, hot, area, focus, only
   const isAlone = alone.zoom?.k > 0, // the wires went away, and its colours are the real ones
     paint = 1 - 0.75 * (alone.zoom?.k ?? 0),
     all = bits ? bits(dye) : isAlone ? [] : sparks(ghost, dye, apart);
-  if (lit && ghost < 0.5 && !isAlone && !only) all.push([Ups.LED, comes, 26, 0.75]);
+  // Its glow lies on the plastic, and only shows from its side.
+  const faced = Solids.smooth(0, 0.35, -Math.cos(yaw) * Math.cos(pitch));
+  if (lit && ghost < 0.5 && !isAlone && !only) all.push([Ups.LED, comes, 26, 0.75 * faced, 30]);
   drawing.draw({
     yaw,
     pitch,
@@ -313,6 +329,9 @@ function aloneNow() {
     to = placeOfPart(now),
     from = part && former ? placeOfPart(former) : to,
     [x, y, z, w, h, d, far] = to.map((v, i) => mix(from[i], v, swap)),
+    // One fades out before the other one is halfway in: two at once would only be a tangle.
+    leaves = Solids.smooth(0, 0.6, swap),
+    comes = 1 - Solids.smooth(0.45, 1, swap),
     names = new Set(seenWith(now)),
     before = new Set(part && former ? seenWith(former) : seenWith(now));
   return {
@@ -320,8 +339,8 @@ function aloneNow() {
     zoom: { at: [x, y, z], half: [w, h, d], far, k: near },
     gone: ({ rides, aside }) => {
       if (aside && now !== "board") return near;
-      if (names.has(rides)) return before.has(rides) ? 0 : 1 - swap;
-      return before.has(rides) ? swap : near;
+      if (names.has(rides)) return before.has(rides) ? 0 : comes;
+      return before.has(rides) ? leaves : near;
     },
     opened: { key: now, k: scene.opened },
     acts: { ...act.slides, open: scene.opened },
@@ -395,7 +414,8 @@ function placeCallouts() {
     under = reading.offsetTop + reading.offsetHeight + 56 * k,
     left = parseFloat(getComputedStyle(reading).left),
     gutter = { left, right: beside ? box.offsetWidth + 28 * k : left },
-    top = { left: under, right: beside ? under : 70 * k };
+    vitals = $("vitals"), // hidden, it takes no place
+    top = { left: under, right: beside ? under : Math.max(70, vitals.offsetHeight / k + 70) * k };
   for (const side of ["left", "right"]) {
     const items = [...callouts.children]
       .filter((item) => item.className.includes(side))
@@ -501,10 +521,7 @@ function openCover(opens) {
 function renderCover() {
   const button = $("open-part");
   button.setAttribute("aria-pressed", scene.wantsOpen);
-  setText(
-    button,
-    scene.wantsOpen ? L("Cerrarla", "Close it") : L("Ver qué tiene adentro", "See what is inside"),
-  );
+  setText(button, scene.wantsOpen ? L("Cerrar", "Close it") : L("Ver el interior", "See what is inside"));
   const tags = scene.part ? PARTS[scene.part].tags : [];
   $("tags").replaceChildren(
     ...tags.map(([name, , key]) =>
@@ -571,9 +588,14 @@ function show(name) {
   scene.view = name;
   mark($("views"), "view", name);
   setText($("view-note"), VIEWS[name].note);
+  $("ahora").toggleAttribute("data-diagram", name === "diagram");
+  $("diagram").toggleAttribute("hidden", name !== "diagram");
+  if (S.config) renderDiagram();
   renderCallouts();
   settle(VIEWS[name]);
 }
+/** Whether the plan takes the place of the drawing, and there is nothing to draw. */
+const isPlan = () => scene.view === "diagram" && !scene.near && !scene.goal;
 onPick($("views"), "view", show);
 
 let drag = null;
@@ -643,7 +665,8 @@ function redraw() {
 let awake = false,
   lastFrame = 0,
   onScreen = true;
-const watching = () => (motionOn() || pretending?.playing) && looking() && onScreen && !$("ahora").hidden;
+const watching = () =>
+  (motionOn() || pretending?.playing) && looking() && onScreen && !$("ahora").hidden && !isPlan();
 /** What is true now, for when nothing moves. */
 function drawStill() {
   redraw();
@@ -700,9 +723,11 @@ new IntersectionObserver(([entry]) => {
 function startScene() {
   scene.drawing = Engine.start(view);
   if (!scene.drawing) {
+    // This browser cannot draw it in three dimensions: there is still the plan.
     view.hidden = true;
     leaders.setAttribute("hidden", "");
     $("views").hidden = true;
+    show("diagram");
     return;
   }
   scene.drawing.onback = () => {

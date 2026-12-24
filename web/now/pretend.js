@@ -32,6 +32,8 @@ function pretend(who) {
     scrollTo({ top: 0, behavior: "instant" });
     $("ahora").dataset.pretend = who.box.id;
     who.box.hidden = false;
+    $("ahora").removeAttribute("data-diagram");
+    $("diagram").setAttribute("hidden", "");
     scene.view = "pretend";
   }
   Object.assign(scene, { held: false, focus: { at: [38, 98, 143], near: 0 } });

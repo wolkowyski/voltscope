@@ -28,14 +28,17 @@ pub struct Moment {
     pub load: f64,
     /// Of the battery. Only some of the answers bring it.
     pub battery: Option<f64>,
+    /// Not kept before 1.1.
+    pub hertz: Option<f64>,
 }
 
 impl Moment {
     /// The time goes from the beginning of the day: the file already says which one it is.
     fn text(&self) -> String {
-        let battery = self.battery.map(|v| format!("{v:.1}")).unwrap_or_default();
+        let one = |v: Option<f64>| v.map(|v| format!("{v:.1}")).unwrap_or_default();
+        let (battery, hertz) = (one(self.battery), one(self.hertz));
         format!(
-            "{},{:.0},{:.0},{:.0},{battery}",
+            "{},{:.0},{:.0},{:.0},{battery},{hertz}",
             self.at % DAY,
             self.input,
             self.output,
@@ -45,8 +48,10 @@ impl Moment {
 
     fn parse(line: &str, day: u64) -> Option<Self> {
         let fields: Vec<&str> = line.split(',').collect();
-        let &[at, input, output, load, battery] = &fields[..] else {
-            return None;
+        let (at, input, output, load, battery, hertz) = match fields[..] {
+            [at, input, output, load, battery] => (at, input, output, load, battery, ""),
+            [at, input, output, load, battery, hertz] => (at, input, output, load, battery, hertz),
+            _ => return None,
         };
         let at = at.parse::<u64>().ok().filter(|at| *at < DAY)?;
         Some(Self {
@@ -55,14 +60,15 @@ impl Moment {
             output: output.parse().ok()?,
             load: load.parse().ok()?,
             battery: battery.parse().ok(),
+            hertz: hertz.parse().ok(),
         })
     }
 
-    /// `[ms, input, output, load, battery]`
+    /// `[ms, input, output, load, battery, hertz]`
     pub fn json(&self) -> String {
-        let battery = json::number(self.battery, 1);
+        let [battery, hertz] = [self.battery, self.hertz].map(|v| json::number(v, 1));
         format!(
-            "[{},{:.0},{:.0},{:.0},{battery}]",
+            "[{},{:.0},{:.0},{:.0},{battery},{hertz}]",
             self.at, self.input, self.output, self.load
         )
     }
@@ -255,6 +261,7 @@ mod tests {
             output: 220.0,
             load: 20.0,
             battery: at.is_multiple_of(2_000).then_some(13.7),
+            hertz: (at > 1_000).then_some(49.7),
         }
     }
 

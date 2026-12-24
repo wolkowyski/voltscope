@@ -6,9 +6,9 @@ const outletNames = () => S.config.outlets.split("|");
 const outletPlate = () =>
   [
     L("Blanca, sin batería", "White, without battery"),
-    L("Negra de arriba", "Black, upper"),
-    L("Negra de abajo, izquierda", "Black, lower left"),
-    L("Negra de abajo, derecha", "Black, lower right"),
+    L("Negra superior", "Black, upper"),
+    L("Negra inferior izquierda", "Black, lower left"),
+    L("Negra inferior derecha", "Black, lower right"),
   ].map((name, i) =>
     el(
       "label",
@@ -23,7 +23,16 @@ const outletPlate = () =>
     ),
   );
 $("outlet-plate").append(...outletPlate());
-const TOPICS = ["notice_outage", "notice_range", "notice_correction", "notice_load", "notice_silent"];
+const TOPICS = [
+  "notice_outage",
+  "notice_range",
+  "notice_correction",
+  "notice_load",
+  "notice_silent",
+  "notice_dates",
+];
+/** The dates and the months of what was bought. */
+const PAPERS = ["bought", "warranty", "battery_warranty", "battery_life"];
 let startsAlone = null, // with Windows: only the PC knows
   since = null; // the first moment that is kept
 /** Each group: its drawing, its name and how it is now, in a few words. */
@@ -31,12 +40,22 @@ const PANES = {
   tomas: [
     "plug",
     L("Tomas", "Outlets"),
-    () => outletNames().filter(Boolean).join(", ") || L("Sin cargar", "Not filled in"),
+    () => outletNames().filter(Boolean).join(", ") || L("Sin completar", "Not filled in"),
   ],
   ups: [
     "battery",
     L("Tu UPS", "Your UPS"),
     () => L(`${MODEL?.name ?? "Otro"}, ${MOST_W} W`, `${MODEL?.name ?? "Another"}, ${MOST_W} W`),
+  ],
+  compra: [
+    "paper",
+    L("Compra y garantías", "Purchase and warranties"),
+    () => {
+      const next = termsOf(S.config)
+        .filter(({ to }) => to > Date.now())
+        .sort((a, b) => a.to - b.to)[0];
+      return next ? `${next.name}: ${dayOf(next.to)}` : L("Sin fechas", "No dates");
+    },
   ],
   tension: [
     "gauge",
@@ -69,12 +88,12 @@ const PANES = {
       startsAlone == null
         ? ""
         : startsAlone
-          ? L("Arranca con la PC", "Starts with the PC")
-          : L("No arranca solo", "Does not start by itself"),
+          ? L("Se inicia con la PC", "Starts with the PC")
+          : L("Inicio manual", "Does not start by itself"),
   ],
   celular: [
     "phone",
-    L("Celular", "Phone"),
+    L("Teléfono", "Phone"),
     () =>
       !S.config.phone
         ? L("Apagado", "Off")
@@ -101,7 +120,7 @@ const PANES = {
           )
         : L("En esta PC", "On this PC"),
   ],
-  ayuda: ["help", L("Ayuda", "Help"), () => L("Qué quiere decir cada cosa", "What each thing means")],
+  ayuda: ["help", L("Ayuda", "Help"), () => L("Significado de cada dato", "What each thing means")],
 };
 const FROM_FAR = ["apariencia", "ayuda"]; // what another device can see
 const panes = Object.keys(PANES).filter((name) => !remote || FROM_FAR.includes(name));
@@ -145,7 +164,9 @@ async function fillForm() {
   outletNames().forEach((name, i) => {
     fields[`outlet${i}`].value = name;
   });
-  for (const name of ["low", "high", "tariff"]) fields[name].value = S.config[name];
+  for (const name of ["low", "high", "tariff", ...PAPERS]) fields[name].value = S.config[name];
+  fields.battery_day.value = batteries().at(-1)?.text.slice(0, 10) ?? "";
+  renderTerms();
   renderGauge();
   for (const name of ["notices", ...TOPICS]) fields[name].checked = S.config[name] === "on";
   fields.figure.checked = S.config.plain_icon === "off";
@@ -166,7 +187,7 @@ async function send(path, body = "") {
     return answer.ok ? "" : await answer.text();
   } catch {
     return L(
-      "VoltScope no contesta, así que no se guardó.",
+      "VoltScope no responde, por lo que no se guardó.",
       "VoltScope does not answer, so it was not saved.",
     );
   }
@@ -180,7 +201,14 @@ function changeOf({ name, value, checked }, all = fields) {
   }
   if (name === "autostart") return ["/autostart", onOff(checked)];
   if (name === "figure") return ["/config", `plain_icon=${onOff(!checked)}`];
-  if (["low", "high", "tariff"].includes(name)) return ["/config", `${name}=${value}`];
+  if (["low", "high", "tariff", ...PAPERS].includes(name)) return ["/config", `${name}=${value}`];
+  if (name === "battery_day") {
+    // It is the day of the one that is there now: the ones before stay as they are.
+    const all = batteries(),
+      last = all.pop(),
+      text = `${value} ${last?.name ?? ""}`.trim();
+    return ["/config", `batteries=${[...all.map((b) => b.text), text].join("|")}`];
+  }
   return ["/config", `${name}=${onOff(checked)}`];
 }
 form.addEventListener("submit", (e) => e.preventDefault());
@@ -194,6 +222,7 @@ form.addEventListener("change", async (e) => {
   followNotices();
   const why = await send(...changeOf(e.target));
   if (e.target.name === "autostart" && !why) startsAlone = e.target.checked;
+  if (why && e.target.type === "date") e.target.focus();
   tellSaved(why);
 });
 $("gauge-set").addEventListener("click", async () => {
@@ -201,7 +230,7 @@ $("gauge-set").addEventListener("click", async () => {
   tellSaved(
     watts > 0
       ? await tellMeter(watts)
-      : L("Escribí cuántos watts marca el medidor.", "Write how many watts the meter says."),
+      : L("Escribe cuántos watts indica el medidor.", "Write how many watts the meter says."),
   );
 });
 $("gauge-off").addEventListener("click", async () => tellSaved(await send("/config", "gauge=")));
@@ -216,7 +245,7 @@ $("gauge-ask").addEventListener("click", async () => {
   tellSaved(
     "",
     L(
-      `WattScope estima ${watts} W para la PC. Sumale los monitores y lo demás que cuelgue del UPS.`,
+      `WattScope estima ${watts} W para la PC. Hay que sumar los monitores y los demás equipos conectados al UPS.`,
       `WattScope estimates ${watts} W for the PC. Add the monitors and whatever else hangs from the UPS.`,
     ),
   );
@@ -263,17 +292,17 @@ async function askKept() {
     tally(
       L("Desde", "Since"),
       since ? new Date(since).toLocaleDateString(LOCALE) : L("Hoy", "Today"),
-      since ? L(`A las ${clock(since)}`, `At ${clock(since)}`) : "",
+      since ? L(`Desde las ${clock(since)}`, `At ${clock(since)}`) : "",
     ),
     tally(
       L("Medido", "Measured"),
-      measured ? duration(measured * 1000) : L("Nada todavía", "Nothing yet"),
+      measured ? duration(measured * 1000) : L("Sin mediciones", "Nothing yet"),
       L("Con VoltScope abierto", "With VoltScope open"),
     ),
     tally(
       L("Eventos", "Events"),
       nf0.format(S.events.length),
-      L("Cortes, bajas, subas y demás", "Outages, low, high and the rest"),
+      L("Cortes, tensión alta o baja y otros", "Outages, low, high and the rest"),
     ),
   );
   renderSide();
@@ -292,7 +321,7 @@ function copySaid(text) {
   if (!days.length) return L("No tiene mediciones, solo ajustes.", "It has no measurements, only settings.");
   const [from, to] = [Math.min(...days), Math.max(...days)].map((ms) => dayOf(ms));
   return L(
-    `Tiene lo medido del ${from} al ${to}, con ${count(events, "evento", "eventos")}. Se suma a lo de esta PC sin repetir nada, y los ajustes pasan a ser los de la copia.`,
+    `Contiene lo medido del ${from} al ${to}, con ${count(events, "evento", "eventos")}. Se suma a lo de esta PC sin duplicados, y los ajustes pasan a ser los de la copia.`,
     `It has what was measured from ${from} to ${to}, with ${count(events, "event", "events")}. It adds to what is on this PC without repeating anything, and the settings become the ones of the copy.`,
   );
 }
@@ -356,7 +385,7 @@ const explained = () =>
   Object.keys(TRUST).map((trust) => el("li", {}, trustMark(trust), el("span", {}, TRUST[trust][1])));
 $("trust-key").append(...explained());
 $("help").append(
-  el("h3", {}, L("Cuánto creerle a cada dato", "How much to believe each figure")),
+  el("h3", {}, L("Confiabilidad de cada dato", "How much to believe each figure")),
   el("ul", { className: "key" }, explained()),
   el("h3", {}, L("Los colores", "The colours")),
   el(
@@ -366,26 +395,30 @@ $("help").append(
       ["low", L("Tensión baja", "Low voltage")],
       ["normal", "Normal"],
       ["high", L("Tensión alta", "High voltage")],
-      ["outage", L("Sin luz, o algo que hay que mirar", "No power, or something to look at")],
+      ["outage", L("Sin energía, o una alerta", "No power, or something to look at")],
       ["battery", L("La batería", "The battery")],
     ].map(([tone, text]) => el("li", { data: { tone } }, el("i", { className: "swatch" }), text)),
   ),
-  el("h3", {}, L("Si algo no anda", "If something does not work")),
+  el("h3", {}, L("Solución de problemas", "If something does not work")),
   el(
     "ul",
     { className: "plain-list" },
     [
       L(
-        "Si dice «UPS desconectado», revisá el cable USB en los dos extremos y probá otro puerto de atrás de la PC.",
+        "Si aparece «UPS desconectado», revisa el cable USB en ambos extremos y prueba otro puerto trasero de la PC.",
         "If it says «UPS disconnected», check the USB cable at both ends and try another port at the back of the PC.",
       ),
       L(
-        "Si se corta seguido, casi siempre es el cable. En Datos, «Conexión USB» cuenta cuántas veces se cayó.",
+        "Si la conexión se interrumpe con frecuencia, la causa más común es el cable. En Datos, «Conexión USB» cuenta las desconexiones.",
         "If it drops often, it is almost always the cable. In Data, «USB connection» counts how many times it dropped.",
       ),
       L(
-        "Si el UPS está prendido pero sus tomas no tienen tensión, fijate si no saltó su fusible: se aprieta para que vuelva.",
+        "Si el UPS está encendido pero sus tomas no tienen tensión, comprueba el fusible: se presiona para restablecerlo.",
         "If the UPS is on but its outlets have no voltage, check whether its fuse tripped: it is pressed to bring it back.",
+      ),
+      L(
+        "Para que la PC se encienda sola al volver la energía, activa «Restore on AC Power Loss» en la configuración del BIOS. El nombre cambia según el fabricante.",
+        "For the PC to turn on by itself when the power comes back, enable «Restore on AC Power Loss» in the BIOS setup. Its name depends on the maker.",
       ),
     ].map((text) => el("li", {}, text)),
   ),

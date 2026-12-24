@@ -85,6 +85,48 @@
     position: static;
     margin: 1.25rem 1rem 0;
   }
+  .against {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(4.5rem, auto);
+    padding: 0.25rem 1rem 0.75rem;
+  }
+  .against-row {
+    gap: 0.35rem 1rem;
+  }
+  .against-row > span:first-child {
+    grid-column: 1 / -1;
+  }
+  .against-names > span:first-child {
+    display: none;
+  }
+  .against-hours {
+    padding: 0.75rem 1rem 0.5rem;
+  }
+  .vitals {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem 1.5rem;
+    margin: 1rem 1rem 0;
+  }
+  .vitals button {
+    grid-template-columns: auto auto;
+    column-gap: 0.5rem;
+  }
+  .vitals .icon {
+    display: none;
+  }
+  #ahora[data-diagram]:not([data-part]) .stage {
+    height: auto;
+    padding: 0;
+  }
+  .diagram {
+    order: 1;
+    flex: none;
+    margin-top: 1.25rem;
+    padding: 0 0.5rem;
+    max-width: 30rem;
+    align-self: center;
+  }
   .figure {
     font-size: 4.25rem;
   }

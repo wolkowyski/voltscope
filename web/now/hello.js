@@ -119,29 +119,29 @@ function liveOf(name) {
       fmtV(r.input),
       r.input >= 50
         ? L(`ahora, tensión ${inputNow().name}`, `now, voltage: ${inputNow().name}`)
-        : L("ahora, no hay luz", "now, there is no power"),
+        : L("ahora, sin energía", "now, there is no power"),
     ],
     coil: () =>
       by
         ? [
             `${signed(by)} V`,
             L(
-              `ahora: la está ${by > 0 ? "subiendo" : "bajando"}`,
+              `ahora: la está ${by > 0 ? "elevando" : "reduciendo"}`,
               `now: it is ${by > 0 ? "raising" : "lowering"} it`,
             ),
           ]
-        : ["0 V", L("ahora: no hace falta corregir", "now: there is no need to correct")],
+        : ["0 V", L("ahora: no necesita corregir", "now: there is no need to correct")],
     outlets: () => [fmtV(r.output), L("ahora, en las tomas negras", "now, at the black outlets")],
     battery: () => [
       fmtV1(S.now.volts),
       isOpen("outage")
-        ? L("ahora, trabajando", "now, working")
-        : L("ahora, y es la del cargador", "now, and it is the one of the charger"),
+        ? L("ahora, en uso", "now, working")
+        : L("ahora: es la del cargador", "now, and it is the one of the charger"),
     ],
     front: () => [
       S.now.extras ? duration(S.now.extras.runtime * 1000) : "—",
       L(
-        "de autonomía, según el UPS. No mira cuánto consumís",
+        "de autonomía, según el UPS. No tiene en cuenta el consumo",
         "of runtime, according to the UPS. It does not look at how much you use",
       ),
     ],
@@ -201,10 +201,7 @@ function renderYours() {
   for (const [name, value] of Object.entries({ low, high, tariff })) fill(name, value);
   yoursForm.elements.autostart.checked = !!startsAlone;
   yoursForm.elements.autostart.disabled = startsAlone == null;
-  setText(
-    $("yours-phone"),
-    S.config.phone ? L("Ver el código", "See the code") : L("Activarlo", "Turn it on"),
-  );
+  setText($("yours-phone"), S.config.phone ? L("Ver el código", "See the code") : L("Activar", "Turn it on"));
   for (const [name, volts] of Object.entries({ low, high }))
     $("yours-range").style.setProperty(`--${name}-at`, placeOf(volts, UPS_LOW, UPS_HIGH));
 }
@@ -226,7 +223,7 @@ function renderHello() {
     $("hello-more"),
     by
       ? L(
-          `El UPS la ${by > 0 ? "sube" : "baja"} a ${fmtV(r.output)} para tus equipos.`,
+          `El UPS la ${by > 0 ? "eleva" : "reduce"} a ${fmtV(r.output)} para los equipos.`,
           `The UPS ${by > 0 ? "raises" : "lowers"} it to ${fmtV(r.output)} for your devices.`,
         )
       : "",
@@ -234,7 +231,7 @@ function renderHello() {
   setText(
     $("hello-say"),
     r
-      ? L("llegan ahora mismo a tu casa", "are reaching your home right now")
+      ? L("llegan en este momento a la red de tu casa", "are reaching your home right now")
       : L("Qué tensión llega a tu casa", "What voltage reaches your home"),
   );
   renderHorizon();

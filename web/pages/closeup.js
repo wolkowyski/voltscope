@@ -42,17 +42,17 @@ function changesOf(points) {
       found.push([
         before,
         L(
-          `El UPS no contesta por ${duration(t - before)}`,
+          `El UPS no responde durante ${duration(t - before)}`,
           `The UPS does not answer for ${duration(t - before)}`,
         ),
       ]);
-    if (was >= 50 && input < 50) say(L("Se corta la luz", "The power goes out"));
+    if (was >= 50 && input < 50) say(L("Se corta la energía", "The power goes out"));
     else if (was < 50 && input >= 50)
-      say(L(`Vuelve la luz, con ${fmtV(input)}`, `The power is back, with ${fmtV(input)}`));
+      say(L(`Vuelve la energía, con ${fmtV(input)}`, `The power is back, with ${fmtV(input)}`));
     else if (Math.abs(input - was) >= LEAP)
       say(
         L(
-          `La entrada ${input < was ? "cae" : "salta"} de ${nf0.format(was)} a ${fmtV(input)}`,
+          `La entrada ${input < was ? "cae" : "sube"} de ${nf0.format(was)} a ${fmtV(input)}`,
           `The input ${input < was ? "drops" : "jumps"} from ${nf0.format(was)} to ${fmtV(input)}`,
         ),
       );
@@ -64,10 +64,10 @@ function changesOf(points) {
       say(
         helps !== "same"
           ? L(
-              `El UPS empieza a ${helps === "up" ? "subirla: le suma" : "bajarla: le saca"} ${by}`,
+              `El UPS empieza a ${helps === "up" ? "elevarla: suma" : "reducirla: resta"} ${by}`,
               `The UPS begins to ${helps === "up" ? "raise it: it adds" : "lower it: it takes away"} ${by}`,
             )
-          : L("El UPS la deja pasar como viene", "The UPS lets it through as it comes"),
+          : L("El UPS la deja pasar sin cambios", "The UPS lets it through as it comes"),
       );
     if (spent && spends && Math.abs(spends[1] - spent[1]) >= LEAP_W)
       say(
@@ -220,8 +220,8 @@ function pointAt(ms) {
 
 const CLOSEUP_FIGURES = {
   at: L("Momento", "Moment"),
-  in: L("Entra", "Comes in"),
-  out: L("Sale", "Goes out"),
+  in: L("Entrada", "Comes in"),
+  out: L("Salida", "Goes out"),
   watts: L("Consumo", "Consumption"),
   battery: L("Batería", "Battery"),
 };
@@ -269,7 +269,7 @@ function renderCloseup() {
       ? ""
       : now[1] >= 50
         ? L("La del cargador", "The one of the charger")
-        : L("Trabajando", "Working"),
+        : L("En uso", "Working"),
   );
   scrub.value = at - closeup.from;
   scrub.setAttribute("aria-valuetext", `${offsetOf(at - zero)}, ${clock(at, true)}`);
@@ -313,7 +313,7 @@ async function lookAround(ms, at = ms) {
 /** Of something that happened, or of any other moment. */
 async function openCloseup(ms, event = null) {
   Object.assign(closeup, { event, zero: ms, from: ms - SIDE, points: [], at: ms });
-  setText($("closeup-title"), event ? TITLES[event.kind] : L("De cerca", "Close up"));
+  setText($("closeup-title"), event ? TITLES[event.kind] : L("Detalle", "Close up"));
   setText($("closeup-when"), event ? `${when(ms)}. ${tellEvent(event)}` : when(ms));
   $("closeup-ends").hidden = !event || untilOf(event) - event.start < SIDE;
   $("closeup-replay").hidden = event?.kind !== "outage" || isGoing(event) || !scene.drawing;

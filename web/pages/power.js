@@ -3,7 +3,7 @@
 const METERS = [
   {
     fact: "used",
-    name: L("De todo lo que puede dar", "Of all that it can give"),
+    name: L("Sobre la capacidad total", "Of all that it can give"),
     unit: "%",
     full: 100,
     marks: [0, 20, 40, 60, 80, 100],
@@ -26,9 +26,17 @@ const METERS = [
     now: (r) => wattsOf(r.load, r.output)?.map((w) => w / USUAL_FACTOR),
   },
 ];
-/** How close to the limit: it gives its colour to everything that talks about the consumption. */
+/** How close to the limit: green, from half of it yellow, orange, and red for the last tenth, where it is also told. */
 const loadTone = (share) =>
-  share == null ? "quiet" : share >= 1 ? "outage" : share >= 0.8 ? "high" : "normal";
+  share == null
+    ? "quiet"
+    : share >= 0.9
+      ? "outage"
+      : share >= 0.8
+        ? "high"
+        : share >= 0.5
+          ? "battery"
+          : "normal";
 const roundTen = (v) => Math.round(v / 10) * 10;
 $("own-factor").append(`× ${nf1.format(OWN_FACTOR)}`);
 $("meters").append(
@@ -72,18 +80,15 @@ function roomSaid(watts) {
   const left = MOST_W - watts[1];
   if (left <= 0)
     return L(
-      "Estás en el límite: si se corta la luz, el UPS se puede apagar.",
+      "El UPS está en su límite: en un corte se puede apagar.",
       "You are at the limit: if the power goes out, the UPS may turn off.",
     );
   if (watts[1] / MOST_W >= 0.8)
     return L(
-      `Te quedan unos ${fmtW(left)}. Sumar algo grande puede apagar el UPS en un corte.`,
+      `Quedan unos ${fmtW(left)}. Conectar un equipo de alto consumo puede apagar el UPS en un corte.`,
       `About ${fmtW(left)} are left. Adding something big could turn the UPS off in an outage.`,
     );
-  return L(
-    `Te quedan unos ${fmtW(left)} antes del límite.`,
-    `About ${fmtW(left)} are left before the limit.`,
-  );
+  return L(`Quedan unos ${fmtW(left)} antes del límite.`, `About ${fmtW(left)} are left before the limit.`);
 }
 
 /* What it adds up to. */
@@ -128,14 +133,14 @@ function renderSpent() {
         : "",
     ),
     tally(
-      L("El pico de hoy", "The peak of today"),
+      L("Pico de hoy", "The peak of today"),
       today.peak ? `≈ ${fmtW(today.peak.v)}` : "—",
       today.peak ? L(`Cerca de las ${clock(today.peak.at)}`, `Around ${clock(today.peak.at)}`) : "",
       today.peak && today.peak.v >= MOST_W * 0.8 ? loadTone(today.peak.v / MOST_W) : null,
     ),
     tally(L("Este mes", "This month"), ...usedSaid(month)),
     tally(
-      L("A este ritmo, el mes", "At this pace, the month"),
+      L("Proyección del mes", "At this pace, the month"),
       ...(rest
         ? usedSaid({ used: rest, usedFor: 1 })
         : ["—", L("Hace falta un día de mediciones", "It takes a day of measurements")]),
@@ -202,9 +207,7 @@ function plotWatts(canvas, { from, to, bars, step, average, hover, shown = 1 }) 
       left = Math.max(x(at) - wide / 2, pad.l),
       width = Math.min(x(at) + wide / 2, right) - left,
       height = (end - y(usual)) * shown;
-    pen.fillStyle = colourOf(
-      { quiet: "ink", normal: "normal", high: "high", outage: "outage" }[loadTone(usual / MOST_W)],
-    );
+    pen.fillStyle = colourOf(`fill-${loadTone(usual / MOST_W)}`);
     pen.globalAlpha = !near || near === bar ? 1 : 0.45;
     pen.beginPath();
     pen.roundRect(left, end - height, width, height, [3 * k, 3 * k, 0, 0]);
@@ -214,7 +217,7 @@ function plotWatts(canvas, { from, to, bars, step, average, hover, shown = 1 }) 
     pen.fillRect(left, y(peak) - k, width, 2 * k);
   }
   pen.globalAlpha = 1;
-  drawLimit(paper, MOST_W, "outage", L(`${MOST_W} W, lo máximo que da`, `${MOST_W} W, the most it gives`));
+  drawLimit(paper, MOST_W, "outage", L(`${MOST_W} W, máximo del UPS`, `${MOST_W} W, the most it gives`));
   if (average && shown === 1) {
     pen.strokeStyle = colourOf("ink");
     pen.setLineDash([2 * k, 4 * k]);
@@ -240,7 +243,7 @@ const plotPower = profile(
     const [from, to] = [at - HALF_HOUR / 2, at + HALF_HOUR / 2].map((t) => clock(t)),
       used = fmtKwh((usual * seconds) / 3600);
     return L(
-      `${from} a ${to}: ≈ ${fmtW(usual)}, pico de ${fmtW(peak)}. Gastaste ${used}`,
+      `${from} a ${to}: ≈ ${fmtW(usual)}, pico de ${fmtW(peak)}. Consumo: ${used}`,
       `${from} to ${to}: ≈ ${fmtW(usual)}, peak of ${fmtW(peak)}. You used ${used}`,
     );
   },
@@ -252,7 +255,7 @@ function powerSaid() {
     { used, usedFor, peak } = sumUp(spent, [], from, now);
   if (!usedFor)
     return L(
-      "Todavía no hay consumo medido en este tiempo.",
+      "Todavía no hay consumo medido en este período.",
       "There is no consumption measured in this time yet.",
     );
   const usual = (used[1] / usedFor) * 3600,
@@ -261,11 +264,11 @@ function powerSaid() {
       : "";
   if (powerSpan === 1)
     return L(
-      `Usaste ${fmtW(usual)} en promedio. Lo más alto fueron ${fmtW(peak.v)}, cerca de las ${clock(peak.at)}: un ${nf0.format(shareOf(peak.v))} % de lo que da el UPS.`,
+      `Promedio de ${fmtW(usual)}. El máximo fue de ${fmtW(peak.v)}, cerca de las ${clock(peak.at)}: un ${nf0.format(shareOf(peak.v))} % de la capacidad del UPS.`,
       `You used ${fmtW(usual)} on average. The highest was ${fmtW(peak.v)}, around ${clock(peak.at)}: ${nf0.format(shareOf(peak.v))} % of what the UPS gives.`,
     );
   return L(
-    `Gastaste ${fmtKwh(used[1])}${money}, en ${duration(usedFor * 1000)} medidos. Mientras está prendido, ${fmtW(usual)} en promedio.`,
+    `Consumo de ${fmtKwh(used[1])}${money}, en ${duration(usedFor * 1000)} medidos. Con la PC encendida, ${fmtW(usual)} en promedio.`,
     `You used ${fmtKwh(used[1])}${money}, over ${duration(usedFor * 1000)} measured. While it is on, ${fmtW(usual)} on average.`,
   );
 }
@@ -322,11 +325,11 @@ function renderPower() {
     $("power-note"),
     powerSpan === 1
       ? L(
-          "Cada barra es media hora: hasta dónde llega son los watts de lo que está en las tomas negras. Rayado, la PC estaba apagada o VoltScope cerrado.",
+          "Cada barra equivale a media hora, y su altura, a los watts de lo conectado a las tomas negras. En las zonas rayadas, la PC estaba apagada o VoltScope cerrado.",
           "Each bar is half an hour: how high it gets are the watts of what is in the black outlets. Hatched, the PC was off or VoltScope closed.",
         )
       : L(
-          "Cada barra es un día: su altura es la energía que gastaste, lo mismo que cobra la distribuidora. Solo cuenta mientras la PC está prendida y VoltScope abierto.",
+          "Cada barra es un día, y su altura, la energía consumida, la misma que factura la distribuidora. Solo se cuenta con la PC encendida y VoltScope abierto.",
           "Each bar is a day: its height is the energy that you used, the same thing that is on your bill. It only counts while the PC is on and VoltScope is open.",
         ),
   );
@@ -348,12 +351,12 @@ const GAUGES = [0.4, 2.5];
 async function tellMeter(watts) {
   const now = wattsNow();
   if (!now)
-    return L("Ahora no hay lectura del UPS para comparar.", "There is no reading of the UPS now to compare.");
+    return L("No hay una lectura del UPS para comparar.", "There is no reading of the UPS now to compare.");
   const plain = now[1] / (Number(S.config.gauge) || 1),
     gauge = watts / plain;
   if (!(gauge >= GAUGES[0] && gauge <= GAUGES[1]))
     return L(
-      `Está muy lejos de los ${fmtW(plain)} que da la cuenta. Fijate que el medidor esté entre la pared y el UPS, y que marque watts.`,
+      `Está muy lejos de los ${fmtW(plain)} calculados. Comprueba que el medidor esté entre la pared y el UPS, y que indique watts.`,
       `It is too far from the ${fmtW(plain)} that were worked out. Check that the meter is between the wall and the UPS, and that it says watts.`,
     );
   return send("/config", `gauge=${gauge.toFixed(3)}`);
@@ -364,11 +367,11 @@ function renderGauge() {
     $("gauge-said"),
     gauge
       ? L(
-          `Ajustada con tu medidor: ${gauge > 1 ? "suma" : "saca"} un ${nf0.format(Math.abs(gauge - 1) * 100)} %. El margen baja al ${DOUBT_LESS * 100} %.`,
+          `Ajustado con un medidor: ${gauge > 1 ? "suma" : "resta"} un ${nf0.format(Math.abs(gauge - 1) * 100)} %. El margen baja al ${DOUBT_LESS * 100} %.`,
           `Corrected with your meter: it ${gauge > 1 ? "adds" : "takes away"} ${nf0.format(Math.abs(gauge - 1) * 100)} %. The margin goes down to ${DOUBT_LESS * 100} %.`,
         )
       : L(
-          `Sin ajustar. El margen es de un ${DOUBT * 100} % para cada lado.`,
+          `Sin ajustar. El margen es del ${DOUBT * 100} % en ambos sentidos.`,
           `Not corrected. The margin is ${DOUBT * 100} % to each side.`,
         ),
   );

@@ -159,7 +159,7 @@ pub fn ask(port: u16) -> Result<(), String> {
     const PATIENCE_MS: u32 = 20_000;
     let refused = || {
         crate::say!(
-            "Windows no agregó el permiso. Podés probar de nuevo.",
+            "Windows no agregó el permiso. Se puede intentar de nuevo.",
             "Windows did not add the permission. You can try again."
         )
     };

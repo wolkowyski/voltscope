@@ -135,6 +135,7 @@
 /* It goes where what there is to know of a part does. */
 .lab-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
 }
@@ -144,6 +145,9 @@
 }
 #ahora[data-pretend="lab"] .stage {
   height: max(34rem, calc(100svh - var(--bar)));
+}
+.lab.part > * {
+  min-width: 0;
 }
 .lab.part {
   padding: 1.25rem 2rem 0.5rem;

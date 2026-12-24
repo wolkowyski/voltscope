@@ -44,9 +44,14 @@ impl Range {
         self.average += (other.average - self.average) * share;
     }
 
-    fn text(&self) -> String {
+    /// The volts of the mains come in steps of 2, and the ones of the battery in tenths.
+    fn text(&self, tenths: bool) -> String {
         let Self { low, average, high } = self;
-        format!("{low:.0},{average:.1},{high:.0}")
+        if tenths {
+            format!("{low:.1},{average:.2},{high:.1}")
+        } else {
+            format!("{low:.0},{average:.1},{high:.0}")
+        }
     }
 
     fn parse(fields: &[f64]) -> Option<Self> {
@@ -57,6 +62,11 @@ impl Range {
     }
 }
 
+/// What is kept of each stretch besides what came in.
+const FIGURES: usize = 4;
+/// From here on, their tenths count.
+const TENTHS: usize = 2;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stretch {
     /// Seconds since 1970, a multiple of `STEP`.
@@ -64,10 +74,9 @@ pub struct Stretch {
     /// How long it was measured.
     pub seconds: f64,
     pub input: Range,
-    /// The first version did not keep it.
-    pub output: Option<Range>,
-    /// How much of the UPS was used, as it says it. Kept since 0.3.
-    pub load: Option<Range>,
+    /// The output, which the first version did not keep; how much of the UPS was used, as it says it, since 0.3; and the
+    /// hertz and the volts of the battery, since 1.1.
+    pub more: [Option<Range>; FIGURES],
 }
 
 impl Stretch {
@@ -80,11 +89,7 @@ impl Stretch {
         };
         self.seconds = seconds;
         self.input.add(&other.input, share);
-        let more = [
-            (&mut self.output, other.output),
-            (&mut self.load, other.load),
-        ];
-        for (own, other) in more {
+        for (own, other) in self.more.iter_mut().zip(other.more) {
             match (own, other) {
                 (Some(own), Some(other)) => own.add(&other, share),
                 (own, other) => *own = own.or(other),
@@ -92,37 +97,62 @@ impl Stretch {
         }
     }
 
-    fn text(&self) -> String {
-        let more = [self.output, self.load].into_iter().flatten();
-        let more: String = more.map(|range| format!(",{}", range.text())).collect();
+    /// `none`: what goes in the place of a figure that is not known, when there are others after it.
+    fn written(&self, none: &str) -> String {
+        let known = self.more.iter().rposition(Option::is_some);
+        let more = self.more.iter().take(known.map_or(0, |last| last + 1));
+        let more = more.enumerate().map(|(i, range)| match range {
+            Some(range) => format!(",{}", range.text(i >= TENTHS)),
+            None => format!(",{none}").repeat(3),
+        });
         format!(
-            "{},{:.0},{}{more}",
+            "{},{:.0},{}{}",
             self.start,
             self.seconds,
-            self.input.text()
+            self.input.text(false),
+            more.collect::<String>()
         )
     }
 
+    fn text(&self) -> String {
+        self.written("")
+    }
+
     fn parse(line: &str) -> Option<Self> {
-        let fields: Option<Vec<f64>> = line.split(',').map(|f| f.parse().ok()).collect();
-        let fields = fields?;
-        let (&start, &seconds) = (fields.first()?, fields.get(1)?);
-        let ranges: Option<Vec<Range>> = fields.get(2..)?.chunks(3).map(Range::parse).collect();
-        let ranges = ranges.filter(|all| (1..=3).contains(&all.len()))?;
+        let fields: Vec<&str> = line.split(',').collect();
+        let &[start, seconds, ref ranges @ ..] = &fields[..] else {
+            return None;
+        };
+        let (start, seconds) = (start.parse::<f64>().ok()?, seconds.parse().ok()?);
+        let mut input = None;
+        let mut more = [None; FIGURES];
+        if ranges.len() > 3 * (1 + FIGURES) {
+            return None;
+        }
+        for (i, three) in ranges.chunks(3).enumerate() {
+            if i > 0 && three.iter().all(|field| field.is_empty()) && three.len() == 3 {
+                continue;
+            }
+            let three: Option<Vec<f64>> = three.iter().map(|f| f.parse().ok()).collect();
+            let range = Some(Range::parse(&three?)?);
+            match i {
+                0 => input = range,
+                _ => more[i - 1] = range,
+            }
+        }
         let sane = start >= 0.0 && start % STEP as f64 == 0.0;
         sane.then_some(Self {
             start: start as u64,
             seconds,
-            input: ranges[0],
-            output: ranges.get(1).copied(),
-            load: ranges.get(2).copied(),
+            input: input?,
+            more,
         })
     }
 
-    /// `[start, seconds, lowest, average, highest]`, and the same three of the output and of the load if
-    /// they are known.
+    /// `[start, seconds, lowest, average, highest]`, and the same three of the output, the load, the hertz and the battery
+    /// as far as they are known.
     fn json(&self) -> String {
-        format!("[{}]", self.text())
+        format!("[{}]", self.written("null"))
     }
 }
 
@@ -177,9 +207,10 @@ impl History {
         }
     }
 
-    /// The input, the output and the load at a moment in milliseconds. Outages are events: with their zeros
-    /// the averages would mean nothing. Tells whether this began another stretch.
-    pub fn add(&mut self, now: u64, input: f64, output: f64, load: f64) -> bool {
+    /// What was read at a moment. Outages are events: with their zeros the averages would mean nothing. Tells whether this
+    /// began another stretch.
+    pub fn add(&mut self, moment: &Moment) -> bool {
+        let now = moment.at;
         let start = now / 1000 / STEP * STEP;
         let another = self.current.is_some_and(|c| c.start != start);
         if another {
@@ -195,9 +226,14 @@ impl History {
         let reading = Stretch {
             start,
             seconds,
-            input: Range::of(input),
-            output: Some(Range::of(output)),
-            load: Some(Range::of(load)),
+            input: Range::of(moment.input),
+            more: [
+                Some(moment.output),
+                Some(moment.load),
+                moment.hertz,
+                moment.battery,
+            ]
+            .map(|figure| figure.map(Range::of)),
         };
         match &mut self.current {
             Some(current) => current.add(&reading),
@@ -223,7 +259,7 @@ impl History {
             return;
         }
         for m in readings.iter().filter(|m| m.input >= MAINS) {
-            self.add(m.at, m.input, m.output, m.load);
+            self.add(m);
         }
         self.flush();
     }
@@ -320,21 +356,32 @@ mod tests {
         dir
     }
 
+    fn at(at: u64, input: f64, output: f64, load: f64) -> Moment {
+        Moment {
+            at,
+            input,
+            output,
+            load,
+            battery: None,
+            hertz: Some(50.0),
+        }
+    }
+
     #[test]
     fn a_stretch_keeps_its_extremes_and_its_average_after_starting_again() {
         let dir = folder("stretch");
         let mut history = History::load(dir.clone());
         for (second, volts) in [(0, 220.0), (2, 216.0), (4, 224.0)] {
-            history.add(second * 1000, volts, volts + 10.0, volts - 200.0);
+            history.add(&at(second * 1000, volts, volts + 10.0, volts - 200.0));
         }
         history.flush();
         let mut again = History::load(dir.clone());
-        again.add(6_000, 230.0, 240.0, 30.0);
-        again.add(8_000, 230.0, 240.0, 30.0);
+        again.add(&at(6_000, 230.0, 240.0, 30.0));
+        again.add(&at(8_000, 230.0, 240.0, 30.0));
         again.flush();
         let found = History::load(dir.clone()).volts;
         assert_eq!((found.len(), found[0].start, found[0].seconds), (1, 0, 6.0));
-        let (output, load) = (found[0].output.unwrap(), found[0].load.unwrap());
+        let [output, load] = [0, 1].map(|i| found[0].more[i].unwrap());
         for (range, more) in [(found[0].input, 0.0), (output, 10.0), (load, -200.0)] {
             assert_eq!((range.low - more, range.high - more), (216.0, 230.0));
             assert!((range.average - more - 223.3).abs() < 0.1, "{range:?}");
@@ -345,11 +392,13 @@ mod tests {
     #[test]
     fn what_the_former_versions_wrote_still_counts() {
         let old = Stretch::parse("300,297,214,225.1,232").unwrap();
-        assert_eq!((old.input.average, old.output), (225.1, None));
+        assert_eq!((old.input.average, old.more), (225.1, [None; 4]));
         assert_eq!(old.text(), "300,297,214,225.1,232");
         for line in [
             "600,3,194,196.0,198,220,222.0,224",
             "600,3,194,196.0,198,220,222.0,224,10,22.4,41",
+            "600,3,194,196.0,198,220,222.0,224,10,22.4,41,49.7,49.85,50.0,13.7,13.74,13.8",
+            "600,3,194,196.0,198,220,222.0,224,,,,,,,13.7,13.74,13.8",
         ] {
             assert_eq!(Stretch::parse(line).unwrap().text(), line);
         }
@@ -359,7 +408,8 @@ mod tests {
             "300,1,2,2,2,5",
             "7,1,2,2,2",
             "300,1,9,9,2",
-            "300,1,2,2,2,2,2,2,2,2,2,2,2,2",
+            "300,1,,,",
+            "300,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2",
         ] {
             assert_eq!(Stretch::parse(bad), None, "{bad:?}");
         }
@@ -370,7 +420,7 @@ mod tests {
         let dir = folder("clock");
         let mut history = History::load(dir.clone());
         for start in [600, 900, 300, 600] {
-            history.add(start * 1000, 220.0, 220.0, 10.0);
+            history.add(&at(start * 1000, 220.0, 220.0, 10.0));
         }
         history.flush();
         let starts: Vec<u64> = history.volts.iter().map(|s| s.start).collect();
@@ -383,7 +433,7 @@ mod tests {
         let dir = folder("gap");
         let mut history = History::load(dir.clone());
         for second in [0, 2, 60, 62] {
-            history.add(second * 1000, 220.0, 220.0, 10.0);
+            history.add(&at(second * 1000, 220.0, 220.0, 10.0));
         }
         assert_eq!(history.current.unwrap().seconds, 4.0);
         std::fs::remove_dir_all(dir).unwrap();
@@ -410,7 +460,7 @@ mod tests {
     fn an_outage_that_takes_the_pc_with_it_leaves_what_was_known() {
         let dir = folder("dies");
         let mut history = History::load(dir.clone());
-        history.add(1_000, 170.0, 200.0, 40.0);
+        history.add(&at(1_000, 170.0, 200.0, 40.0));
         let mut outage = Event::parse("outage,2000,,,,").unwrap();
         history.note(outage.clone());
         for long in (0..600_000).step_by(1_000) {
@@ -433,13 +483,7 @@ mod tests {
     fn the_last_minutes_come_back_out_of_the_readings() {
         let dir = folder("recover");
         let mut history = History::load(dir.clone());
-        let reading = |second: u64, input| Moment {
-            at: (600 + second) * 1000,
-            input,
-            output: input,
-            load: 20.0,
-            battery: None,
-        };
+        let reading = |second: u64, input| at((600 + second) * 1000, input, input, 20.0);
         let readings = [reading(0, 210.0), reading(2, 186.0), reading(4, 0.0)];
         history.recover(&readings);
         history.recover(&readings); // they are written already
@@ -456,9 +500,9 @@ mod tests {
     fn a_stretch_that_is_half_written_is_sent_as_one() {
         let dir = folder("half");
         let mut history = History::load(dir.clone());
-        history.add(1_000, 170.0, 200.0, 40.0);
+        history.add(&at(1_000, 170.0, 200.0, 40.0));
         history.note(Event::parse("outage,2000,,,,").unwrap());
-        history.add(9_000, 220.0, 220.0, 10.0);
+        history.add(&at(9_000, 220.0, 220.0, 10.0));
         let sent = history.volts_json(0, 300);
         assert_eq!(history.volts_json(0, 0), "[]");
         assert_eq!(history.volts_json(300, 0), "[]");

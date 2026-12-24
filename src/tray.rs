@@ -122,7 +122,7 @@ pub fn run(hub: &'static Hub, url: String, opens: bool, welcome: bool) {
         add_icon(window);
         if welcome {
             let text = say!(
-                "Queda al lado del reloj. Desde ahí lo abrís o lo cerrás.",
+                "Queda junto al reloj. Desde allí se puede abrir o cerrar.",
                 "It stays next to the clock. You can open it or close it from there."
             );
             let title = say!("VoltScope está midiendo", "VoltScope is measuring");
@@ -197,11 +197,11 @@ fn new_icon(volts: Option<f64>) -> Option<HICON> {
 /// What is happening, in one line.
 fn line(now_is: &Summary) -> String {
     let Some(r) = now_is.reading.filter(|_| now_is.answers) else {
-        return say!("El UPS no contesta", "The UPS does not answer");
+        return say!("El UPS no responde", "The UPS does not answer");
     };
     let (volts, output) = (r.input, r.output);
     let after = if now_is.corrects {
-        say!(". Salen {output:.0} V", ". {output:.0} V go out")
+        say!(". Salida {output:.0} V", ". {output:.0} V go out")
     } else {
         String::new()
     };
@@ -209,7 +209,7 @@ fn line(now_is: &Summary) -> String {
     let since = now_is.open.as_ref().map_or(0, |e| e.start);
     let long = duration(now().saturating_sub(since));
     match kind {
-        Some(Kind::Outage) => say!("Sin luz hace {long}", "No power for {long}"),
+        Some(Kind::Outage) => say!("Sin energía hace {long}", "No power for {long}"),
         Some(Kind::Low) => say!(
             "{volts:.0} V, baja hace {long}{after}",
             "{volts:.0} V, low for {long}{after}"
@@ -349,7 +349,7 @@ fn show_menu(window: HWND, hub: &Hub) {
         item(
             NOTICES,
             &say!(
-                "Avisarme de cortes y tensión anormal",
+                "Avisar de cortes y tensión anormal",
                 "Tell me about outages and unusual voltage"
             ),
             checked(config.notices),

@@ -1,6 +1,7 @@
 /* ---------- the battery ---------- */
 const DAY_MS = 864e5,
-  LIFE_YEARS = 3; // what its manual gives it, at 25 °C
+  LIFE_YEARS = 3, // what its manual gives it, at 25 °C
+  LIFE_MONTHS = LIFE_YEARS * 12;
 /** The batteries that the UPS had, as they were written down: the last one is the one of now. */
 const batteries = () =>
   S.config.batteries
@@ -27,13 +28,13 @@ function batteryNow() {
 }
 /** "pasó de 13,6 a 10,3 V en 5 s, y ahí se apagó la PC" */
 function toldCut(e) {
-  if (!(e.curve?.length > 1)) return L("la PC se apagó en el acto", "the PC turned off at once");
+  if (!(e.curve?.length > 1)) return L("la PC se apagó de inmediato", "the PC turned off at once");
   const volts = e.curve.map((p) => p[1]),
     [first, lowest] = [volts[0], Math.min(...volts)].map(fmtV1),
     long = duration(seenOf(e)),
     held = e.held != null ? duration(e.held) : null;
   return L(
-    `pasó de ${first} a ${lowest} en ${long}${held ? `, y aguantó ${held} en total` : tookPc(e) ? ", y ahí se apagó la PC" : ""}`,
+    `pasó de ${first} a ${lowest} en ${long}${held ? `, y resistió ${held} en total` : tookPc(e) ? ", y se apagó la PC" : ""}`,
     `it went from ${first} to ${lowest} in ${long}${held ? `, and it held for ${held} in all` : tookPc(e) ? ", and there the PC turned off" : ""}`,
   );
 }
@@ -88,7 +89,7 @@ $("cell-view").parentElement.addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (!button) return;
   cellSight.wanted = 1 - cellSight.wanted;
-  setText(button, cellSight.wanted ? L("Cerrarla", "Close it") : L("Ver las celdas", "See the cells"));
+  setText(button, cellSight.wanted ? L("Cerrar", "Close it") : L("Ver las celdas", "See the cells"));
   button.setAttribute("aria-pressed", !!cellSight.wanted);
   cellStill.wake();
 });
@@ -114,24 +115,24 @@ function renderBattery() {
     !known
       ? ""
       : outage
-        ? L("trabajando", "working")
+        ? L("en uso", "working")
         : bit(0)
           ? L("del cargador, que la está llenando", "from the charger, which is filling it")
           : L("del cargador, que la mantiene llena", "from the charger, which keeps it full"),
   );
   const said = {
       unknown: [
-        L("Si aguanta, todavía no se sabe", "Whether it holds, it is not known yet"),
+        L("Todavía no se conoce su estado", "Whether it holds, it is not known yet"),
         L(
-          "Con luz, una batería sana y una agotada se ven iguales: lo que se mide es el cargador. En el próximo corte, VoltScope graba cómo responde y te lo dice acá.",
+          "Con red eléctrica, una batería sana y una agotada se ven iguales, porque lo que se mide es el cargador. En el próximo corte, VoltScope registra cómo responde y lo informa aquí.",
           "With power, a healthy battery and a spent one look the same: what is measured is the charger. In the next outage, VoltScope records how it responds and tells you here.",
         ),
       ],
       spent: [
-        L("Está agotada: hay que cambiarla", "It is spent: it has to be replaced"),
+        L("Está agotada: hay que reemplazarla", "It is spent: it has to be replaced"),
         cut &&
           L(
-            `Se vio en un corte. ${when(cut.start)}, ${toldCut(cut)}.`,
+            `Se comprobó en un corte. ${when(cut.start)}, ${toldCut(cut)}.`,
             `It was seen in an outage. ${when(cut.start)}, ${toldCut(cut)}.`,
           ),
       ],
@@ -147,16 +148,16 @@ function renderBattery() {
   setText($("battery-why"), said[1]);
   const facts = [
     [
-      L("¿Está puesta?", "Is it there?"),
+      L("¿Está instalada?", "Is it there?"),
       status == null ? "—" : bit(3) ? yes : "No",
       L("Lo informa el UPS", "The UPS reports it"),
     ],
     [
       L("¿Se está cargando?", "Is it charging?"),
-      status == null || !known ? "—" : outage ? "No" : bit(0) ? yes : L("Ya está llena", "It is full"),
+      status == null || !known ? "—" : outage ? "No" : bit(0) ? yes : L("Ya está cargada", "It is full"),
       outage
-        ? L("Está trabajando", "It is working")
-        : L("Vacía, tarda 4 h en llegar al 90 %", "Empty, it takes 4 h to get to 90 %"),
+        ? L("En uso", "It is working")
+        : L("Descargada, tarda 4 h en llegar al 90 %", "Empty, it takes 4 h to get to 90 %"),
     ],
     [
       L("Tensión del cargador", "Voltage of the charger"),
@@ -164,25 +165,28 @@ function renderBattery() {
       range ? L(`De ${range[0]} a ${range[1]} V hasta ahora`, `${range[0]} to ${range[1]} V so far`) : "",
     ],
     [
-      L("Cuánto guarda, nueva", "How much it keeps, new"),
+      L("Capacidad, nueva", "How much it keeps, new"),
       MODEL ? `12 V, ${fmtHours(MODEL.ah)}` : "12 V",
       MODEL ? L(`Unos ${nf0.format(12 * MODEL.ah)} Wh`, `Some ${nf0.format(12 * MODEL.ah)} Wh`) : "",
     ],
     [
-      L("Nueva, con lo que usás ahora", "New, with what you use now"),
+      L("Autonomía si fuera nueva, con el consumo actual", "New, with what you use now"),
       capital(fmtMinutes(minutesOf(watts))),
-      L("Calculado con la tabla de una batería igual", "Worked out with the table of a battery like it"),
+      L(
+        "Calculada con la tabla de una batería equivalente",
+        "Worked out with the table of a battery like it",
+      ),
     ],
     [
       L("Carga, según el UPS", "Charge, according to the UPS"),
       FACTS.charge.value(),
-      L("Con luz casi siempre dice 100 %", "With power it almost always says 100 %"),
+      L("Con red eléctrica informa casi siempre 100 %", "With power it almost always says 100 %"),
       "false",
     ],
     [
       L("Autonomía, según el UPS", "Runtime, according to the UPS"),
       FACTS.runtime.value(),
-      L("No mira cuánto consumís", "It does not look at how much you use"),
+      L("No tiene en cuenta el consumo", "It does not look at how much you use"),
       "false",
     ],
   ];
@@ -244,13 +248,14 @@ function drawCuts(cuts) {
         points: [[0, 13.6], ...e.curve].map(([t, v]) => `${X(t).toFixed(1)},${Y(v).toFixed(1)}`).join(" "),
       }),
     ),
-    svg("text", { x: 40, y: 150 }, L("Se corta la luz", "The power goes out")),
+    svg("text", { x: 40, y: 150 }, L("Inicio del corte", "The power goes out")),
     svg("text", { x: 390, y: 150, "text-anchor": "end" }, duration(most)),
   );
 }
 /** From the day it was put in to the end of what its manual gives it, with each outage in its place. */
 function lifeOf(battery, cuts) {
-  const life = LIFE_YEARS * 365.25 * DAY_MS,
+  const end = monthsLater(battery.at, batteryLife()),
+    life = end - battery.at,
     age = Date.now() - battery.at,
     whole = Math.max(life, age),
     place = (ms) => placeOf(ms - battery.at, 0, whole);
@@ -275,14 +280,14 @@ function lifeOf(battery, cuts) {
     el(
       "div",
       { className: "life-ends" },
-      el("span", {}, L("Puesta", "Put in"), el("b", {}, dayOf(battery.at))),
+      el("span", {}, L("Instalada", "Put in"), el("b", {}, dayOf(battery.at))),
       el(
         "span",
         {},
         age > life
-          ? L("Cumplió sus 3 años", "It was 3 years old")
-          : L("Cumple 3 años", "It will be 3 years old"),
-        el("b", {}, dayOf(battery.at + life)),
+          ? L("Cumplió su vida útil", "It reached the end of its life")
+          : L("Fin de su vida útil", "End of its life"),
+        el("b", {}, dayOf(end)),
       ),
     ),
   );
@@ -294,7 +299,7 @@ function logForm() {
     el(
       "label",
       {},
-      L("Qué día la pusiste", "What day you put it in"),
+      L("Fecha de instalación", "What day you put it in"),
       el("input", {
         type: "date",
         name: "day",
@@ -306,7 +311,7 @@ function logForm() {
     el(
       "label",
       {},
-      L("Marca o lo que quieras anotar", "Brand, or whatever you want to write"),
+      L("Marca o nota", "Brand, or whatever you want to write"),
       el("input", {
         name: "name",
         maxLength: 24,
@@ -314,7 +319,7 @@ function logForm() {
         placeholder: L("Ritar 7 Ah", "Ritar 7 Ah"),
       }),
     ),
-    el("button", { className: "main" }, L("Anotar", "Write it down")),
+    el("button", { className: "main" }, L("Guardar", "Write it down")),
     el("p", { className: "note", role: "status" }),
   );
   form.addEventListener("submit", async (e) => {
@@ -335,6 +340,7 @@ function renderLog() {
     cuts = cutsOf(now),
     wanted = JSON.stringify([
       S.config.batteries,
+      S.config.battery_life,
       logOpen,
       cuts.map((e) => [e.start, e.curve.length, e.held]),
       dayOf(Date.now()),
@@ -346,8 +352,8 @@ function renderLog() {
     logOpen
       ? L("Cancelar", "Cancel")
       : now
-        ? L("La cambié", "I replaced it")
-        : L("Anotar cuándo la pusiste", "Write down when you put it in"),
+        ? L("Registrar un reemplazo", "I replaced it")
+        : L("Registrar la batería", "Write down when you put it in"),
   );
   $("log-lines").replaceChildren(
     ...[
@@ -369,7 +375,7 @@ function renderLog() {
                 "p",
                 {},
                 L(
-                  "Anotá el día en que la pusiste y acá vas a ver su edad, cuánto le queda según el manual y cada corte que enfrentó.",
+                  "Al registrar la fecha de instalación, aquí se verá su antigüedad, cuánto le queda según el manual y cada corte que enfrentó.",
                   "Write down the day when you put it in and here you will see its age, how much its manual gives it and each outage that it faced.",
                 ),
               ),
@@ -400,7 +406,7 @@ function renderLog() {
                         : el(
                             "button",
                             { type: "button", className: "text-link", data: { forget: b.text } },
-                            L("Borrar", "Delete"),
+                            L("Eliminar", "Delete"),
                           ),
                     ),
                   ),
@@ -410,14 +416,14 @@ function renderLog() {
         el(
           "div",
           {},
-          el("h4", {}, L("Cómo respondió en cada corte", "How it responded in each outage")),
+          el("h4", {}, L("Respuesta en cada corte", "How it responded in each outage")),
           cuts.length
             ? drawCuts(cuts.slice(0, 8))
             : el(
                 "p",
                 { className: "note" },
                 L(
-                  "Todavía no enfrentó ninguno con VoltScope abierto. Con el primero aparece acá su curva, y con los siguientes vas a ver si se va cansando.",
+                  "Todavía no hubo cortes con VoltScope abierto. Desde el primero se verá aquí su curva, y con los siguientes, si pierde capacidad.",
                   "It has not faced any with VoltScope open yet. With the first one its curve shows here, and with the next ones you will see whether it is getting tired.",
                 ),
               ),
@@ -428,7 +434,7 @@ function renderLog() {
   setText(
     $("log-note"),
     L(
-      "Lleva una sellada de plomo-ácido de 12 V, de las de alarmas y UPS. El manual pide que la cambie un servicio técnico: adentro queda tensión peligrosa aun desenchufado.",
+      "Usa una batería sellada de plomo-ácido de 12 V, como las de alarmas y otros UPS. El manual indica que la reemplace un servicio técnico: dentro del equipo queda tensión peligrosa incluso desconectado.",
       "It takes a sealed lead-acid one of 12 V, like the ones of alarms and UPS. The manual asks for a technician to replace it: a dangerous voltage stays inside even unplugged.",
     ),
   );
@@ -444,7 +450,7 @@ $("log-lines").addEventListener("click", async (e) => {
   // The first touch asks, the second one does it.
   if (!e.target.dataset.sure) {
     e.target.dataset.sure = "yes";
-    setText(e.target, L("¿Seguro?", "Sure?"));
+    setText(e.target, L("¿Confirmar?", "Sure?"));
     return;
   }
   const left = batteries().map((b) => b.text);

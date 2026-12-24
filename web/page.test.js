@@ -60,7 +60,7 @@ function page({
     ),
     lang,
     localStorage: { getItem: () => null },
-    matchMedia: () => ({ matches: false }),
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
     innerWidth: 1600,
     structuredClone,
     applyLooks() {},
@@ -82,7 +82,7 @@ function page({
     ),
   });
   const names =
-    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, wattsOf, shareOf, eventItem, charted, changesOf, storyOf, PARTS, TRIALS, seenWith, offsetOf, isKept, stepsOf, curveSaid, METERS, Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD, TRUST, GROUPS, SIGNALS, PLATE, TITLES, ZONES, PANES, DEVICES, NEVER_THERE, SAMPLES, scenesOf, replayed, replay, minutesOf, planSaid, halfHours, hoursAt, hoursOf, batteryNow, AIMS, MODEL, lab, labNow, labSaid, stepLab, changeLab, lastsOf, stepAt, loadOf, LAB_TRIES, labParts, copySaid";
+    "S, adopt, hear, status, fresh, tellEvent, sumUp, sheetOf, wattsOf, shareOf, eventItem, charted, changesOf, storyOf, PARTS, TRIALS, seenWith, offsetOf, isKept, stepsOf, curveSaid, METERS, Ups, VIEWS, LOOK_AT, factOf, FACTS, TOLD, TRUST, GROUPS, SIGNALS, PLATE, TITLES, ZONES, PANES, DEVICES, NEVER_THERE, SAMPLES, scenesOf, replayed, replay, minutesOf, planSaid, halfHours, hoursAt, hoursOf, batteryNow, AIMS, MODEL, lab, labNow, labSaid, stepLab, changeLab, lastsOf, stepAt, loadOf, LAB_TRIES, labParts, copySaid, loadTone, signalsNow, figuresOf, termsOf, monthsLater, comparedRows, changeSaid, rowOf";
   const app = runInContext(`${scripts.map(read).join("")};({ ${names} })`, context);
   const reading = { input, fault: input, output, load, hertz: 49.7, bits: 8 };
   app.adopt({
@@ -90,7 +90,7 @@ function page({
     at: Date.now(),
     reading,
     open,
-    ranges: Array(4).fill([1, 2]),
+    ranges: Array(5).fill([1, 2]),
     connected: true,
   });
   app.S.alive = alive;
@@ -137,11 +137,11 @@ test("it says what is going on", () => {
 
 test("it says what the UPS does about it, and how much", () => {
   const raised = page({ input: 194, output: 222, open: [going("low"), going("boost")] });
-  assert.equal(raised.status().title, "Tensión baja: el UPS la sube");
-  assert.match(raised.status().more, /suma 28 V, un 14 %/);
+  assert.equal(raised.status().title, "Tensión baja: el UPS la eleva");
+  assert.match(raised.status().more, /Suma 28 V, un 14 %/);
   assert.equal(raised.FACTS.correction.value(), "+28 V");
   const lowered = page({ input: 248, output: 216, open: [going("high"), going("trim")] });
-  assert.equal(lowered.status().title, "Tensión alta: el UPS la baja");
+  assert.equal(lowered.status().title, "Tensión alta: el UPS la reduce");
   assert.equal(lowered.FACTS.correction.value(), "−32 V");
   assert.equal(page().FACTS.correction.value(), "Ninguna");
 });
@@ -151,16 +151,16 @@ test("what is not there is not written: a row without detail says nothing more t
     event = { kind: "low", start: Date.now() - 9e5, end: Date.now() - 8e5, worst: 190, held: null };
   assert.doesNotMatch(eventItem(event).text, /false|undefined|null/);
   S.detail = Date.now() - 864e5;
-  assert.match(eventItem(event).text, /Ver de cerca$/);
+  assert.match(eventItem(event).text, /Ver detalle$/);
 });
 
 test("a voltage that the UPS is still raising is never told as a normal one", () => {
   const app = page({ input: 204, output: 232, open: [going("boost")] }),
     { tone, title, more } = app.status();
-  assert.deepEqual([tone, title], ["low", "Tensión en el límite: el UPS la sube"]);
+  assert.deepEqual([tone, title], ["low", "Tensión en el límite: el UPS la eleva"]);
   assert.match(more, /Suma 28 V.*200 V.*208 V/);
   const high = page({ input: 236, output: 206, open: [going("trim")] }).status();
-  assert.deepEqual([high.tone, high.title], ["high", "Tensión en el límite: el UPS la baja"]);
+  assert.deepEqual([high.tone, high.title], ["high", "Tensión en el límite: el UPS la reduce"]);
 });
 
 test("a stretch of time adds up only what is inside of it", () => {
@@ -190,13 +190,17 @@ test("the five minutes that are going on add up as in the collector", () => {
       config: S.now.config,
       at: start + ms,
       reading: { ...S.now.reading, input, output, load },
+      volts: 13.7,
     });
   S.volts = [];
   say(0, 220, 220, 20);
   say(2000, 216, 246, 30);
   say(4000, 224, 220, 20);
   say(60_000, 200, 228, 41); // after a gap, it counts for nothing in the average
-  assert.deepEqual([...S.volts[0]], [start / 1000, 4, 200, 220, 224, 220, 233, 246, 20, 25, 41]);
+  assert.deepEqual(
+    [...S.volts[0]],
+    [start / 1000, 4, 200, 220, 224, 220, 233, 246, 20, 25, 41, 49.7, 49.7, 49.7, 13.7, 13.7, 13.7],
+  );
 });
 
 test("an old reading is not shown as the one of now", () => {
@@ -213,8 +217,8 @@ test("an old reading is not shown as the one of now", () => {
 test("an outage without an end is one that turned the PC off, unless it is the one of now", () => {
   const now = going("outage"),
     { tellEvent, sumUp } = page({ input: 0, open: [now] });
-  assert.match(tellEvent(now), /^Lleva 5 s/);
-  assert.match(tellEvent({ ...now, start: 1000, held: 7000 }), /se apagó durante.*aguantó 7 s/);
+  assert.match(tellEvent(now), /desde hace 5 s\.$/);
+  assert.match(tellEvent({ ...now, start: 1000, held: 7000 }), /se apagó durante.*resistió 7 s/);
   // What was seen of it until then is what is known.
   const died = {
     ...now,
@@ -251,13 +255,13 @@ test("a moment is told by what changed from a reading to the next one", () => {
     told.map(([t, text]) => [(t - 1e6) / 1000, text]),
     [
       [2, "La entrada cae de 204 a 190 V"],
-      [2, "El UPS empieza a subirla: le suma 28 V"],
-      [8, "El UPS la deja pasar como viene"],
+      [2, "El UPS empieza a elevarla: suma 28 V"],
+      [8, "El UPS la deja pasar sin cambios"],
       [10, "El consumo sube de 230 W a 400 W"],
-      [12, "Se corta la luz"],
+      [12, "Se corta la energía"],
       [14, "Las tomas quedan sin tensión"],
-      [14, "El UPS no contesta por 26 s"],
-      [40, "Vuelve la luz, con 212 V"],
+      [14, "El UPS no responde durante 26 s"],
+      [40, "Vuelve la energía, con 212 V"],
       [40, "Las tomas vuelven a tener tensión"],
     ],
   );
@@ -265,7 +269,7 @@ test("a moment is told by what changed from a reading to the next one", () => {
   assert.equal(S.detail, null);
   const app = page();
   app.S.events = [{ kind: "died", start: 1e6 + 5000, end: 1e6 + 5000, worst: 204, held: null, curve: [] }];
-  assert.deepEqual([...app.storyOf([], 1e6, 2e6)[0]], [1e6 + 5000, "La PC se apagó de golpe"]);
+  assert.deepEqual([...app.storyOf([], 1e6, 2e6)[0]], [1e6 + 5000, "La PC se apagó de forma repentina"]);
   assert.equal(storyOf([], 1e6, 2e6).length, 0);
   // The low voltage ended because the power went out, and the outage took the PC with it.
   const cut = 1e6 + 6000,
@@ -273,7 +277,7 @@ test("a moment is told by what changed from a reading to the next one", () => {
   app.S.events = [event("low", 1e6, cut), event("outage", cut, null)];
   assert.deepEqual(
     app.storyOf(readings([0, 196, 196], [6, 0, 220], [8, 0, 218]), 1e6, 2e6).map(([, text]) => text),
-    ["Queda por debajo de lo normal", "Se corta la luz", "La PC se apaga"],
+    ["Queda por debajo de lo normal", "Se corta la energía", "La PC se apaga"],
   );
 });
 
@@ -416,8 +420,86 @@ test("the curve finds where the UPS changes its step", () => {
   ];
   const steps = stepsOf(cells);
   assert.deepEqual([...steps.both], [198, 208]);
-  assert.match(curveSaid(steps), /^Por debajo de 198 V siempre la subió, y por encima de 208 V/);
+  assert.match(curveSaid(steps), /^Por debajo de 198 V siempre la elevó, y por encima de 208 V/);
   assert.equal(stepsOf([[220, 220, 50]]).both, null);
+});
+
+test("the consumption changes its colour at each step of what the UPS can give", () => {
+  const { loadTone } = page();
+  assert.deepEqual([0.49, 0.5, 0.79, 0.8, 0.89, 0.9, 1.2].map(loadTone), [
+    "normal",
+    "battery",
+    "battery",
+    "high",
+    "high",
+    "outage",
+    "outage",
+  ]);
+});
+
+test("the eight signals tell what is wrong and which way it corrects", () => {
+  const raising = page({ input: 194, output: 222, open: [going("boost")] }),
+    tones = (app, bits) => app.signalsNow(bits).map(({ tone }) => tone);
+  assert.equal(raising.signalsNow(0b00100000)[2].said, "Eleva");
+  assert.deepEqual(
+    tones(page(), 0b00001001).filter((tone) => tone === "outage"),
+    [],
+  );
+  // No mains, low battery, a failure and its output off.
+  assert.equal(tones(page(), 0b11010010).filter((tone) => tone === "outage").length, 4);
+});
+
+test("a temperature that never leaves 25 degrees is not one", () => {
+  const app = page(),
+    { temperature } = app.FACTS;
+  app.S.now.ranges[4] = [25, 25];
+  assert.equal(temperature.trust, "false");
+  app.S.now.ranges[4] = [25, 31];
+  assert.equal(temperature.trust, "rough");
+});
+
+test("the day of a warranty is the same one some months later, as in src/dates.rs", () => {
+  const { monthsLater, termsOf } = page({ config: { batteries: "2020-01-01|2026-12-24 Ritar" } }),
+    day = (text) => new Date(`${text}T00:00`).getTime();
+  assert.equal(monthsLater(day("2027-01-31"), 1), day("2027-02-28"));
+  assert.equal(monthsLater(day("2026-11-15"), 36), day("2029-11-15"));
+  const terms = termsOf({ bought: "", warranty: "12", battery_warranty: "6", battery_life: "36" });
+  // Nobody said when the UPS was bought, and only the last battery counts.
+  assert.deepEqual(
+    [...terms].map(({ of, to }) => [of, to]),
+    [
+      ["battery", day("2027-06-24")],
+      ["battery", day("2029-12-24")],
+    ],
+  );
+});
+
+test("two times are compared by what was measured of each one", () => {
+  const { comparedRows, changeSaid, sumUp } = page(),
+    hour = (at, volts) => Array.from({ length: 12 }, (_, i) => [at + i * 300, 300, volts, volts, volts]),
+    own = sumUp(hour(0, 196), [{ kind: "low", start: 0, end: 18e5, worst: 196 }], 0, 36e5),
+    before = sumUp([...hour(0, 220), ...hour(3600, 220)], [], 0, 72e5),
+    changes = [...comparedRows(own, before)].map((row) => [...changeSaid(row)]);
+  assert.deepEqual(changes[0], ["−100 puntos", "high"]);
+  assert.deepEqual(changes[1], ["−24 V", "ink"]);
+  assert.deepEqual(changes[4], ["Igual", "quiet"]);
+  assert.deepEqual(changes[5], ["+50 puntos", "high"]); // half an hour out of the one that was measured
+  assert.deepEqual(changes[7], ["—", "quiet"]); // the load was not known
+});
+
+test("a row of the table weighs each stretch by how long it was measured", () => {
+  const { rowOf } = page(),
+    [, least, average, most, out, normal, , battery] = rowOf(
+      0,
+      [
+        [0, 300, 190, 200, 210, 220, 228, 238, 10, 20, 30, 50, 50, 50, 13.7, 13.7, 13.8],
+        [300, 100, 216, 220, 224],
+      ],
+      "",
+    ).figures;
+  assert.deepEqual([least, average, most], [190, 205, 224]);
+  // What one of them did not keep is worked out with the other one.
+  assert.deepEqual([out, normal, battery], [228, 25, 13.7]);
 });
 
 /** Every text that hangs from something, however deep. What draws something to use (`more`) is not only text. */

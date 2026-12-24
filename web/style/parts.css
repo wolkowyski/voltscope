@@ -1,7 +1,7 @@
 /* ---------- each part on its own ---------- */
 /* The stage takes the whole window: the part on one side, and what there is to know of it on the other. */
 #ahora[data-part] > :not(.stage),
-#ahora[data-part] :is(.reading, .callouts, #leaders, .stage-foot) {
+#ahora[data-part] :is(.reading, .vitals, .diagram, .callouts, #leaders, .stage-foot) {
   display: none;
 }
 #ahora[data-part] {

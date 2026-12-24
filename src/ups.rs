@@ -125,11 +125,16 @@ impl Ups {
         }
         let ups = Self::open(GENERIC_READ | GENERIC_WRITE).ok_or_else(|| {
             say!(
-                "No encuentro el UPS. Fijate en el cable USB.",
+                "No se encuentra el UPS. Revisa el cable USB.",
                 "The UPS cannot be found. Check the USB cable."
             )
         })?;
-        let refused = |e| say!("El UPS no la aceptó: {e}", "The UPS did not take it: {e}");
+        let refused = |e| {
+            say!(
+                "El UPS no aceptó la orden: {e}",
+                "The UPS did not take it: {e}"
+            )
+        };
         let (id, value) = match order {
             // Any value changes it to the other one: it is only sent if it is needed.
             Order::Alarm(on) => {

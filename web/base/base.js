@@ -69,8 +69,9 @@ const GAP = 6000; // more than this without a reading, in milliseconds, is a gap
 /**
  * What the collector said last. `live` is always that; `now`, what the page shows, is another moment while an outage is played
  * again. `detail`: since when each reading is kept. `recent`: the ones of the last hour,
- * `[ms, input, output, load]` and the volts of the battery if they came. `volts`: each five minutes, as
- * `[start, seconds, lowest, average, highest]` and the same three of the output and of the load if they are known.
+ * `[ms, input, output, load, battery, hertz]`, with nothing in the place of what did not come. `volts`: each five minutes, as
+ * `[start, seconds, lowest, average, highest]` and the same three of the output, the load, the hertz and the battery as far as
+ * they are known.
  */
 const S = {
   config: null,
@@ -203,14 +204,14 @@ function status() {
   if (!S.alive)
     return {
       tone: "silent",
-      title: L("VoltScope no contesta", "VoltScope does not answer"),
+      title: L("VoltScope no responde", "VoltScope does not answer"),
       more: remote
         ? L(
-            "La PC puede estar apagada, suspendida o en otra red. Sigo intentando.",
+            "La PC puede estar apagada, suspendida o en otra red. Reintentando.",
             "The PC may be off, asleep or on another network. Still trying.",
           )
         : L(
-            "Se cerró o se está reiniciando. Sigo intentando.",
+            "Se cerró o se está reiniciando. Reintentando.",
             "It was closed or it is restarting. Still trying.",
           ),
     };
@@ -219,15 +220,15 @@ function status() {
       tone: "wait",
       title: n?.connected
         ? L("Esperando la primera lectura", "Waiting for the first reading")
-        : L("No encuentro el UPS", "The UPS cannot be found"),
+        : L("No se encuentra el UPS", "The UPS cannot be found"),
       more: !n?.connected
         ? L(
-            "Revisá que esté el cable USB en los dos extremos. VoltScope lee los UPS con electrónica de Powercom, como los TRV NEO 650 y 850. Los que terminan en A no tienen USB.",
+            "Verifica que el cable USB esté conectado en ambos extremos. VoltScope lee los UPS con electrónica de Powercom, como los TRV NEO 650 y 850. Los modelos terminados en A no tienen USB.",
             "Check that the USB cable is in at both ends. VoltScope reads the UPS with electronics of Powercom, like the TRV NEO 650 and 850. The ones that end in A have no USB.",
           )
         : n.unit && n.unit !== KNOWN_UNIT
           ? L(
-              `Es un Powercom que VoltScope todavía no conoce, el 0D9F:${n.unit}. Si en un minuto no aparece nada, contalo en GitHub: el enlace está en Ajustes, Ayuda.`,
+              `Es un Powercom que VoltScope todavía no reconoce, el 0D9F:${n.unit}. Si en un minuto no aparecen datos, infórmalo en GitHub: el enlace está en Ajustes, Ayuda.`,
               `It is a Powercom that VoltScope does not know yet, the 0D9F:${n.unit}. If nothing shows in a minute, tell it on GitHub: the link is in Settings, Help.`,
             )
           : "",
@@ -237,9 +238,9 @@ function status() {
   if (isOpen("silent"))
     return {
       tone: "silent",
-      title: L("El UPS no contesta", "The UPS does not answer"),
+      title: L("El UPS no responde", "The UPS does not answer"),
       more: L(
-        `Última lectura: ${when(n.at).toLowerCase()}. Suele ser el cable USB.`,
+        `Última lectura: ${when(n.at).toLowerCase()}. La causa más común es el cable USB.`,
         `Last reading: ${when(n.at).toLowerCase()}. It is usually the USB cable.`,
       ),
     };
@@ -247,19 +248,19 @@ function status() {
     return off
       ? {
           tone: "outage",
-          title: L("Sin luz y sin batería", "No power and no battery"),
+          title: L("Sin energía y sin batería", "No power and no battery"),
           more: L("Las tomas quedaron sin tensión.", "The outlets were left without voltage."),
         }
       : {
           tone: "battery",
-          title: L("Sin luz, a batería", "No power, on battery"),
-          more: L("Guardá lo que estés haciendo.", "Save what you are doing."),
+          title: L("Sin energía, con batería", "No power, on battery"),
+          more: L("Guarda tu trabajo.", "Save what you are doing."),
         };
   if (off)
     return {
       tone: "off",
       title: L("Tomas apagadas", "Outlets off"),
-      more: L("Hay luz, pero el UPS cortó su salida.", "There is power, but the UPS cut its output."),
+      more: L("Hay energía, pero el UPS cortó su salida.", "There is power, but the UPS cut its output."),
     };
   const { zone: tone, name, edge } = inputNow(),
     by = correction(),
@@ -272,26 +273,28 @@ function status() {
   return {
     tone,
     title: L(
-      `${title}: el UPS la ${up ? "sube" : "baja"}`,
+      `${title}: el UPS la ${up ? "eleva" : "reduce"}`,
       `${title}: the UPS ${up ? "raises" : "lowers"} it`,
     ),
     more: !edge
       ? L(
-          `Le ${up ? "suma" : "saca"} ${volts}, un ${nf0.format((Math.abs(by) / r.input) * 100)} %, sin gastar batería.`,
+          `${up ? "Suma" : "Resta"} ${volts}, un ${nf0.format((Math.abs(by) / r.input) * 100)} %, sin usar la batería.`,
           `It ${up ? "adds" : "takes away"} ${volts}, ${nf0.format((Math.abs(by) / r.input) * 100)} %, without using the battery.`,
         )
       : up
         ? L(
-            `Suma ${volts}. La empieza a subir cerca de ${RAISES} V y la suelta cerca de ${LETS_GO} V, para no cambiar a cada rato.`,
+            `Suma ${volts}. Empieza a elevarla cerca de ${RAISES} V y deja de hacerlo cerca de ${LETS_GO} V, para no conmutar de forma continua.`,
             `It adds ${volts}. It begins to raise it near ${RAISES} V and lets go near ${LETS_GO} V, so as not to change all the time.`,
           )
         : L(
-            `Saca ${volts}. La empieza a bajar cerca de ${LOWERS} V y la suelta más abajo, para no cambiar a cada rato.`,
+            `Resta ${volts}. Empieza a reducirla cerca de ${LOWERS} V y deja de hacerlo más abajo, para no conmutar de forma continua.`,
             `It takes away ${volts}. It begins to lower it near ${LOWERS} V and lets go further down, so as not to change all the time.`,
           ),
   };
 }
 function todaySaid() {
   const { low, high } = sumUp(S.volts, [], midnight(), Date.now());
-  return low ? L(`Hoy entró ${between(low.v, high.v)}.`, `Today it came in ${between(low.v, high.v)}.`) : "";
+  return low
+    ? L(`Entrada de hoy: ${between(low.v, high.v)}.`, `Today it came in ${between(low.v, high.v)}.`)
+    : "";
 }

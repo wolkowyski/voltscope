@@ -13,15 +13,15 @@ async function sendOrder(name) {
 /** What a self-test would do to what is plugged in, by what is known of the battery. */
 const TEST_RISK = {
   spent: L(
-    "Apagado: en el último corte tu batería no aguantó, y esta prueba te apagaría la PC de golpe. Se habilita cuando anotes la batería nueva.",
+    "No disponible: en el último corte la batería no resistió, y esta prueba apagaría la PC de forma repentina. Se habilita al registrar una batería nueva.",
     "Off: in the last outage your battery did not hold, and this test would turn your PC off suddenly. It comes back when you write down the new battery.",
   ),
   unknown: L(
-    "Todavía no se vio trabajar a tu batería. Si está gastada, te apaga la PC en el acto: guardá todo antes.",
+    "Todavía no se conoce el estado de la batería. Si está gastada, la PC se apaga de inmediato: guarda todo antes de continuar.",
     "Your battery has not been seen working yet. If it is worn, it turns your PC off at once: save everything before.",
   ),
   fine: L(
-    "Tu batería respondió bien en el último corte. Igual, guardá lo que estés haciendo.",
+    "La batería respondió bien en el último corte. De todos modos, guarda tu trabajo.",
     "Your battery responded well in the last outage. Even so, save what you are doing.",
   ),
 };
@@ -53,8 +53,8 @@ function holdButton(text, run) {
 function buttonTrial() {
   const LONG = 4000,
     STEPS = [
-      [0, L("Soltalo antes de 1 segundo", "Let go before 1 second")],
-      [1000, L("Ojo: ya es largo", "Careful: it is already long")],
+      [0, L("Suéltalo antes de 1 segundo", "Let go before 1 second")],
+      [1000, L("Atención: ya es una pulsación larga", "Careful: it is already long")],
       [3000, L("El UPS se apaga", "The UPS turns off")],
     ];
   let from = 0,
@@ -63,13 +63,13 @@ function buttonTrial() {
     told = el("p", { className: "part-told", role: "status" }),
     round = el(
       "button",
-      { type: "button", className: "front-button", "aria-label": L("El botón", "The button") },
+      { type: "button", className: "front-button", "aria-label": L("Botón frontal", "The button") },
       icon("off"),
     ),
     choice = pickOne(
       L("Cuándo", "When"),
       [
-        ["mains", L("Con luz", "With power")],
+        ["mains", L("Con red eléctrica", "With power")],
         ["cut", L("En un corte", "In an outage")],
       ],
       "mains",
@@ -79,11 +79,11 @@ function buttonTrial() {
           told,
           cut
             ? L(
-                "Un toque corto calla el pitido, salvo con batería baja o sobrecarga. Apretalo acá para probar.",
+                "Una pulsación corta silencia la alarma, salvo con batería baja o sobrecarga. Mantenlo presionado aquí para simularlo.",
                 "A short touch stops the beep, except with a low battery or an overload. Press it here to try.",
               )
             : L(
-                "Un toque corto hace un autotest. Mantenerlo apretado lo apaga. Apretalo acá para probar.",
+                "Una pulsación corta inicia un autotest. Mantenerlo presionado apaga el UPS. Pruébalo aquí sin riesgo.",
                 "A short touch runs a self-test. Holding it turns it off. Press it here to try.",
               ),
         );
@@ -111,18 +111,18 @@ function buttonTrial() {
         told,
         ms >= 3000
           ? L(
-              "Lo habrías apagado, con todo lo que tiene enchufado.",
+              "El UPS se habría apagado, con todo lo que tiene conectado.",
               "You would have turned it off, with everything that is plugged in.",
             )
           : ms >= 1000
             ? L(
-                "Muy largo: cerca de los 3 segundos se apaga. Para silenciar o probar, un toque alcanza.",
+                "Demasiado largo: cerca de los 3 segundos se apaga. Para silenciar o probar basta una pulsación corta.",
                 "Too long: near 3 seconds it turns off. To silence or to test, a touch is enough.",
               )
             : cut
               ? L("Alarma silenciada.", "Alarm silenced.")
               : L(
-                  "Autotest: el UPS corta la luz unos segundos y trabaja con la batería. Con una gastada, se apaga todo.",
+                  "Autotest: el UPS se separa de la red unos segundos y usa la batería. Con una batería gastada, se apaga todo.",
                   "Self-test: the UPS cuts the mains for a few seconds and works with its battery. With a worn one, everything turns off.",
                 ),
       );
@@ -154,7 +154,7 @@ function buttonTrial() {
 function orderBox() {
   if (orders.box) return orders.box;
   const alarm = el("input", { type: "checkbox", className: "toggle" }),
-    test = holdButton(L("Mantené apretado para probar", "Hold it to test"), () => sendOrder("test"));
+    test = holdButton(L("Mantén presionado para iniciar", "Hold it to test"), () => sendOrder("test"));
   alarm.addEventListener("change", () => sendOrder(alarm.checked ? "alarm-on" : "alarm-off"));
   Object.assign(orders, {
     alarm,
@@ -165,7 +165,7 @@ function orderBox() {
   orders.box = el(
     "div",
     { className: "orders" },
-    el("h3", {}, L("El botón de verdad, sin riesgo", "The real button, without risk")),
+    el("h3", {}, L("Simulador del botón, sin riesgo", "The real button, without risk")),
     buttonTrial(),
     el("h3", {}, L("Desde VoltScope", "From VoltScope")),
     remote
@@ -173,7 +173,7 @@ function orderBox() {
           "p",
           {},
           L(
-            "Las órdenes solo se dan desde la PC. Acá se mira.",
+            "Las órdenes solo se envían desde la PC. Desde aquí solo se consulta.",
             "Orders are only given from the PC. Here you look.",
           ),
         )
@@ -188,7 +188,7 @@ function orderBox() {
               "span",
               { className: "note" },
               L(
-                "Silenciada, no pita en los cortes. Con la batería por terminarse puede pitar igual.",
+                "Silenciada: no suena durante los cortes. Con la batería por agotarse puede sonar de todos modos.",
                 "Silenced, it does not beep in outages. With the battery about to run out it may beep all the same.",
               ),
             ),
@@ -197,7 +197,7 @@ function orderBox() {
           el(
             "div",
             { className: "order" },
-            el("b", {}, L("Autotest: unos segundos a batería", "Self-test: a few seconds on battery")),
+            el("b", {}, L("Autotest: unos segundos con batería", "Self-test: a few seconds on battery")),
             orders.risk,
             test,
           ),
@@ -205,7 +205,7 @@ function orderBox() {
             "p",
             { className: "note" },
             L(
-              "Un «modo batería» para dejar puesto no existe: lo más parecido es el autotest. Y apagar las tomas no está a propósito, porque de ellas cuelga la PC que está mirando esto.",
+              "El UPS no tiene un «modo batería» permanente; lo más parecido es el autotest. La opción de apagar las tomas se omite a propósito, porque alimentan la PC.",
               "There is no «battery mode» to leave on: the closest thing is the self-test. And turning the outlets off is not here on purpose, because the PC that is looking at this hangs from them.",
             ),
           ),
@@ -233,15 +233,15 @@ function renderOrders() {
     why ||
       (name === "test"
         ? going
-          ? L("Probando: está con la batería", "Testing: it is on its battery")
+          ? L("Prueba en curso, con batería", "Testing: it is on its battery")
           : L(
-              "Hecho. Ojo: este UPS dice «aprobado» hasta con la batería agotada.",
+              "Prueba terminada. Este UPS informa «aprobado» incluso con la batería agotada.",
               "Done. Careful: this UPS says «passed» even with a spent battery.",
             )
         : beeper === (name === "alarm-on" ? 2 : 3)
           ? name === "alarm-on"
             ? L("Alarma activada", "Alarm on")
             : L("Alarma silenciada", "Alarm silenced")
-          : L("Esperando que el UPS lo confirme", "Waiting for the UPS to confirm it")),
+          : L("Esperando la confirmación del UPS", "Waiting for the UPS to confirm it")),
   );
 }

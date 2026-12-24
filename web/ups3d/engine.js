@@ -11,8 +11,9 @@ const Engine = (() => {
   const VERTEX = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in float e;
 uniform mat4 view, sun; uniform vec4 sprite; uniform vec3 across, upwards, moved, tail; uniform float scale; uniform bool tied; out vec3 at, home, normal; out vec4 tone, shade; out float led;
+uniform float lift; invariant gl_Position; /* the same in every pass: what fades is drawn twice */
 /* What is taken apart moves, and a wire stretches: one end follows a part and the other one another. */
-void main() { vec3 q = p + (tied ? mix(moved, tail, smoothstep(0., 1., e)) : moved), w = sprite.w > 0. ? sprite.xyz + (across * p.x + upwards * p.y) * sprite.w : q; at = w; home = p; normal = n; tone = c; led = tied ? 0. : e; shade = sun * vec4(w + n * 1.6 * scale, 1); /* a little out of the surface, so that it does not shade itself */ gl_Position = view * vec4(w, 1); }`;
+void main() { vec3 q = p + (tied ? mix(moved, tail, smoothstep(0., 1., e)) : moved), w = sprite.w > 0. ? sprite.xyz + (across * p.x + upwards * p.y) * sprite.w : q; at = w; home = p; normal = n; tone = c; led = tied ? 0. : e; shade = sun * vec4(w + n * 1.6 * scale, 1); /* a little out of the surface, so that it does not shade itself */ gl_Position = view * vec4(w, 1); if (sprite.w > 0.) { vec4 near = view * vec4(w + cross(across, upwards) * lift, 1); gl_Position.z = near.z / near.w * gl_Position.w; } }`;
   // As in a photo studio in the dark: its lamps are what the plastic and the metal reflect.
   const FRAGMENT = `#version 300 es
 precision highp float; precision highp sampler2DShadow; precision highp sampler3D;
@@ -47,9 +48,8 @@ vec3 shine(vec3 n, vec3 v, vec3 l, float rough, vec3 f0) {
 /* How a camera turns light into a picture: what is very bright loses its colour little by little. */
 vec3 develop(vec3 x) { x *= .9; return pow(clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0., 1.), vec3(1. / 2.2)); }
 void main() {
-  // What goes away does it grain by grain, so that nothing has to be put in order from the furthest to the nearest.
-  if (gone > 0. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < gone) discard;
-  if (mode == LABEL) { color = texture(text, tone.xy) * alpha; return; }
+  float keep = 1. - gone;
+  if (mode == LABEL) { color = texture(text, tone.xy) * alpha * keep; return; }
   if (mode == GLOW) { float r = length(tone.xy), g = exp(-r * r * 26.) + .34 * exp(-r * r * 5.); g *= smoothstep(1., .5, r) * alpha; color = bright > 1. ? vec4(pow(dye, vec3(1. / 2.2)) * min(g * 1.4, 1.), min(g * 1.4, 1.)) : vec4(dye * g, 0); return; }
   if (mode == FLOOR) {
     vec3 spill = vec3(0); for (int i = 0; i < lampCount; i++) spill += lampAt(i, vec3(0, 1, 0), 900.);
@@ -57,10 +57,10 @@ void main() {
     // It stands on the map: the contour lines go around it.
     vec2 q = max(abs(at.xz - stage.xz) - edges, 0.); float far = length(q) / (17. * scale), w = fwidth(far), line = smoothstep(w * 1.5, w * .4, abs(fract(far + .5) - .5)) * step(.5, far) * smoothstep(9., 1., far);
     float dark = 1. - open(vec3(0, 1, 0)) * mix(.5, 1., shadow(vec3(0, 1, 0)));
-    color = vec4((1. - exp(-spill * .5)) * fade * bright, max(dark * .62, 0.) * fade) + vec4(tint.rgb, bright > 1. ? 1. : 0.) * line * .16 * fade; return;
+    color = vec4((1. - exp(-spill * .5)) * fade * bright, max(dark * .62, 0.) * fade) + vec4(tint.rgb, bright > 1. ? 1. : 0.) * line * .16 * fade; color *= keep; return;
   }
   vec3 v = normalize(eye - at), n = normalize(normal); if (dot(n, v) < 0.) n = -n;
-  if (mode == GHOST) { vec3 r = reflect(-v, n); float rim = pow(1. - max(dot(n, v), 0.), 3.5), a = alpha * (.045 + rim * .5); color = vec4(vec3(.6, .7, .7) * a + studio(r, .2) * alpha * .035, a); return; }
+  if (mode == GHOST) { vec3 r = reflect(-v, n); float rim = pow(1. - max(dot(n, v), 0.), 3.5), a = alpha * (.045 + rim * .5); color = vec4(vec3(.6, .7, .7) * a + studio(r, .2) * alpha * .035, a) * keep; return; }
   vec3 base = tone.rgb / (1. + tone.rgb * 1.6); base = mix(base, tint.rgb * (.3 + .7 * dot(base, vec3(2.))), tint.a); float gloss = tone.a;
   if (gloss < .6) n = normalize(n + (vec3(grain(home), grain(home + 7.), grain(home + 13.)) - .5) * .07); // plastic is never quite smooth
   float facing = max(dot(n, v), .001), graze = pow(1. - facing, 5.), metal = smoothstep(.6, .9, gloss), rough = mix(.8, .2, gloss);
@@ -74,7 +74,7 @@ void main() {
   if (led > .5) c = mix(base * .3, dye * 2.6 + dot(dye, vec3(.16)), alpha);
   c += pick.rgb * (pow(1. - facing, 2.8) * .6 + .03) * pick.a;
   // The cables go away little by little.
-  color = vec4(develop(c), 1) * smoothstep(255., 165., length(home.xz - ground));
+  color = vec4(develop(c), 1) * smoothstep(255., 165., length(home.xz - ground)) * keep;
 }`;
   const FLAT = "#version 300 es\nprecision highp float; void main() {}";
   const SHADOW = 3072,
@@ -399,7 +399,8 @@ void main() {
      * The area is in fractions of the canvas. `focus`: `{ at, near }`, a place and how close to it, 0 to 1. `ghost`: how
      * much its case lets see, 0 to 1. `apart`: how far its parts are from their place, 0 to 1. `hot`: the key of the part that is chosen. `light`: the page is as light as paper.
      * `dyes(piece)`: `[colour, how much]` of what shines. `tints`: the same for the parts that are painted, by their key.
-     * `sparks`: `[place, colour, size, how much]` of each bit of electricity.
+     * `sparks`: `[place, colour, size, how much, lift]` of each bit of electricity. `lift`: how far towards the camera it goes,
+     * for the ones that lie on a surface, which would cut them in half.
      * `zoom`: `{ at, half, far, k }`, a place, how far what is there reaches from it to each side, how far from it the camera
      * goes, in millimetres, and how much of the way there it is.
      * `acts`: how much of its way each thing that moves went, by its name.
@@ -596,8 +597,7 @@ void main() {
         );
       }
       const hot = (p) => gl.uniform4f(u("pick"), ...look.tint, p.key && p.key === look.hot ? 1 : 0);
-      for (const p of scene.pieces) {
-        if (!solid(p)) continue;
+      const sendSolid = (p) => {
         hot(p);
         const [colour, on] = look.dyes(p);
         gl.uniform3fv(u("dye"), colour);
@@ -606,6 +606,21 @@ void main() {
         gl.uniform1f(u("gone"), gone(p));
         mode(0, on);
         sendPiece(main, p);
+      };
+      const shown = scene.pieces.filter(solid),
+        fading = shown.filter((p) => gone(p) > 0);
+      for (const p of shown) if (!gone(p)) sendSolid(p);
+      // What comes or goes does it as one picture: first how near each thing is, and then only what is in front.
+      if (fading.length) {
+        flat.use();
+        gl.colorMask(false, false, false, false);
+        gl.uniformMatrix4fv(flat.at("view"), false, view);
+        for (const p of fading) sendPiece(flat, p);
+        gl.colorMask(true, true, true, true);
+        main.use();
+        gl.depthFunc(gl.LEQUAL);
+        for (const p of fading) sendSolid(p);
+        gl.depthFunc(gl.LESS);
       }
       gl.uniform4f(u("pick"), 0, 0, 0, 0);
       gl.depthMask(false);
@@ -650,8 +665,9 @@ void main() {
           }
       }
       sendPiece(main);
-      for (const [at, colour, size, k] of seen) {
+      for (const [at, colour, size, k, lift = 0] of seen) {
         mode(4, k);
+        gl.uniform1f(u("lift"), lift);
         gl.uniform3fv(u("dye"), colour);
         gl.uniform4f(u("sprite"), ...at, size);
         send(dot3);

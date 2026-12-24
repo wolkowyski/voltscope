@@ -100,64 +100,64 @@ function labSaid() {
     share = `${nf0.format(shareOf(watts))} %`;
   if (dead === "weak")
     return {
-      title: L("La batería se hunde", "The battery sinks"),
+      title: L("La tensión de la batería se desploma", "The battery sinks"),
       more: L(
-        `Gastada, resiste tanto por dentro que con ${watts} W cae debajo de ${EMPTY} V en segundos. Sola, vuelve a marcar ${fmtV1(cellVolts(used, 0, years))}, como si estuviera sana.`,
+        `Con ese desgaste, su resistencia interna es tan alta que con ${watts} W cae por debajo de ${EMPTY} V en segundos. Sin carga vuelve a marcar ${fmtV1(cellVolts(used, 0, years))}, como si estuviera sana.`,
         `Worn, it resists so much within that with ${watts} W it falls below ${EMPTY} V in seconds. On its own it goes back to ${fmtV1(cellVolts(used, 0, years))}, as if it were healthy.`,
       ),
     };
   if (dead === "over")
     return {
-      title: L("Había demasiado enchufado", "There was too much plugged in"),
+      title: L("La carga era excesiva", "There was too much plugged in"),
       more: L(
-        `Es el ${share} de lo que da. A batería, su manual dice que se apaga ${overOf(watts) > 3 ? "al minuto" : "a los 3 segundos"}.`,
+        `Es el ${share} de lo que puede entregar. Con batería, su manual indica que se apaga ${overOf(watts) > 3 ? "al minuto" : "a los 3 segundos"}.`,
         `It is ${share} of what it gives. On battery, its manual says that it turns off after ${overOf(watts) > 3 ? "a minute" : "3 seconds"}.`,
       ),
     };
   if (dead)
     return {
-      title: L("Se terminó la batería", "The battery ran out"),
+      title: L("Se agotó la batería", "The battery ran out"),
       more: L(
-        `Aguantó ${duration(spent * 1000)} con ${watts} W. Lo que estaba en las tomas negras se apagó de golpe.`,
+        `Resistió ${duration(spent * 1000)} con ${watts} W. Los equipos de las tomas negras se apagaron de forma repentina.`,
         `It held for ${duration(spent * 1000)} with ${watts} W. What was in the black outlets turned off suddenly.`,
       ),
     };
   if (onCell())
     return {
       title: cut
-        ? L("Sin luz, a batería", "No power, on battery")
+        ? L("Sin energía, con batería", "No power, on battery")
         : volts < UPS_LOW
-          ? L("Tan baja que pasa a batería", "So low that it goes to battery")
+          ? L("Tan baja que pasa a la batería", "So low that it goes to battery")
           : L("Tan alta que se separa", "So high that it separates"),
       more:
-        L(`Van ${duration(spent * 1000)}`, `${duration(spent * 1000)} so far`) +
+        L(`Transcurrieron ${duration(spent * 1000)}`, `${duration(spent * 1000)} so far`) +
         (paceOf() > 1.5
           ? L(`, a cámara rápida (×${nf0.format(paceOf())}).`, `, fast forward (×${nf0.format(paceOf())}).`)
           : "."),
     };
   if (used > 0)
     return {
-      title: L("Volvió la luz", "The power is back"),
+      title: L("Volvió la energía", "The power is back"),
       more: L(
-        "El cargador le devuelve a la batería lo que dio. De verdad tarda 4 horas en llegar al 90 %.",
+        "El cargador repone la energía que entregó la batería. En la realidad tarda 4 horas en llegar al 90 %.",
         "The charger gives the battery back what it gave. In reality it takes 4 hours to get to 90 %.",
       ),
     };
   if (overOf(watts) < Infinity)
     return {
-      title: L("Hay demasiado enchufado", "There is too much plugged in"),
+      title: L("La carga es excesiva", "There is too much plugged in"),
       more: L(
-        `Es el ${share} de lo que da. Con luz puede andar; cortala y mirá cuánto dura.`,
+        `Es el ${share} de lo que puede entregar. Con red eléctrica puede funcionar; prueba un corte para ver cuánto dura.`,
         `It is ${share} of what it gives. With power it may work; cut it and see how long it lasts.`,
       ),
     };
   if (by) return status();
   return {
-    title: L("Pasa como viene", "Goes straight through"),
+    title: L("Pasa sin cambios", "Goes straight through"),
     more: L(
       years > LIFE_YEARS
-        ? "No hay nada que corregir, y una batería vieja no se nota. Cortá la luz para verla."
-        : "Dentro de este rango el UPS no toca la tensión: solo cuida los picos y mantiene la batería.",
+        ? "No hay nada que corregir, y con red eléctrica una batería vieja no se nota. Prueba un corte para verlo."
+        : "Dentro de este rango el UPS no modifica la tensión: solo filtra los picos y mantiene cargada la batería.",
       years > LIFE_YEARS
         ? "There is nothing to correct, and an old battery does not show. Cut the power to see it."
         : "Within this range the UPS does not touch the voltage: it only minds the spikes and keeps the battery.",
@@ -258,7 +258,7 @@ const labSlides = {},
   );
 const labParts = {
   volts: {
-    label: L("Lo que entra", "What comes in"),
+    label: L("Tensión de entrada", "What comes in"),
     range: { min: 140, max: 300, step: 2, value: NOMINAL, say: fmtV },
     figure: () =>
       labSvg(
@@ -268,12 +268,12 @@ const labParts = {
         figures.gives,
       ),
     note: L(
-      "Entre dos tramos depende de dónde venís: recuerda su escalón.",
+      "Entre dos tramos depende del estado anterior: el UPS conserva su escalón.",
       "Between two stretches it depends on where you come from: it remembers its step.",
     ),
   },
   watts: {
-    label: L("Lo que enchufás", "What you plug in"),
+    label: L("Carga conectada", "What you plug in"),
     range: { min: 20, max: MOST_TRIED, step: 10, value: 200, say: (w) => `${w} W` },
     figure: () =>
       labSvg(
@@ -315,7 +315,7 @@ const labParts = {
         figures.falls,
       ),
     note: L(
-      `Su manual le da ${LIFE_YEARS} años. Después es un ejemplo: cada una envejece distinto.`,
+      `El manual le asigna ${LIFE_YEARS} años. A partir de ahí es un ejemplo: cada batería envejece distinto.`,
       `Its manual gives it ${LIFE_YEARS} years. After that it is an example: each one ages differently.`,
     ),
   },
@@ -403,24 +403,27 @@ function placeLab() {
   setText(
     labSums.years,
     !alone || dead
-      ? L(`Resiste ${ohms(within)} por dentro`, `It resists ${ohms(within)} within`)
+      ? L(`Resistencia interna: ${ohms(within)}`, `It resists ${ohms(within)} within`)
       : `${fmtV1(sole)} − ${nf0.format((sole - asked) / within)} A × ${ohms(within)} = ${fmtV1(asked)}`,
   );
   setText(
     $("lab-cut"),
-    cut ? L("Que vuelva la luz", "Bring the power back") : L("Cortar la luz", "Cut the power"),
+    cut ? L("Restablecer la energía", "Bring the power back") : L("Cortar la energía", "Cut the power"),
   );
 }
 const ohms = (v) => `${number(3).format(v)} Ω`;
 
 /* ---------- things to try ---------- */
 const LAB_TRIES = {
-  now: [L("Como está ahora", "As it is now"), null],
+  now: [L("Estado actual", "As it is now"), null],
   low: [L("Tensión baja", "Low voltage"), { volts: 188, watts: 230, years: 1 }],
   high: [L("Tensión alta", "High voltage"), { volts: 250, watts: 230, years: 1 }],
-  game: [L("Un corte jugando", "Outage while playing"), { volts: 218, watts: 420, years: 1, cut: true }],
+  game: [
+    L("Corte durante un juego", "Outage while playing"),
+    { volts: 218, watts: 420, years: 1, cut: true },
+  ],
   old: [L("Batería de 5 años", "5-year battery"), { volts: 218, watts: 200, years: 5, cut: true }],
-  over: [L("Enchufar de más", "Overload"), { volts: 218, watts: 600, years: 0, cut: true }],
+  over: [L("Sobrecarga", "Overload"), { volts: 218, watts: 600, years: 0, cut: true }],
 };
 /** The real one: what comes in, what is used, and how old its battery is if somebody wrote it down. */
 function labFromNow() {

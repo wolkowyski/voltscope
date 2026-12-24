@@ -18,6 +18,12 @@
   --outage: #b01637;
   --battery: #866100;
   --quiet: #5a6a6f;
+  /* What fills a bar does not have to be read, so it can be as bright as its name says. */
+  --fill-normal: #2f9b67;
+  --fill-battery: #e3ab10;
+  --fill-high: #ea7424;
+  --fill-outage: #d3264b;
+  --fill-quiet: #8b9da1;
   --shade: rgba(18, 38, 44, 0.12);
   --figures: "Bahnschrift", "DIN Alternate", "Arial Narrow", system-ui, sans-serif;
   --prose: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -67,6 +73,10 @@
   --outage: #ff5d78;
   --battery: #eec04a;
   --quiet: #8b9da1;
+  --fill-normal: #5cc48d;
+  --fill-battery: #eec04a;
+  --fill-high: #f2884a;
+  --fill-outage: #ff5d78;
   --shade: rgba(0, 0, 0, 0.45);
 }
 [data-tone="normal"] {

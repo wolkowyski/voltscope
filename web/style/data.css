@@ -169,38 +169,134 @@
   border-bottom-width: 0.25rem;
   border-color: var(--ink-2);
 }
+/* The eight lights as the UPS sends them, on a panel of the same plastic, and what each one means. */
+.lamps-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 2rem;
+  padding: 1.1rem 1.5rem;
+  background: linear-gradient(170deg, var(--case), var(--case-deep));
+  color: var(--case-ink);
+}
+.lamps {
+  display: flex;
+  gap: clamp(0.6rem, 1.4vw, 1.35rem);
+}
+.lamps span {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  font: 400 var(--t-sm) / 1 var(--figures);
+}
+.lamps b {
+  font-weight: 400;
+  opacity: 0.7;
+}
+.signals-said {
+  margin-left: auto;
+  font: 600 var(--t-md) / 1.3 var(--figures);
+  color: var(--glow);
+}
+/* On the dark panel, the bright colours whatever the theme. */
+.lamps-panel [data-tone] {
+  --glow: #8b9da1;
+}
+.lamps-panel [data-tone="normal"] {
+  --glow: #5cc48d;
+}
+.lamps-panel [data-tone="low"] {
+  --glow: #62adf0;
+}
+.lamps-panel [data-tone="high"] {
+  --glow: #f2884a;
+}
+.lamps-panel [data-tone="battery"] {
+  --glow: #eec04a;
+}
+.lamps-panel [data-tone="outage"] {
+  --glow: #ff5d78;
+}
+.lamp {
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 50%;
+  --glow: var(--tone);
+  background: radial-gradient(circle at 36% 30%, #ffffffb0, transparent 42%), var(--glow);
+  transition:
+    background-color 0.3s,
+    box-shadow 0.3s;
+}
+.lamps .lamp {
+  --glow: inherit;
+  width: 1.35rem;
+  height: 1.35rem;
+  background:
+    radial-gradient(circle at 36% 30%, #ffffffd0, transparent 40%),
+    radial-gradient(circle, var(--glow) 35%, color-mix(in srgb, var(--glow) 55%, #000));
+  box-shadow:
+    0 0 0 3px #0a0d0e,
+    0 0 1.1rem color-mix(in srgb, var(--glow) 75%, transparent);
+}
+:is(.lamps, .signals) [data-tone="quiet"] .lamp,
+.signals [data-tone="quiet"] > .lamp {
+  background: radial-gradient(circle at 36% 30%, #ffffff30, transparent 42%), var(--glow);
+  opacity: 0.55;
+}
+.lamps [data-tone="quiet"] .lamp {
+  box-shadow: 0 0 0 3px #0a0d0e;
+}
+.lamps [data-tone="outage"] .lamp,
+.signals [data-tone="outage"] > .lamp {
+  animation: warns 0.9s ease-in-out infinite alternate var(--runs);
+}
+@keyframes warns {
+  to {
+    opacity: 0.45;
+  }
+}
+/* Each reading goes over them from the first one to the last. */
+.lamps[data-beat="a"] span {
+  animation: reads-a 0.45s calc(var(--turn) * 55ms) ease-out;
+}
+.lamps[data-beat="b"] span {
+  animation: reads-b 0.45s calc(var(--turn) * 55ms) ease-out;
+}
+@keyframes reads-a {
+  30% {
+    transform: translateY(-0.18rem);
+    filter: brightness(1.5);
+  }
+}
+@keyframes reads-b {
+  30% {
+    transform: translateY(-0.18rem);
+    filter: brightness(1.5);
+  }
+}
 .signals {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
 }
 .signals li {
   display: grid;
-  grid-template-columns: 0.9rem 1fr auto;
-  gap: 0.15rem 0.75rem;
+  grid-template-columns: 0.95rem 1fr auto;
+  gap: 0.15rem 0.85rem;
   align-items: center;
   align-content: start;
-  padding: 1rem 1.25rem;
-  border-bottom: 1px solid var(--rule);
+  padding: 0.95rem 1.5rem;
+  border-top: 1px solid var(--rule);
   font-family: var(--figures);
 }
-.signals i {
-  width: 0.8rem;
-  height: 0.8rem;
-  border: 1.5px solid var(--ink-2);
-  border-radius: 50%;
+.signals strong {
+  font: 600 var(--t-md) / 1.3 var(--figures);
 }
-.signals [data-on="yes"] i {
-  border-color: var(--tone);
-  background: var(--tone);
-  box-shadow: 0 0 0.75rem var(--tone);
+.signals b {
+  font: 600 var(--t-base) / 1.3 var(--figures);
+  color: var(--tone);
 }
 .signals p {
   grid-column: 2 / -1;
   font: 400 var(--t-sm) / 1.4 var(--prose);
-  color: var(--ink-2);
-}
-.signals [data-on="no"] strong,
-.signals [data-on="no"] b {
-  font-weight: 400;
   color: var(--ink-2);
 }

@@ -89,7 +89,10 @@ function render() {
   }
   if (page === "ajustes") {
     renderSide();
-    if (!remote) renderGauge();
+    if (!remote) {
+      renderGauge();
+      renderTerms();
+    }
   }
   if (page === "bienvenida") renderHello();
   if (sheet.open && sheetFact) renderSheet();
@@ -159,12 +162,12 @@ function hear(now) {
     was = S.now?.reading;
   adopt(now);
   if (now.reading && now.at !== before) {
-    const { input, output, load } = now.reading;
-    S.recent.push([now.at, input, output, load]);
+    const { input, output, load, hertz } = now.reading;
+    S.recent.push([now.at, input, output, load, now.volts, hertz]);
     S.detail ??= now.at;
     while (S.recent[0]?.[0] < now.at - 36e5) S.recent.shift();
     if (!now.open.some((e) => e.kind === "outage"))
-      keepStretch(now.at, now.at - before, [input, output, load]);
+      keepStretch(now.at, now.at - before, [input, output, load, hertz, now.volts]);
   }
   if (now.noted !== noted) {
     noted = now.noted;
@@ -195,6 +198,7 @@ function keepStretch(ms, passed, figures) {
   const share = last[1] ? seconds / last[1] : 0;
   figures.forEach((v, i) => {
     const at = 2 + i * 3;
+    if (v == null) return;
     if (last[at] == null) last.splice(at, 3, v, v, v);
     last[at] = Math.min(last[at], v);
     last[at + 1] += (v - last[at + 1]) * share;
@@ -205,7 +209,7 @@ let retry = 0;
 function lost() {
   S.alive = false;
   if (S.config) render();
-  else setText($("link-text"), L("VoltScope no contesta", "VoltScope does not answer"));
+  else setText($("link-text"), L("VoltScope no responde", "VoltScope does not answer"));
   clearTimeout(retry);
   retry = setTimeout(connect, 3000);
 }

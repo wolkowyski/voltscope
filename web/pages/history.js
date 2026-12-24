@@ -58,6 +58,7 @@ async function bringHistory() {
   const [from, to] = periodOf(at);
   const volts = await askVolts(from, to);
   if (volts) past = { from, to, volts };
+  await bringAgainst();
 }
 /** `moved`: somebody asked for another time. Not when something is added to the one that is seen. */
 function renderHistory(moved = false) {
@@ -71,25 +72,23 @@ function renderHistory(moved = false) {
   mark($("scales"), "scale", scale);
   setText(
     $("past-title"),
-    scale === "day"
-      ? L("La tensión a lo largo del día", "The voltage along the day")
-      : L("Entre qué valores anduvo", "Between which values it was"),
+    scale === "day" ? SERIES[series].title : L("Valores extremos y promedio", "Extremes and average"),
   );
   setText(
     $("past-note"),
     scale === "day"
       ? isKept(to - 1)
         ? L(
-            "Cada punto son 5 minutos. Tocá uno para verlo de cerca.",
+            "Cada punto equivale a 5 minutos. Selecciona uno para ver el detalle.",
             "Each point is 5 minutes. Touch one to see it close up.",
           )
-        : L("Cada punto son 5 minutos.", "Each point is 5 minutes.")
+        : L("Cada punto equivale a 5 minutos.", "Each point is 5 minutes.")
       : L(
-          `Cada barra es un ${scale === "year" ? "mes" : "día"}. Tocá una para verlo.`,
+          `Cada barra es un ${scale === "year" ? "mes" : "día"}. Selecciona una para ver el detalle.`,
           `Each bar is a ${scale === "year" ? "month" : "day"}. Touch one to see it.`,
         ),
   );
-  $("past-day").hidden = scale !== "day";
+  $("past-day").hidden = $("past-series").hidden = scale !== "day";
   $("past-bars").hidden = $("hours-sheet").hidden = scale === "day";
   $("week-sheet").hidden = scale !== "week" && scale !== "month";
   $("week").classList.toggle("grows", moved);
@@ -101,6 +100,8 @@ function renderHistory(moved = false) {
   }
   renderTicket(sum, now ? CURRENT[scale] : periodName([from, to]));
   renderEvents();
+  renderTable();
+  renderAgainst();
 }
 const plotPast = profile(
   $("past-chart"),
@@ -110,12 +111,12 @@ const plotPast = profile(
       ? {
           from: past.from,
           to: past.to,
-          runs: runsOf(asPoints(past.volts), FIVE),
+          runs: runsOf(series === "volts" ? asPoints(past.volts) : figuresOf(past.volts, true), FIVE),
           step: dayStep(),
         }
       : null,
-  plotVolts,
-  tellVolts,
+  plotAny,
+  tellAny,
   ([t]) => {
     if (isKept(t)) openCloseup(t);
   },
@@ -258,7 +259,7 @@ function renderHours(volts) {
   setText(
     $("hours-note"),
     L(
-      `La más baja, en promedio, es ${lowest.whole}, con ${fmtV(lowest.sum.average)}. La más alta, ${highest.whole}, con ${fmtV(highest.sum.average)}.`,
+      `En promedio, la hora más baja es ${lowest.whole}, con ${fmtV(lowest.sum.average)}. La más alta, ${highest.whole}, con ${fmtV(highest.sum.average)}.`,
       `The lowest, on average, is ${lowest.whole}, with ${fmtV(lowest.sum.average)}. The highest, ${highest.whole}, with ${fmtV(highest.sum.average)}.`,
     ),
   );
@@ -275,7 +276,7 @@ function renderTicket(sum, title) {
     $("ticket-note"),
     share == null
       ? L(
-          "Sin mediciones. VoltScope tiene que estar abierto para que el historial se arme.",
+          "Sin mediciones. VoltScope debe estar abierto para registrar el historial.",
           "No measurements. VoltScope has to be open to build the history.",
         )
       : L(
@@ -289,12 +290,12 @@ function renderTicket(sum, title) {
     ...(low
       ? [
           tally(L("Promedio", "Average"), fmtV(sum.average)),
-          tally(L("La más baja", "The lowest"), fmtV(low.v), moment(low), zoneOf(low.v)),
-          tally(L("La más alta", "The highest"), fmtV(high.v), moment(high), zoneOf(high.v)),
+          tally(L("Mínima", "The lowest"), fmtV(low.v), moment(low), zoneOf(low.v)),
+          tally(L("Máxima", "The highest"), fmtV(high.v), moment(high), zoneOf(high.v)),
           ...(sum.out
             ? [
                 tally(
-                  L("Salió hacia tus equipos", "Went out to your devices"),
+                  L("Salida hacia los equipos", "Went out to your devices"),
                   `${nf0.format(sum.out[0])} ${L("a", "to")} ${fmtV(sum.out[1])}`,
                 ),
               ]
@@ -302,7 +303,7 @@ function renderTicket(sum, title) {
         ]
       : []),
     tally(
-      L("Cortes de luz", "Power outages"),
+      L("Cortes de energía", "Power outages"),
       ...times(of.outage, L("corte", "outage"), L("cortes", "outages"), L("Ninguno", "None")),
       of.outage ? "outage" : null,
     ),
@@ -317,7 +318,7 @@ function renderTicket(sum, title) {
     ...(of.died
       ? [
           tally(
-            L("La PC se apagó de golpe", "The PC turned off suddenly"),
+            L("La PC se apagó de forma repentina", "The PC turned off suddenly"),
             count(of.died.n, L("vez", "time"), L("veces", "times")),
             "",
             "outage",
@@ -326,12 +327,12 @@ function renderTicket(sum, title) {
       : []),
     ...(of.glitch ? [tally(L("Picos breves", "Short spikes"), nf0.format(of.glitch.n))] : []),
     tally(
-      L("El UPS la subió", "The UPS raised it"),
+      L("El UPS la elevó", "The UPS raised it"),
       of.boost ? duration(of.boost.ms) : L("Nada", "Nothing"),
       of.boost ? L(`Hasta ${fmtV(of.boost.most)}`, `Up to ${fmtV(of.boost.most)}`) : "",
     ),
     tally(
-      L("El UPS la bajó", "The UPS lowered it"),
+      L("El UPS la redujo", "The UPS lowered it"),
       of.trim ? duration(of.trim.ms) : L("Nada", "Nothing"),
       of.trim ? L(`Hasta ${fmtV(of.trim.most)}`, `Up to ${fmtV(of.trim.most)}`) : "",
     ),
@@ -357,10 +358,10 @@ function renderEvents() {
     inside.slice(0, MOST),
     !inside.length
       ? shownKind === "all"
-        ? L("No pasó nada para anotar.", "Nothing happened to write down.")
-        : L("No hubo ninguno de estos.", "There were none of these.")
+        ? L("No se registraron eventos.", "Nothing happened to write down.")
+        : L("No hubo eventos de este tipo.", "There were none of these.")
       : more > 0
-        ? L(`Y ${more} más, en la descarga para Excel.`, `And ${more} more, in the download for Excel.`)
+        ? L(`Hay ${more} más en la descarga para Excel.`, `And ${more} more, in the download for Excel.`)
         : "",
   );
 }
@@ -401,7 +402,7 @@ function sheetOf({ from, to, volts }) {
       L("Desde", "From"),
       L("Hasta", "To"),
       L("Duración (s)", "Duration (s)"),
-      L("Llegó a, o corrigió (V, o % del límite)", "Reached, or corrected (V, or % of the limit)"),
+      L("Valor alcanzado o corregido (V, o % del límite)", "Reached, or corrected (V, or % of the limit)"),
     ],
     ...allEvents()
       .filter((e) => e.start < to && untilOf(e) >= from)
@@ -438,6 +439,7 @@ addEventListener("afterprint", () => {
 
 /* ---------- moving around ---------- */
 function goTo(next, date) {
+  if (scale !== next) against = null;
   scale = next;
   keep("scale", scale);
   at.setTime(date);

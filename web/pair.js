@@ -13,12 +13,12 @@ async function pair(key) {
       return;
     }
     $("say").textContent = L(
-      "Esa clave no es la de ahora. Fijate en la PC si cambió.",
+      "La clave no coincide con la actual. Comprueba en la PC si cambió.",
       "That key is not the one of now. Check on the PC whether it changed.",
     );
   } catch {
     $("say").textContent = L(
-      "La PC no responde. Fijate si VoltScope sigue abierto.",
+      "La PC no responde. Comprueba que VoltScope esté abierto.",
       "The PC does not answer. Check whether VoltScope is still open.",
     );
   }

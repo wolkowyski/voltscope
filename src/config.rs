@@ -7,7 +7,7 @@ use crate::events::{Kind, Limits};
 use crate::lang::Lang;
 use crate::notices::topic;
 use crate::win::{random, replace};
-use crate::{json, say};
+use crate::{dates, json, say};
 
 pub const FILE: &str = "config.txt";
 /// 220 V ± 8 %: where the ENRE begins to fine the distributors of Buenos Aires (Resolution 538/2025).
@@ -22,7 +22,9 @@ const MIDDLE: f64 = 220.0;
 const LONGEST_NAME: usize = 24;
 pub const OUTLETS: usize = 4;
 /// What there are notices of. The name of each setting begins with `notice_`.
-pub const TOPICS: [&str; 5] = ["outage", "range", "correction", "silent", "load"];
+pub const TOPICS: [&str; 6] = ["outage", "range", "correction", "silent", "load", "dates"];
+/// The place of the dates among them: they are not something that happens to the UPS.
+const DATES: usize = 5;
 /// What a kWh may cost, in any currency.
 const DEAREST: f64 = 1e6;
 /// How far from the estimate a meter can be before it is a mistake.
@@ -31,6 +33,11 @@ const GAUGES: std::ops::RangeInclusive<f64> = 0.4..=2.5;
 const SIZES: std::ops::RangeInclusive<f64> = 100.0..=5000.0;
 /// The batteries that the UPS had, each one with the day when it was put in.
 const BATTERIES: usize = 8;
+/// How long a battery lasts according to the manual, in months, and the longest that anything can last here.
+const LIFE: u32 = 36;
+const MONTHS: std::ops::RangeInclusive<f64> = 1.0..=240.0;
+/// How many of the dates that were told are remembered.
+const REMEMBERED: usize = 12;
 const NEW_KEY: &str = "new";
 const KEY_LENGTH: usize = 16;
 /// 32 letters that are not mistaken for one another, in case the key has to be typed.
@@ -65,6 +72,14 @@ pub struct Config {
     pub power: Power,
     /// `2027-01-15 name`, one after another, with `|` between them.
     pub batteries: String,
+    /// The day when the UPS was bought, and the months of each warranty.
+    pub bought: String,
+    pub warranty: Option<u32>,
+    pub battery_warranty: Option<u32>,
+    /// After how many months the battery has to be changed.
+    pub battery_life: Option<u32>,
+    /// The dates that were told already, by the names of `dates::due`.
+    pub reminded: String,
 }
 
 impl Default for Config {
@@ -83,6 +98,11 @@ impl Default for Config {
             gauge: None,
             power: NEO_850,
             batteries: String::new(),
+            bought: String::new(),
+            warranty: None,
+            battery_warranty: None,
+            battery_life: Some(LIFE),
+            reminded: String::new(),
         }
     }
 }
@@ -91,34 +111,48 @@ fn switch(value: &str) -> Result<bool, String> {
     match value {
         "on" => Ok(true),
         "off" => Ok(false),
-        _ => Err(say!("Se esperaba on u off.", "It has to be on or off.")),
+        _ => Err(say!(
+            "El valor debe ser on u off.",
+            "It has to be on or off."
+        )),
     }
 }
 
 /// A number in that range, or why not.
 fn number(value: &str, range: std::ops::RangeInclusive<f64>) -> Result<f64, String> {
     let number = value.replace(',', ".").parse::<f64>();
-    let number = number.map_err(|_| say!("Eso no es un número.", "That is not a number."))?;
+    let number = number.map_err(|_| say!("No es un número válido.", "That is not a number."))?;
     let (least, most) = (range.start(), range.end());
     range.contains(&number).then_some(number).ok_or_else(|| {
         say!(
-            "Tiene que estar entre {least} y {most}.",
+            "El valor debe estar entre {least} y {most}.",
             "It has to be between {least} and {most}."
         )
     })
 }
 
+fn dated(day: &str) -> Result<(), String> {
+    let known = dates::day(day).map(|_| ());
+    known.ok_or_else(|| {
+        say!(
+            "Falta la fecha, o no existe.",
+            "The day is missing, or there is no such day."
+        )
+    })
+}
+
+/// Some months, or none.
+fn months(value: &str) -> Result<Option<u32>, String> {
+    if value.is_empty() {
+        return Ok(None);
+    }
+    number(value, MONTHS).map(|months| Some(months.round() as u32))
+}
+
 /// A day and what is written of it, or why not.
 fn battery(text: &str) -> Result<(), String> {
     let (day, name) = text.split_once(' ').unwrap_or((text, ""));
-    let fits = |(i, b): (usize, u8)| match i {
-        4 | 7 => b == b'-',
-        _ => b.is_ascii_digit(),
-    };
-    let valid = day.len() == 10 && day.bytes().enumerate().all(fits);
-    if !valid {
-        return Err(say!("Falta el día.", "The day is missing."));
-    }
+    dated(day)?;
     if name.chars().count() > LONGEST_NAME {
         return Err(say!(
             "El nombre puede tener hasta {LONGEST_NAME} letras.",
@@ -148,13 +182,23 @@ impl Config {
                 let all: Vec<&str> = all.map(str::trim).collect();
                 if all.len() > BATTERIES {
                     return Err(say!(
-                        "Entran hasta {BATTERIES} baterías.",
+                        "El máximo es de {BATTERIES} baterías.",
                         "There is room for {BATTERIES} batteries."
                     ));
                 }
                 all.iter().try_for_each(|one| battery(one))?;
                 self.batteries = all.join("|");
             }
+            "bought" => {
+                if !value.is_empty() {
+                    dated(value)?;
+                }
+                self.bought = value.into();
+            }
+            "warranty" => self.warranty = months(value)?,
+            "battery_warranty" => self.battery_warranty = months(value)?,
+            "battery_life" => self.battery_life = months(value)?,
+            "reminded" => self.reminded = value.into(),
             "lang" if value == Lang::English.id() => self.lang = Lang::English,
             "lang" => self.lang = Lang::Spanish,
             "notices" => self.notices = switch(value)?,
@@ -194,6 +238,19 @@ impl Config {
         self.notices && self.topics[topic(kind)]
     }
 
+    /// The same for the warranties and the change of the battery.
+    pub fn tells_dates(&self) -> bool {
+        self.notices && self.topics[DATES]
+    }
+
+    /// A date was told: it is not told again. Only the last ones are remembered.
+    pub fn remind(&mut self, name: &str) {
+        let told = self.reminded.split('|').filter(|one| !one.is_empty());
+        let told: Vec<&str> = told.chain([name]).collect();
+        let last = told.len().saturating_sub(REMEMBERED);
+        self.reminded = told[last..].join("|");
+    }
+
     /// The same with some changes, or why they cannot be.
     pub fn with(&self, changes: &str) -> Result<Self, String> {
         let mut new = self.clone();
@@ -206,6 +263,7 @@ impl Config {
     fn entries(&self) -> Vec<(String, String)> {
         let switch = |on| if on { "on" } else { "off" }.to_string();
         let optional = |v: Option<f64>| v.map(|v| v.to_string()).unwrap_or_default();
+        let months = |v: Option<u32>| optional(v.map(f64::from));
         let mut all = vec![
             ("low".into(), self.limits.low.to_string()),
             ("high".into(), self.limits.high.to_string()),
@@ -223,6 +281,11 @@ impl Config {
                 format!("{},{}", self.power.va, self.power.watts),
             ),
             ("batteries".into(), self.batteries.clone()),
+            ("bought".into(), self.bought.clone()),
+            ("warranty".into(), months(self.warranty)),
+            ("battery_warranty".into(), months(self.battery_warranty)),
+            ("battery_life".into(), months(self.battery_life)),
+            ("reminded".into(), self.reminded.clone()),
         ];
         let topics = TOPICS.iter().zip(self.topics);
         all.extend(topics.map(|(name, on)| (format!("notice_{name}"), switch(on))));
@@ -278,12 +341,12 @@ mod tests {
     fn what_is_saved_comes_back() {
         let dir = std::env::temp_dir().join(format!("voltscope-config-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let changes = "low=205\nhigh=235\nmini=on\nnotice_range=off\nwelcomed=on\noutlets=Alargue|PC|Monitor 1|\nlang=en\ntariff=150,5\ngauge=1.12\npower=650,390\nbatteries=2023-05-01 Ritar 7 Ah|2027-01-15";
+        let changes = "low=205\nhigh=235\nmini=on\nnotice_range=off\nwelcomed=on\noutlets=Alargue|PC|Monitor 1|\nlang=en\ntariff=150,5\ngauge=1.12\npower=650,390\nbatteries=2023-05-01 Ritar 7 Ah|2027-01-15\nbought=2023-04-30\nwarranty=12\nbattery_life=";
         let config = Config::default().with(changes).unwrap();
         assert_eq!((config.lang, config.tariff), (Lang::English, Some(150.5)));
         config.save(&dir).unwrap();
         assert_eq!(Config::load(&dir), config);
-        assert_eq!(config.topics, [true, false, true, true, true]);
+        assert_eq!(config.topics, [true, false, true, true, true, true]);
         // One bad line does not spoil the rest.
         std::fs::write(dir.join(FILE), "low=abc\nhigh=240\n").unwrap();
         assert_eq!(
@@ -331,6 +394,9 @@ mod tests {
             "power=650,900",
             "batteries=ayer",
             "batteries=2027-1-5 x",
+            "batteries=2027-02-30",
+            "bought=2027-13-01",
+            "warranty=0",
         ] {
             assert!(Config::default().with(changes).is_err(), "{changes}");
         }

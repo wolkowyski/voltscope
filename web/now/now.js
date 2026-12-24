@@ -1,19 +1,19 @@
 /* ---------- the page of now ---------- */
 const TITLES = {
-  outage: L("Corte de luz", "Power outage"),
+  outage: L("Corte de energía", "Power outage"),
   low: L("Tensión baja", "Low voltage"),
   high: L("Tensión alta", "High voltage"),
   glitch: L("Pico o caída breve", "Short spike or dip"),
-  boost: L("El UPS subió la tensión", "The UPS raised the voltage"),
-  trim: L("El UPS bajó la tensión", "The UPS lowered the voltage"),
-  off: L("Tomas apagadas con luz", "Outlets off with power"),
+  boost: L("El UPS elevó la tensión", "The UPS raised the voltage"),
+  trim: L("El UPS redujo la tensión", "The UPS lowered the voltage"),
+  off: L("Tomas apagadas con energía", "Outlets off with power"),
   load: L("Cerca del límite del UPS", "Close to the limit of the UPS"),
-  died: L("La PC se apagó de golpe", "The PC turned off suddenly"),
+  died: L("La PC se apagó de forma repentina", "The PC turned off suddenly"),
   silent: L("Sin datos del UPS", "No data from the UPS"),
 };
 const GOING_ON = {
-  boost: L("El UPS está subiendo la tensión", "The UPS is raising the voltage"),
-  trim: L("El UPS está bajando la tensión", "The UPS is lowering the voltage"),
+  boost: L("El UPS está elevando la tensión", "The UPS is raising the voltage"),
+  trim: L("El UPS está reduciendo la tensión", "The UPS is lowering the voltage"),
 };
 /** What happened, in one sentence. */
 function tellEvent(e) {
@@ -21,12 +21,15 @@ function tellEvent(e) {
     lasted = e.end
       ? L(`Duró ${duration(e.end - e.start)}.`, `It lasted ${duration(e.end - e.start)}.`)
       : open
-        ? L(`Lleva ${duration(Date.now() - e.start)}.`, `${duration(Date.now() - e.start)} so far.`)
+        ? L(
+            `En curso desde hace ${duration(Date.now() - e.start)}.`,
+            `${duration(Date.now() - e.start)} so far.`,
+          )
         : "";
   if (e.kind === "outage") {
     const died =
       e.held != null
-        ? L(` La batería aguantó ${duration(e.held)}.`, ` The battery held for ${duration(e.held)}.`)
+        ? L(`  La batería resistió ${duration(e.held)}.`, ` The battery held for ${duration(e.held)}.`)
         : "";
     if (!tookPc(e)) return lasted + died;
     const seen = seenOf(e) ? duration(seenOf(e)) : "";
@@ -39,16 +42,16 @@ function tellEvent(e) {
     return L(`Llegó a ${fmtV(e.worst)}. ${lasted}`, `It reached ${fmtV(e.worst)}. ${lasted}`);
   if (e.kind === "load")
     return L(
-      `Llegó al ${nf0.format(e.worst)} % de lo que puede dar. ${lasted}`,
+      `Llegó al ${nf0.format(e.worst)} % de su capacidad. ${lasted}`,
       `It got to ${nf0.format(e.worst)} % of what it can give. ${lasted}`,
     );
   if (e.kind === "boost")
-    return L(`Le sumó hasta ${fmtV(e.worst)}. ${lasted}`, `It added up to ${fmtV(e.worst)}. ${lasted}`);
+    return L(`Sumó hasta ${fmtV(e.worst)}. ${lasted}`, `It added up to ${fmtV(e.worst)}. ${lasted}`);
   if (e.kind === "trim")
-    return L(`Le sacó hasta ${fmtV(e.worst)}. ${lasted}`, `It took away up to ${fmtV(e.worst)}. ${lasted}`);
+    return L(`Restó hasta ${fmtV(e.worst)}. ${lasted}`, `It took away up to ${fmtV(e.worst)}. ${lasted}`);
   if (e.kind === "died")
     return L(
-      `El UPS no llegó a avisar de un corte. Lo último que se leyó fue ${fmtV(e.worst)}.`,
+      `El UPS no llegó a informar un corte. La última lectura fue de ${fmtV(e.worst)}.`,
       `The UPS had no time to tell of an outage. The last thing that was read was ${fmtV(e.worst)}.`,
     );
   if (e.kind === "glitch")
@@ -58,7 +61,7 @@ function tellEvent(e) {
     );
   return e.kind === "silent"
     ? L(
-        `${lasted} No quiere decir que se haya cortado la luz.`,
+        `${lasted} No implica que haya habido un corte de energía.`,
         `${lasted} It does not mean that there was an outage.`,
       )
     : lasted;
@@ -101,11 +104,11 @@ function eventItem(e) {
             className: "text-link",
             data: { event: `${e.kind} ${e.start}` },
             "aria-label": L(
-              `Ver de cerca: ${title}, ${when(e.start)}`,
+              `Ver detalle: ${title}, ${when(e.start)}`,
               `See it close up: ${title}, ${when(e.start)}`,
             ),
           },
-          L("Ver de cerca", "Close up"),
+          L("Ver detalle", "Close up"),
         ),
     ),
   );
@@ -160,10 +163,10 @@ function renderLevels() {
           : ""
         : by
           ? by > 0
-            ? L("la sube", "raised")
-            : L("la baja", "lowered")
+            ? L("elevada", "raised")
+            : L("reducida", "lowered")
           : r.output >= 50
-            ? L("pasa igual", "same")
+            ? L("sin cambios", "same")
             : "",
   );
 }
@@ -177,6 +180,38 @@ function renderUse(r) {
   setText($("use-room"), L(`de ${MOST_W} W, o ${MOST_VA} VA`, `of ${MOST_W} W, or ${MOST_VA} VA`));
   box.dataset.zone = loadTone(watts && watts[1] / MOST_W);
   box.style.setProperty("--part", placeOf(watts?.[1] ?? 0, 0, MOST_W));
+}
+
+/** The rest of what the UPS says at every moment. What is not real is marked, as on the page of the data. */
+const VITALS = [
+  ["hertz", "wave", L("Frecuencia", "Frequency")],
+  ["charge", "battery", L("Batería, según el UPS", "Battery, as the UPS says")],
+  ["temperature", "heat", L("Temperatura", "Temperature")],
+];
+function renderVitals() {
+  const box = $("vitals");
+  if (!box.childElementCount)
+    box.append(
+      ...VITALS.map(([fact, drawing, name]) =>
+        el(
+          "button",
+          { type: "button", data: { fact } },
+          icon(drawing),
+          el("span", {}, name),
+          el("b"),
+          el("em"),
+        ),
+      ),
+    );
+  VITALS.forEach(([fact], i) => {
+    const { value, trust } = FACTS[fact],
+      item = box.children[i],
+      fixed = fact === "temperature" && trust === "false";
+    // In an outage the charge does go down: it is the one that Windows follows.
+    item.dataset.trust = fact === "charge" && isOpen("outage") ? "rough" : trust;
+    setText(item.children[2], fresh() ? value() : "—");
+    setText(item.children[3], fixed ? L("valor fijo, sin sensor", "fixed value, no sensor") : "");
+  });
 }
 
 /** One figure of a list of them: its name, how much, and what else there is to say. */
@@ -200,20 +235,20 @@ function renderToday() {
         ? L(`de ${duration(sum.seconds * 1000)} medidos`, `of ${duration(sum.seconds * 1000)} measured`)
         : "",
     ],
-    [L("La más baja", "The lowest"), fmtV(low?.v), at(low), low && zoneOf(low.v)],
-    [L("La más alta", "The highest"), fmtV(high?.v), at(high), high && zoneOf(high.v)],
+    [L("Mínima", "The lowest"), fmtV(low?.v), at(low), low && zoneOf(low.v)],
+    [L("Máxima", "The highest"), fmtV(high?.v), at(high), high && zoneOf(high.v)],
     [
       L("El UPS corrigió", "The UPS corrected"),
       sum.corrected ? duration(sum.corrected) : L("Nada", "Nothing"),
       sum.corrected
         ? L(`Hasta ${fmtV(most)} de diferencia`, `Up to ${fmtV(most)} of difference`)
-        : L("Pasó como venía", "It went through as it came"),
+        : L("Pasó sin cambios", "It went through as it came"),
     ],
     [
       L("Cortes", "Outages"),
       nf0.format(cuts),
       cuts
-        ? L(`${duration(of.outage.ms)} sin luz`, `${duration(of.outage.ms)} without power`)
+        ? L(`${duration(of.outage.ms)} sin energía`, `${duration(of.outage.ms)} without power`)
         : L("Sin cortes hasta ahora", "No outages so far"),
       cuts ? "outage" : null,
     ],
@@ -232,74 +267,74 @@ const ZONES = [
   {
     key: "lowest",
     icon: "battery",
-    name: L("A batería", "On battery"),
+    name: L("Batería", "On battery"),
     tone: "outage",
     from: RULER[0],
     to: UPS_LOW,
-    title: L(`Menos de ${UPS_LOW} V: a batería`, `Under ${UPS_LOW} V: on battery`),
+    title: L(`Menos de ${UPS_LOW} V: usa la batería`, `Under ${UPS_LOW} V: on battery`),
     told: L(
-      `Deja la red, igual que en un corte. Parece mucho margen, y sale de su manual: con ${UPS_LOW} V todavía puede sumar su escalón y entregar unos ${Math.round(UPS_LOW * 1.14)} V, que una fuente de PC aguanta bien. Más abajo ya no le alcanza.`,
+      `Se separa de la red, igual que en un corte. Es un límite del manual: con ${UPS_LOW} V todavía puede aplicar su escalón y entregar unos ${Math.round(UPS_LOW * 1.14)} V, que una fuente de PC tolera bien. Por debajo de ese valor ya no es suficiente.`,
       `It leaves the mains, as in an outage. It seems a wide margin, and it is in its manual: with ${UPS_LOW} V it can still add its step and give some ${Math.round(UPS_LOW * 1.14)} V, which a PC power supply stands well. Further down it is no longer enough.`,
     ),
   },
   {
     key: "raised",
     icon: "boost",
-    name: L("La sube", "Raises it"),
+    name: L("Eleva", "Raises it"),
     tone: "low",
     from: UPS_LOW,
     to: RAISES,
     title: L(
-      `De ${UPS_LOW} a ${RAISES} V: la sube un escalón`,
+      `De ${UPS_LOW} a ${RAISES} V: la eleva un escalón`,
       `${UPS_LOW} to ${RAISES} V: raises it one step`,
     ),
     told: L(
-      `Le suma un 14 % con el transformador, sin tocar la batería, y la suelta recién cerca de ${LETS_GO} V. Tiene un solo escalón para subir: los UPS más caros traen dos, y corrigen más fino.`,
+      `Suma un 14 % con el transformador, sin usar la batería, y deja de hacerlo cerca de ${LETS_GO} V. Tiene un solo escalón de elevación: los UPS de gama más alta tienen dos y corrigen con más precisión.`,
       `It adds 14 % with the transformer, without touching the battery, and lets go only near ${LETS_GO} V. It has a single step to raise it: more expensive UPS have two, and correct more finely.`,
     ),
   },
   {
     key: "same",
     icon: "next",
-    name: L("Pasa como viene", "Goes straight through"),
+    name: L("Sin cambios", "Goes straight through"),
     tone: "normal",
     from: RAISES,
     to: LOWERS,
     title: L(
-      `De ${RAISES} a ${LOWERS} V: pasa como viene`,
+      `De ${RAISES} a ${LOWERS} V: pasa sin cambios`,
       `${RAISES} to ${LOWERS} V: goes straight through`,
     ),
     told: L(
-      "Es donde conviene estar siempre. El UPS no hace nada con la tensión: solo filtra los picos y mantiene cargada la batería.",
+      "Es la zona ideal. El UPS no modifica la tensión: solo filtra los picos y mantiene cargada la batería.",
       "It is where it is good to always be. The UPS does nothing with the voltage: it only filters the spikes and keeps the battery charged.",
     ),
   },
   {
     key: "lowered",
     icon: "trim",
-    name: L("La baja", "Lowers it"),
+    name: L("Reduce", "Lowers it"),
     tone: "high",
     from: LOWERS,
     to: UPS_HIGH,
     title: L(
-      `De ${LOWERS} a ${UPS_HIGH} V: la baja un escalón`,
+      `De ${LOWERS} a ${UPS_HIGH} V: la reduce un escalón`,
       `${LOWERS} to ${UPS_HIGH} V: lowers it one step`,
     ),
     told: L(
-      `Le saca un 13 %: con ${UPS_HIGH} V entrega unos ${Math.round(UPS_HIGH * 0.87)} V. El resto de la casa la recibe entera, y eso acorta la vida de lámparas y electrodomésticos. Dónde empieza sale de los manuales de otros Powercom: en este UPS todavía no se vio.`,
+      `Resta un 13 %: con ${UPS_HIGH} V entrega unos ${Math.round(UPS_HIGH * 0.87)} V. El resto de la instalación la recibe completa, y eso acorta la vida útil de lámparas y electrodomésticos. El punto de inicio proviene de los manuales de otros Powercom: en este UPS todavía no se registró.`,
       `It takes away 13 %: with ${UPS_HIGH} V it gives some ${Math.round(UPS_HIGH * 0.87)} V. The rest of the house gets it whole, and that shortens the life of lamps and appliances. Where it begins comes from the manuals of other Powercom: it has not been seen on this UPS yet.`,
     ),
   },
   {
     key: "highest",
     icon: "battery",
-    name: L("A batería", "On battery"),
+    name: L("Batería", "On battery"),
     tone: "outage",
     from: UPS_HIGH,
     to: RULER[1],
-    title: L(`Más de ${UPS_HIGH} V: a batería`, `Over ${UPS_HIGH} V: on battery`),
+    title: L(`Más de ${UPS_HIGH} V: usa la batería`, `Over ${UPS_HIGH} V: on battery`),
     told: L(
-      "Se separa de la red para que no pase. Si llegás a ver esto, desenchufá lo que no esté protegido.",
+      "Se separa de la red para proteger los equipos. Si ocurre, desconecta lo que no esté protegido por el UPS.",
       "It separates from the mains so that it does not go through. If you ever see this, unplug what is not protected.",
     ),
   },
@@ -396,8 +431,8 @@ function renderRuler() {
   if (!here.hidden) {
     here.style.setProperty("--at", parseFloat(placeOnRuler(r.input)));
     out.style.setProperty("--at", parseFloat(placeOnRuler(r.output)));
-    setText(here.firstChild, L(`Entran ${fmtV(r.input)}`, `In: ${fmtV(r.input)}`));
-    setText(out.firstChild, L(`Salen ${fmtV(r.output)}`, `Out: ${fmtV(r.output)}`));
+    setText(here.firstChild, L(`Entrada ${fmtV(r.input)}`, `In: ${fmtV(r.input)}`));
+    setText(out.firstChild, L(`Salida ${fmtV(r.output)}`, `Out: ${fmtV(r.output)}`));
     // Near an end its name would leave the page.
     for (const one of [here, out])
       one.dataset.side = one.style.getPropertyValue("--at") > 50 ? "right" : "left";
@@ -429,7 +464,10 @@ function renderRuler() {
           told.told,
         ]
       : [
-          L("Tocá una zona para saber qué hace el UPS ahí.", "Touch a zone to know what the UPS does there."),
+          L(
+            "Selecciona una zona para ver qué hace el UPS en ella.",
+            "Touch a zone to know what the UPS does there.",
+          ),
         ]),
   );
 }
@@ -444,7 +482,7 @@ let newest = null; // the last thing that is on the list: whatever comes after i
 function renderLatest() {
   const events = allEvents().slice(0, 5),
     none = L(
-      "Nada raro hasta ahora. Los cortes, las subas y las bajas van a quedar anotados acá.",
+      "Sin eventos hasta ahora. Los cortes y las tensiones altas o bajas se registran aquí.",
       "Nothing unusual so far. Outages, high and low voltages will be written down here.",
     );
   if (!listEvents($("latest"), events, events.length ? "" : none)) return;
@@ -464,7 +502,7 @@ function renderAlone() {
 }
 $("alone-on").addEventListener("click", async () => {
   const why = await send("/autostart", "on");
-  setText($("alone-say"), why || L("Listo: arranca con la PC.", "Done: it starts with the PC."));
+  setText($("alone-say"), why || L("Listo: se inicia con la PC.", "Done: it starts with the PC."));
   if (why) return;
   startsAlone = true;
   $("alone").dataset.done = "yes";
@@ -481,13 +519,13 @@ function renderTop() {
   setText(
     $("link-text"),
     !S.alive
-      ? L("VoltScope no contesta", "VoltScope does not answer")
+      ? L("VoltScope no responde", "VoltScope does not answer")
       : pretending
         ? pretending.name
         : r
           ? L("En vivo", "Live")
           : S.now?.connected
-            ? L("El UPS no contesta", "The UPS does not answer")
+            ? L("El UPS no responde", "The UPS does not answer")
             : L("UPS desconectado", "UPS disconnected"),
   );
   const said = r
@@ -510,10 +548,13 @@ function renderNow() {
   setText($("verdict"), title);
   setText($("verdict-more"), more);
   renderLevels();
+  $("vitals").hidden = !!pretending;
   if (pretending) {
     renderCallouts();
     return;
   }
+  renderVitals();
+  renderDiagram();
   renderToday();
   renderCallouts();
   renderRuler();

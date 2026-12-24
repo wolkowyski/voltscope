@@ -106,7 +106,7 @@ const TRIALS = {
           height: Y(S.config.low) - Y(S.config.high),
           class: "usual",
         }),
-        word(32, Y(S.config.high) + 15, L("lo normal", "the normal"), { class: "small" }),
+        word(32, Y(S.config.high) + 15, L("normal", "the normal"), { class: "small" }),
         svg("rect", { x: 232, y: 50, width: 4, height: 122, class: "iron" }),
         svg("rect", { x: 241, y: 50, width: 4, height: 122, class: "iron" }),
         trail(coil(222, 7, 1), { class: "copper" }),
@@ -126,7 +126,7 @@ const TRIALS = {
     // It remembers, as the UPS does: that is why between two voltages it depends on where it comes from.
     let step = Math.sign(correction() ?? 0);
     const slide = slideOne(
-      L("Entran", "Comes in"),
+      L("Entrada", "Comes in"),
       {
         min: UPS_LOW,
         max: UPS_HIGH,
@@ -166,25 +166,25 @@ const TRIALS = {
           step > 0
             ? between
               ? L(
-                  `Con ${v} V la sigue subiendo: recién la suelta en ${LETS_GO} V. Si vinieras desde más arriba, la dejaría pasar.`,
+                  `Con ${v} V la sigue elevando: deja de hacerlo en ${LETS_GO} V. Si la tensión viniera de más arriba, la dejaría pasar.`,
                   `With ${v} V it goes on raising it: it only lets go at ${LETS_GO} V. If you came from further up, it would let it through.`,
                 )
               : L(
-                  `Por debajo de ${RAISES} V usa la salida con más vueltas: suma un 14 % y salen ${out} V.`,
+                  `Por debajo de ${RAISES} V usa la derivación con más vueltas: suma un 14 % y entrega ${out} V.`,
                   `Below ${RAISES} V it uses the end with more turns: it adds 14 % and ${out} V go out.`,
                 )
             : step < 0
               ? L(
-                  `Cerca de ${LOWERS} V pasa a la salida con menos vueltas: saca un 13 % y salen ${out} V. Esto lo dicen los manuales de otros Powercom: en este UPS todavía no se vio.`,
+                  `Cerca de ${LOWERS} V pasa a la derivación con menos vueltas: resta un 13 % y entrega ${out} V. Este dato proviene de los manuales de otros Powercom: en este UPS todavía no se registró.`,
                   `Near ${LOWERS} V it goes to the end with fewer turns: it takes away 13 % and ${out} V go out. This is what the manuals of other Powercom say: it has not been seen on this UPS yet.`,
                 )
               : between
                 ? L(
-                    `Con ${v} V la deja pasar, porque venía de más arriba. Bajá hasta ${RAISES} V y volvé: vas a ver que ahí ya no la suelta.`,
+                    `Con ${v} V la deja pasar, porque venía de más arriba. Baja hasta ${RAISES} V y vuelve a subir para ver la diferencia.`,
                     `With ${v} V it lets it through, because it came from further up. Go down to ${RAISES} V and come back: you will see that then it does not let go.`,
                   )
                 : L(
-                    `Con ${v} V no hace falta corregir: sale lo mismo que entra.`,
+                    `Con ${v} V no necesita corregir: la salida es igual a la entrada.`,
                     `With ${v} V there is no need to correct: the same goes out.`,
                   ),
         );
@@ -213,8 +213,8 @@ const TRIALS = {
       svg("circle", { cx: 326, cy: 79, r: 5, class: "tap on" }),
       trail("M326 84V120H452", { class: "wire load" }),
       trail("M218 48V20H452", { class: "wire load" }),
-      word(452, 146, L("a tus equipos", "to your devices"), { class: "small", "text-anchor": "end" }),
-      word(452, 40, L("de la pared", "from the wall"), { class: "small", "text-anchor": "end" }),
+      word(452, 146, L("a los equipos", "to your devices"), { class: "small", "text-anchor": "end" }),
+      word(452, 40, L("de la red", "from the wall"), { class: "small", "text-anchor": "end" }),
     );
     box.append(drawing);
     // In the drawing: around each coil, and through its contacts.
@@ -262,11 +262,11 @@ const TRIALS = {
         say(
           id === "on"
             ? L(
-                "La corriente convierte la bobina en un imán, que baja la chapa. Los contactos se tocan: ese es el clic. Con apenas 12 V se maneja toda la corriente de tus equipos.",
+                "La corriente convierte la bobina en un imán que baja la chapa. Los contactos se tocan y producen el clic. Con solo 12 V se controla toda la corriente de los equipos.",
                 "The current turns the coil into a magnet, which pulls the plate down. The contacts touch: that is the click. With barely 12 V all the current of your devices is driven.",
               )
             : L(
-                "Sin corriente no hay imán: un resorte levanta la chapa y los contactos quedan separados. Si el UPS se queda sin nada, vuelve solo a esta posición.",
+                "Sin corriente no hay imán: un resorte levanta la chapa y los contactos quedan separados. Si el UPS se queda sin energía, vuelve por sí solo a esta posición.",
                 "Without current there is no magnet: a spring lifts the plate and the contacts stay apart. If the UPS is left without anything, it goes back to this position by itself.",
               ),
         );
@@ -333,7 +333,7 @@ const TRIALS = {
     const choice = pickOne(
       L("Cuándo", "When"),
       [
-        ["mains", L("Con luz", "With power")],
+        ["mains", L("Con red eléctrica", "With power")],
         ["cut", L("En un corte", "In an outage")],
       ],
       isOpen("outage") ? "cut" : "mains",
@@ -352,16 +352,16 @@ const TRIALS = {
         say(
           !falls
             ? L(
-                "Con luz, una batería sana y una agotada se ven iguales: lo que se mide es el cargador, cerca de 13,7 V.",
+                "Con red eléctrica, una batería sana y una agotada se ven iguales: lo que se mide es el cargador, cerca de 13,7 V.",
                 "With power, a healthy battery and a spent one look the same: what is measured is the charger, near 13.7 V.",
               )
             : own
               ? L(
-                  `En un corte queda sola y se nota. La línea gruesa es la tuya, ${when(cut.start).toLowerCase()}; la punteada, un ejemplo de una sana.`,
+                  `En un corte trabaja sola y se nota la diferencia. La línea gruesa es la de este UPS, ${when(cut.start).toLowerCase()}; la punteada, un ejemplo de una sana.`,
                   `In an outage it is on its own, and it shows. The thick line is yours, ${when(cut.start).toLowerCase()}; the dashed one, an example of a healthy one.`,
                 )
               : L(
-                  "En un corte queda sola y se nota. La punteada es un ejemplo de una sana; la tuya se va a dibujar acá con el próximo corte.",
+                  "En un corte trabaja sola y se nota la diferencia. La punteada es un ejemplo de una sana; la de este UPS se dibuja aquí con el próximo corte.",
                   "In an outage it is on its own, and it shows. The dashed line is an example of a healthy one; yours will be drawn here with the next outage.",
                 ),
         );
@@ -395,7 +395,7 @@ const TRIALS = {
         word(20, 56, L("batería", "battery"), { class: "small" }),
         groups,
         word(460, 38, "220 V", { "text-anchor": "end" }),
-        word(460, 56, L("a tus equipos", "to your devices"), { class: "small", "text-anchor": "end" }),
+        word(460, 56, L("a los equipos", "to your devices"), { class: "small", "text-anchor": "end" }),
         trail(`M20 ${Y(0)}H460`, { class: "level-line" }),
         trail(
           line((ms) => Math.sin((ms / 10) * Math.PI)),
@@ -445,7 +445,7 @@ const TRIALS = {
     slide.start();
     say(
       L(
-        "Un grupo empuja la corriente para un lado, el otro para el contrario, y entre medio descansan. El transformador eleva eso a 220 V. La línea punteada es la onda de la red: la del UPS es una aproximación en escalones, que a una PC le alcanza.",
+        "Un grupo impulsa la corriente en un sentido y el otro en el contrario, con una pausa entre ambos. El transformador la eleva a 220 V. La línea punteada es la onda de la red: la del UPS es una aproximación en escalones, suficiente para una PC.",
         "One group pushes the current one way, the other the opposite way, and in between they rest. The transformer raises that to 220 V. The dashed line is the wave of the mains: the one of the UPS is an approximation in steps, which is enough for a PC.",
       ),
     );
@@ -487,7 +487,7 @@ const TRIALS = {
       ),
     );
     const slide = slideOne(
-      L("Cuánto guardan", "How much they keep"),
+      L("Capacidad", "How much they keep"),
       { min: 0, max: 100, value: 35, say: (v) => (v ? `${v} %` : L("Nada", "Nothing")) },
       (v) => {
         const loses = v ? 0.1 * 0.955 ** v * 1.2 : 1;
@@ -511,7 +511,7 @@ const TRIALS = {
                 "Without capacitors the voltage falls to zero 100 times per second: the microcontroller would turn off in each one.",
               )
             : L(
-                `Entre un pico y el siguiente la sostienen ellos: solo baja hasta el ${nf0.format(low * 100)} %. ${low > 0.85 ? "Con esto la placa trabaja tranquila." : "Uno gastado guarda menos, y la tensión empieza a temblar así."}`,
+                `Entre un pico y el siguiente, los capacitores sostienen la tensión: solo baja hasta el ${nf0.format(low * 100)} %. ${low > 0.85 ? "Con este valor la placa trabaja estable." : "Uno gastado almacena menos, y la tensión empieza a oscilar así."}`,
                 `Between a peak and the next one they hold it: it only falls to ${nf0.format(low * 100)} %. ${low > 0.85 ? "With this the board works at ease." : "A worn one keeps less, and the voltage begins to shake like this."}`,
               ),
         );
@@ -580,14 +580,11 @@ const TRIALS = {
         !r
           ? ""
           : v < 50
-            ? L("Mide 0 V y decide: a batería.", "It measures 0 V and decides: to the battery.")
+            ? L("Mide 0 V y decide pasar a la batería.", "It measures 0 V and decides: to the battery.")
             : correction()
-              ? L(
-                  `Mide ${v} V y decide: hay que corregir.`,
-                  `It measures ${v} V and decides: it has to be corrected.`,
-                )
+              ? L(`Mide ${v} V y decide corregir.`, `It measures ${v} V and decides: it has to be corrected.`)
               : L(
-                  `Mide ${v} V, está entre ${RAISES} y ${LOWERS}, y decide: que pase como viene.`,
+                  `Mide ${v} V, entre ${RAISES} y ${LOWERS}, y decide dejarla pasar.`,
                   `It measures ${v} V, it is between ${RAISES} and ${LOWERS}, and decides: let it through as it comes.`,
                 ),
       );
@@ -601,7 +598,7 @@ const TRIALS = {
         2,
         0.25,
         L(
-          "A batería: uno cada 2 segundos al principio, y después uno por minuto. Hay tiempo para guardar.",
+          "Con batería: un tono cada 2 segundos al principio, y después uno por minuto. Hay tiempo para guardar.",
           "On battery: one every 2 seconds at first, and then one per minute. There is time to save.",
         ),
       ],
@@ -609,7 +606,7 @@ const TRIALS = {
         0.5,
         0.15,
         L(
-          "Batería baja: dos por segundo. Queda muy poco, y este no se puede silenciar.",
+          "Batería baja: dos tonos por segundo. Queda muy poco tiempo, y este aviso no se puede silenciar.",
           "Low battery: two per second. There is very little left, and this one cannot be silenced.",
         ),
       ],
@@ -617,7 +614,7 @@ const TRIALS = {
         0,
         1,
         L(
-          "Sobrecarga: sin parar. Desenchufá algo ya, porque se apaga en un minuto o en 3 segundos, según cuánto te pases.",
+          "Sobrecarga: tono continuo. Hay que desconectar equipos de inmediato, porque se apaga en un minuto o en 3 segundos, según el exceso.",
           "Overload: without stopping. Unplug something now, because it turns off in a minute or in 3 seconds, depending on how far over you are.",
         ),
       ],
@@ -642,7 +639,7 @@ const TRIALS = {
       return !every || s % every < long;
     };
     const choice = pickOne(
-      L("Qué pasa", "What is going on"),
+      L("Situación", "What is going on"),
       [
         ["battery", L("En un corte", "In an outage")],
         ["low", L("Batería baja", "Low battery")],
@@ -684,7 +681,7 @@ const TRIALS = {
         at = 0;
       }
       listen.setAttribute("aria-pressed", !!sound);
-      setText(listen, sound ? L("Callar", "Quiet") : L("Escuchar", "Listen"));
+      setText(listen, sound ? L("Detener", "Quiet") : L("Escuchar", "Listen"));
     });
     const stopSound = () => {
       sound?.air.close();
@@ -712,13 +709,13 @@ const TRIALS = {
     box.append(
       sheetOfSvg(
         152,
-        word(20, 22, L("Cada dato queda a la vista 0,4 s", "Each figure can be seen for 0.4 s"), {
+        word(20, 22, L("Cada dato está disponible 0,4 s", "Each figure can be seen for 0.4 s"), {
           class: "small",
         }),
         trail("M20 74H460", { class: "level-line" }),
         windows,
         looks,
-        word(20, 146, L("Cada vez que la PC mira", "Each time the PC looks"), { class: "small" }),
+        word(20, 146, L("Cada consulta de la PC", "Each time the PC looks"), { class: "small" }),
       ),
     );
     // In the drawing: from the plug of behind to the chip, and from it to the cable.
@@ -732,7 +729,7 @@ const TRIALS = {
       [30, 119.4, 292],
     );
     const slide = slideOne(
-      L("La PC mira cada", "The PC looks every"),
+      L("La PC consulta cada", "The PC looks every"),
       { min: 100, max: 2000, step: 50, value: 200, say: (v) => `${nf1.format(v / 1000)} s` },
       (every) => {
         act.bits = stream(route, { n: 7, size: 3.4, pace: Math.min(80 / every, 0.6), tone: "normal" });
@@ -745,12 +742,12 @@ const TRIALS = {
         say(
           lost
             ? L(
-                `Se pierden ${lost} de ${answers.length}. Es lo que les pasa a los programas que preguntan de a ratos.`,
+                `Se pierden ${lost} de ${answers.length}. Es lo que ocurre con los programas que consultan con poca frecuencia.`,
                 `${lost} of ${answers.length} are lost. It is what happens to the programs that ask every now and then.`,
               )
             : every === 200
               ? L(
-                  "Así mira VoltScope, 5 veces por segundo: no se le escapa ninguna.",
+                  "Así consulta VoltScope, 5 veces por segundo: no se pierde ninguna.",
                   "This is how VoltScope looks, 5 times per second: it misses none.",
                 )
               : L("No se pierde ninguna.", "None is lost."),
@@ -782,7 +779,7 @@ const TRIALS = {
         212,
         lines,
         word(10, 34, L("Red", "Mains"), { class: "small" }),
-        word(470, 34, L("Tus equipos", "Your devices"), { class: "small", "text-anchor": "end" }),
+        word(470, 34, L("Los equipos", "Your devices"), { class: "small", "text-anchor": "end" }),
         block("relays", 76, 30, L("Relés", "Relays")),
         block("transformer", 166, 86, L("Transformador", "Transformer"), 124),
         block("battery", 176, 161, L("Batería", "Battery")),
@@ -806,29 +803,29 @@ const TRIALS = {
       mains: [
         ["straight", "charge"],
         L(
-          "La red pasa derecho por los relés, y de paso carga la batería.",
+          "La red pasa de forma directa por los relés y, al mismo tiempo, carga la batería.",
           "The mains go straight through the relays, and charge the battery on the way.",
         ),
       ],
       raised: [
         ["raised", "charge"],
         L(
-          "Los relés la mandan por el transformador, que le suma un escalón.",
+          "Los relés la envían por el transformador, que le suma un escalón.",
           "The relays send it through the transformer, which adds a step.",
         ),
       ],
       cut: [
         ["cut"],
         L(
-          "Los relés sueltan la red. La batería alimenta a los transistores, y el transformador lleva eso a 220 V.",
+          "Los relés se separan de la red. La batería alimenta los transistores, y el transformador eleva la tensión a 220 V.",
           "The relays let go of the mains. The battery feeds the transistors, and the transformer takes that to 220 V.",
         ),
       ],
     };
     const choice = pickOne(
-      L("Qué pasa", "What is going on"),
+      L("Situación", "What is going on"),
       [
-        ["mains", L("Con luz", "With power")],
+        ["mains", L("Con red eléctrica", "With power")],
         ["raised", L("Tensión baja", "Low voltage")],
         ["cut", L("En un corte", "In an outage")],
       ],

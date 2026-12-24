@@ -240,3 +240,184 @@ button.bar:hover {
 .ticket dd:empty {
   display: none;
 }
+/* ---------- a time next to another one ---------- */
+.against {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(5.5rem, auto);
+  padding: 0.25rem 1.5rem 0.75rem;
+}
+.against-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: 0 1.5rem;
+  align-items: center;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--rule);
+  font: 400 var(--t-base) / 1.3 var(--figures);
+}
+.against-row > :last-child {
+  text-align: right;
+  font-weight: 600;
+  color: var(--tone, var(--ink-2));
+}
+.against-names,
+.against-names > :last-child {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.against-figure {
+  display: grid;
+  gap: 0.3rem;
+}
+.against-figure em {
+  font-style: normal;
+  font-weight: 600;
+  font-size: var(--t-md);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.against-figure i {
+  height: 0.35rem;
+  width: var(--long);
+  min-width: 2px;
+  border-radius: 0.2rem;
+  background: var(--ink);
+}
+.against-figure.other i {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink-2);
+}
+.against-figure.other em {
+  color: var(--ink-2);
+}
+.against-hours {
+  padding: 0.75rem 1.5rem 0.5rem;
+}
+.against-hours svg {
+  display: block;
+  width: 100%;
+}
+.against-hours text {
+  font: 13px var(--figures);
+  fill: var(--ink-2);
+}
+.against-hours .band {
+  fill: var(--normal);
+  opacity: 0.1;
+}
+.against-hours .axis {
+  stroke: var(--rule);
+}
+.against-hours path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.against-hours circle {
+  fill: var(--ink);
+}
+.against-hours path.other {
+  stroke: var(--ink-2);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+.against-hours circle.other {
+  fill: var(--ink-2);
+}
+.against-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin-bottom: 0.5rem;
+  font: 400 var(--t-sm) / 1.4 var(--figures);
+  color: var(--ink-2);
+}
+.against-key b {
+  margin-right: auto;
+  color: var(--ink);
+}
+.against-key i {
+  display: inline-block;
+  width: 1.6rem;
+  margin-right: 0.45rem;
+  vertical-align: 0.25em;
+  border-top: 0.16rem solid var(--ink);
+}
+.against-key .other i {
+  border-top: 0.14rem dashed var(--ink-2);
+}
+
+/* ---------- the data in a table ---------- */
+.table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-left: auto;
+}
+.table-box {
+  max-height: 34rem;
+  overflow: auto;
+}
+.table-box table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 var(--t-sm) / 1.3 var(--figures);
+  font-variant-numeric: tabular-nums;
+}
+.table-box :is(td, th) {
+  padding: 0.5rem 0.6rem;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid color-mix(in srgb, var(--rule) 55%, transparent);
+}
+.table-box :is(td, th):first-child {
+  padding-left: 1.5rem;
+  text-align: left;
+}
+.table-box :is(td, th):last-child {
+  padding-right: 1.5rem;
+}
+.table-box thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel-2);
+  border-bottom-color: var(--rule);
+}
+.table-box thead button {
+  font: inherit;
+  color: var(--ink-2);
+}
+.table-box thead button:hover {
+  color: var(--ink);
+}
+.table-box [aria-sort="ascending"] button,
+.table-box [aria-sort="descending"] button {
+  color: var(--ink);
+  font-weight: 600;
+}
+.table-box [aria-sort="ascending"] button::after {
+  content: " ▲";
+  font-size: 0.7em;
+}
+.table-box [aria-sort="descending"] button::after {
+  content: " ▼";
+  font-size: 0.7em;
+}
+.table-box tbody th {
+  font-weight: 400;
+}
+.table-box tbody tr:hover {
+  background: var(--panel-2);
+}
+.table-box td[data-tone] {
+  color: var(--tone);
+  font-weight: 600;
+}
+.table-box #table-all {
+  display: block;
+  margin: 1rem auto;
+}

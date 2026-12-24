@@ -15,7 +15,7 @@ use crate::notices::{Notice, Notices};
 use crate::recorder::{Moment, Recorder};
 use crate::ups::{Extras, Ups};
 use crate::win::{awake, read, uptime};
-use crate::{backup, config, curve, history, json, lang, recorder, say};
+use crate::{backup, config, curve, dates, history, json, lang, recorder, say};
 
 /// Each answer of the UPS can be read for about 0.4 s.
 const PACE: Duration = Duration::from_millis(200);
@@ -23,6 +23,8 @@ const PACE: Duration = Duration::from_millis(200);
 const AGAIN: u64 = 1_000;
 /// How often the figures that hardly change are read.
 const EXTRAS: u64 = 15_000;
+/// How often it looks whether a date came.
+const HOUR: u64 = 3_600_000;
 /// If the clock moved this much more than the time the PC was awake, it slept, or the clock was set.
 const ASLEEP: u64 = 5_000;
 /// What the page draws reading by reading.
@@ -66,8 +68,8 @@ struct Inner {
     volts: Option<f64>,
     charge: Option<f64>,
     temperature: Option<f64>,
-    /// The lowest and the highest since this began: output, hertz, battery with mains, and load.
-    ranges: [Option<(f64, f64)>; 4],
+    /// The lowest and the highest since this began: output, hertz, battery with mains, load, and temperature.
+    ranges: [Option<(f64, f64)>; 5],
     rating: Option<Rating>,
     extras: Option<Extras>,
     /// Which one of the units of Powercom it is.
@@ -127,7 +129,7 @@ impl Hub {
             volts: None,
             charge: None,
             temperature: None,
-            ranges: [None; 4],
+            ranges: [None; 5],
             rating: None,
             extras: None,
             unit: String::new(),
@@ -190,6 +192,23 @@ impl Hub {
         }
     }
 
+    /// Tells what has a date, if it is the day.
+    fn look_at_dates(&self) {
+        let mut inner = self.lock();
+        if !inner.config.tells_dates() {
+            return;
+        }
+        while let Some((name, notice)) = dates::due(&inner.config, dates::today()) {
+            let mut config = inner.config.clone();
+            config.remind(&name);
+            // If it cannot be remembered it would be told again and again.
+            if self.adopt(&mut inner, config).is_err() {
+                return;
+            }
+            inner.to_tell.push_back(notice);
+        }
+    }
+
     /// The PC was asleep since `slept`: it is not that the UPS was silent.
     fn woke(&self, slept: u64, now: u64) {
         self.change(|inner| {
@@ -220,7 +239,7 @@ impl Hub {
         self.lock().to_tell.push_back(Notice {
             title: say!("Así avisa VoltScope", "This is how VoltScope tells you"),
             text: say!(
-                "Si se corta la luz o la tensión anda mal, te enterás acá.",
+                "Los cortes de energía y los problemas de tensión se avisan aquí.",
                 "If the power goes out or the voltage is wrong, you will know here."
             ),
         });
@@ -396,40 +415,6 @@ impl Inner {
             }
             Battery::Charge(charge) => self.charge = Some(charge),
         }
-        if let Some(outage) = self.watch.outage() {
-            if outage.end.is_none() {
-                self.history.follow(now, outage);
-            }
-        } else {
-            let volts = self
-                .volts
-                .filter(|_| matches!(reading.battery, Battery::Volts(_)));
-            let new = [
-                Some(reading.output),
-                Some(reading.hertz),
-                volts,
-                Some(reading.load),
-            ];
-            for (range, new) in self.ranges.iter_mut().zip(new) {
-                let Some(new) = new else { continue };
-                let (low, high) = range.unwrap_or((new, new));
-                *range = Some((low.min(new), high.max(new)));
-            }
-            let Reading {
-                input,
-                output,
-                load,
-                ..
-            } = reading;
-            if self.history.add(now, input, output, load) {
-                self.curve.save();
-            }
-            // With its outlets off there is nothing to learn.
-            if !self.watch.open().any(|e| e.kind == Kind::Off) {
-                self.curve.add(input, output);
-            }
-        }
-        self.last = now;
         let moment = Moment {
             at: now,
             input: reading.input,
@@ -439,7 +424,34 @@ impl Inner {
                 Battery::Volts(volts) => Some(volts),
                 Battery::Charge(_) => None,
             },
+            hertz: Some(reading.hertz),
         };
+        if let Some(outage) = self.watch.outage() {
+            if outage.end.is_none() {
+                self.history.follow(now, outage);
+            }
+        } else {
+            let new = [
+                Some(reading.output),
+                Some(reading.hertz),
+                moment.battery,
+                Some(reading.load),
+                self.temperature,
+            ];
+            for (range, new) in self.ranges.iter_mut().zip(new) {
+                let Some(new) = new else { continue };
+                let (low, high) = range.unwrap_or((new, new));
+                *range = Some((low.min(new), high.max(new)));
+            }
+            if self.history.add(&moment) {
+                self.curve.save();
+            }
+            // With its outlets off there is nothing to learn.
+            if !self.watch.open().any(|e| e.kind == Kind::Off) {
+                self.curve.add(reading.input, reading.output);
+            }
+        }
+        self.last = now;
         let unusual = self.watch.open().next().is_some();
         if self.recorder.add(moment, unusual) {
             self.recorder.tidy(now, &self.history.matters());
@@ -520,7 +532,7 @@ impl Inner {
 /// Never comes back.
 fn measure(hub: &Hub) {
     let mut ups: Option<Ups> = None;
-    let (mut tried, mut extras_at) = (None, None);
+    let (mut tried, mut extras_at, mut dates_at) = (None, None, None);
     let long = |since: Option<u64>, ms| since.is_none_or(|since| awake() - since >= ms);
     let mut before = now();
     let mut ahead = before.wrapping_sub(awake());
@@ -560,6 +572,10 @@ fn measure(hub: &Hub) {
                     hub.connection(false);
                 }
             }
+        }
+        if long(dates_at, HOUR) {
+            dates_at = Some(awake());
+            hub.look_at_dates();
         }
         hub.wait(now);
         std::thread::sleep(PACE);
@@ -691,6 +707,7 @@ mod tests {
             output: 204.0,
             load: 47.0,
             battery: None,
+            hertz: None,
         };
         let event = died(&last, 60_000).unwrap();
         assert_eq!((event.kind, event.start), (Kind::Died, 10_000));

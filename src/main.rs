@@ -13,6 +13,7 @@ mod badge;
 mod collector;
 mod config;
 mod curve;
+mod dates;
 mod events;
 mod firewall;
 mod history;
@@ -55,7 +56,7 @@ fn diagnose() {
         return println!(
             "{}",
             say!(
-                "No encuentro ningún UPS compatible por USB (Powercom, 0D9F).",
+                "No se encontró ningún UPS compatible por USB (Powercom, 0D9F).",
                 "There is no compatible UPS on the USB (Powercom, 0D9F)."
             )
         );
@@ -67,7 +68,10 @@ fn diagnose() {
             Ok(Some(answer)) => println!("{:5.1} s  {answer:?}", began.elapsed().as_secs_f64()),
             Ok(None) => {}
             Err(e) => {
-                let why = say!("Se cortó la conexión: {e}", "The connection dropped: {e}");
+                let why = say!(
+                    "Se interrumpió la conexión: {e}",
+                    "The connection dropped: {e}"
+                );
                 return println!("{why}");
             }
         }

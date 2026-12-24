@@ -72,10 +72,10 @@ function renderWeek({ from, to, volts }) {
     by = (better) => known.reduce((a, b) => (better(b[1].average, a[1].average) ? b : a)),
     all = [...cuts.values()].reduce((a, b) => a + b, 0);
   weekSaid = !known.length
-    ? L("Todavía no hay mediciones en este tiempo.", "There are no measurements in this time yet.")
+    ? L("Todavía no hay mediciones en este período.", "There are no measurements in this time yet.")
     : [
-        [L("Lo más bajo", "The lowest"), by((a, b) => a < b)],
-        [L("Lo más alto", "The highest"), by((a, b) => a > b)],
+        [L("Mínimo", "The lowest"), by((a, b) => a < b)],
+        [L("Máximo", "The highest"), by((a, b) => a > b)],
       ]
         .map(([name, [hour, sum]]) => `${name}: ${hourSaid(hour).toLowerCase()}, ${fmtV(sum.average)}.`)
         .concat(all ? count(all, L("corte.", "outage."), L("cortes.", "outages.")) : [])
