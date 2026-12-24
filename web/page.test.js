@@ -7,7 +7,7 @@ const { join } = require("node:path");
 const { createContext, runInContext } = require("node:vm");
 
 const read = (name) => readFileSync(join(__dirname, name), "utf8");
-const scripts = [...read("../src/http.rs").matchAll(/^ {4}include_str!\("..\/web\/(\w+\.js)"\)/gm)].map(
+const scripts = [...read("../src/http.rs").matchAll(/^ {4}include_str!\("..\/web\/(\w+\/\w+\.js)"\)/gm)].map(
   ([, name]) => name,
 );
 
@@ -315,6 +315,7 @@ test("each part that is seen on its own is in the drawing, with what it has with
     );
     assert.equal(typeof TRIALS[key], "function", `${key} has something to try`);
     assert.ok(part.stats().length > 1 && part.now().every(Boolean), `${key} says what it does`);
+    assert.ok([part.symbol, ...part.fails].flat().every(Boolean) && part.fails.length > 1, `${key} can fail`);
     for (const [name, place] of part.tags)
       assert.ok(name && place.length === 3 && place.every(Number.isFinite));
   }

@@ -1,4 +1,4 @@
-//! The page and its data. One thread per connection: the few browser tabs that can be open do not
+//! The page and its data. One thread per connection: the few pages that can be open do not
 //! justify a web framework.
 //!
 //! There are two doors. The one of this PC listens on 127.0.0.1 only and can do everything. The
@@ -12,42 +12,60 @@ use std::time::Duration;
 use crate::collector::Hub;
 use crate::config::Config;
 use crate::ups::{Order, Ups};
-use crate::{firewall, json, say, tray};
+use crate::{firewall, json, say, tray, win};
 
 /// The scripts of the page, each one with its topic. They travel as one: that way they share what they
 /// define, and nothing can happen on the page while only some of them have arrived.
 const APP_JS: &str = concat!(
-    include_str!("../web/base.js"),
-    include_str!("../web/motion.js"),
-    include_str!("../web/sums.js"),
-    include_str!("../web/ground.js"),
-    include_str!("../web/solid.js"),
-    include_str!("../web/ups.js"),
-    include_str!("../web/engine.js"),
-    include_str!("../web/scene.js"),
-    include_str!("../web/still.js"),
-    include_str!("../web/chart.js"),
-    include_str!("../web/power.js"),
-    include_str!("../web/plan.js"),
-    include_str!("../web/curve.js"),
-    include_str!("../web/facts.js"),
-    include_str!("../web/orders.js"),
-    include_str!("../web/now.js"),
-    include_str!("../web/battery.js"),
-    include_str!("../web/parts.js"),
-    include_str!("../web/week.js"),
-    include_str!("../web/history.js"),
-    include_str!("../web/closeup.js"),
-    include_str!("../web/replay.js"),
-    include_str!("../web/phone.js"),
-    include_str!("../web/settings.js"),
-    include_str!("../web/hello.js"),
-    include_str!("../web/live.js"),
+    include_str!("../web/base/base.js"),
+    include_str!("../web/base/motion.js"),
+    include_str!("../web/base/sums.js"),
+    include_str!("../web/base/ground.js"),
+    include_str!("../web/ups3d/solid.js"),
+    include_str!("../web/ups3d/inside.js"),
+    include_str!("../web/ups3d/ups.js"),
+    include_str!("../web/ups3d/engine.js"),
+    include_str!("../web/ups3d/scene.js"),
+    include_str!("../web/ups3d/still.js"),
+    include_str!("../web/base/chart.js"),
+    include_str!("../web/pages/power.js"),
+    include_str!("../web/pages/plan.js"),
+    include_str!("../web/pages/curve.js"),
+    include_str!("../web/pages/facts.js"),
+    include_str!("../web/now/orders.js"),
+    include_str!("../web/now/now.js"),
+    include_str!("../web/now/battery.js"),
+    include_str!("../web/now/parts.js"),
+    include_str!("../web/now/trials.js"),
+    include_str!("../web/now/part.js"),
+    include_str!("../web/pages/week.js"),
+    include_str!("../web/pages/history.js"),
+    include_str!("../web/pages/closeup.js"),
+    include_str!("../web/now/replay.js"),
+    include_str!("../web/pages/phone.js"),
+    include_str!("../web/pages/settings.js"),
+    include_str!("../web/now/hello.js"),
+    include_str!("../web/base/live.js"),
+);
+/// Its styles, also as one, in this order: the last ones are for small windows and for paper.
+const STYLE: &str = concat!(
+    include_str!("../web/style/base.css"),
+    include_str!("../web/style/now.css"),
+    include_str!("../web/style/power.css"),
+    include_str!("../web/style/history.css"),
+    include_str!("../web/style/data.css"),
+    include_str!("../web/style/settings.css"),
+    include_str!("../web/style/hello.css"),
+    include_str!("../web/style/dialogs.css"),
+    include_str!("../web/style/parts.css"),
+    include_str!("../web/style/closeup.css"),
+    include_str!("../web/style/motion.css"),
+    include_str!("../web/style/narrow.css"),
 );
 /// Path, type and content of what the page is made of.
 const PAGE: [(&str, &str, &str); 4] = [
     ("/", HTML, include_str!("../web/index.html")),
-    ("/style.css", CSS, include_str!("../web/style.css")),
+    ("/style.css", CSS, STYLE),
     ("/boot.js", SCRIPT, include_str!("../web/boot.js")),
     ("/app.js", SCRIPT, APP_JS),
 ];
@@ -89,6 +107,7 @@ fn respond_with(
          style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; \
          manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n\
          X-Content-Type-Options: nosniff\r\n\
+         Cross-Origin-Resource-Policy: same-origin\r\n\
          Referrer-Policy: no-referrer\r\n\
          Cache-Control: no-store\r\n\
          {headers}Connection: close\r\n\r\n",
@@ -264,7 +283,7 @@ fn handle(mut stream: TcpStream, hub: &Hub, port: u16) -> std::io::Result<()> {
             answer(TEXT, "")
         }
         ("POST", "/folder") => {
-            hub.show_folder();
+            win::show(&hub.folder().to_string_lossy());
             answer(TEXT, "")
         }
         ("GET", "/wattscope") => answer(JSON, &wattscope().unwrap_or("null".into())),

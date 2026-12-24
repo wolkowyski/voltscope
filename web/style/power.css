@@ -1,0 +1,474 @@
+/* ---------- the consumption ---------- */
+.room {
+  font: 600 var(--t-md) / 1.3 var(--figures);
+}
+.room[data-tone="high"],
+.room[data-tone="outage"] {
+  color: var(--tone);
+}
+/* The same thing on three scales, and the factor that ties the two last ones. */
+.meters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8.5rem;
+  gap: 0 2rem;
+  padding: 0.5rem 1.5rem;
+}
+#meters {
+  display: contents;
+}
+.meter {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-column: 1;
+  gap: 0.35rem 1.5rem;
+  align-items: center;
+  padding: 1.35rem 0;
+}
+.meter + .meter {
+  border-top: 1px solid var(--rule);
+}
+.meter-name {
+  font: 400 var(--t-md) / 1.3 var(--figures);
+  color: var(--ink-2);
+}
+.meter:hover .meter-name {
+  color: var(--ink);
+}
+.meter .figure {
+  grid-row: 2;
+  font-size: 3.5rem;
+}
+.meter-bar {
+  position: relative;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  container-type: inline-size;
+  height: 2.25rem;
+  margin-bottom: 1.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.25rem;
+  background: var(--desk);
+  overflow: hidden;
+}
+.meter-bar i {
+  position: absolute;
+  inset: 0;
+  transition: clip-path 0.7s var(--ease);
+}
+/* What is used for sure, what may be used, and a line in the most likely. */
+.meter-bar .sure {
+  clip-path: inset(0 calc(100% - var(--from, 0%)) 0 0);
+  background: var(--tone);
+}
+.meter-bar .doubt {
+  clip-path: inset(0 calc(100% - var(--to, 0%)) 0 var(--from, 0%));
+  background: repeating-linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--tone) 62%, transparent) 0 0.2rem,
+    color-mix(in srgb, var(--tone) 18%, transparent) 0.2rem 0.5rem
+  );
+}
+.meter-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  border-left: 2px solid var(--ink);
+  translate: calc(var(--sure-at, 0) * 1cqw);
+  transition: translate 0.7s var(--ease);
+}
+.meter-scale {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: end;
+  position: relative;
+  height: 1.2em;
+  font: 400 var(--t-xs) / 1.2 var(--figures);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.meter-scale span {
+  position: absolute;
+  translate: -50%;
+}
+.meter-scale span:first-child {
+  translate: 0;
+}
+.meter-scale span:last-child {
+  translate: -100%;
+}
+.factor {
+  position: relative;
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  display: grid;
+  align-content: center;
+  margin: 3.6rem 0;
+  padding-left: 1.75rem;
+  font-family: var(--figures);
+  line-height: 1.3;
+}
+.factor::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.9rem;
+  border: solid var(--ink-2);
+  border-width: 2px 2px 2px 0;
+  border-radius: 0 0.4rem 0.4rem 0;
+}
+.factor span {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+.factor b {
+  font: 300 2.25rem/1.1 var(--figures);
+}
+.factor:hover b {
+  color: var(--tone);
+}
+.bar.pile i {
+  bottom: 0;
+  border-radius: 0.2rem 0.2rem 0 0;
+  background: var(--ink-2);
+}
+.bar.pile:hover i {
+  background: var(--ink);
+}
+#power-days {
+  height: 23rem;
+}
+.gauge-now {
+  display: grid;
+  gap: 0.35rem;
+}
+.gauge-now b {
+  font: 300 1.75rem/1.5 var(--figures);
+}
+
+/* What a drawing says, in one sentence, before looking at it. */
+.says {
+  max-width: 82ch;
+  padding: 1.1rem 1.5rem 0;
+  font: 400 var(--t-md) / 1.45 var(--figures);
+}
+.key-row {
+  padding: 0.75rem 1.5rem 0;
+}
+.key .bar-key {
+  background: var(--normal);
+}
+.key .line-peak {
+  width: 1rem;
+  border-top: 2px solid var(--ink-2);
+}
+.key .line-mean {
+  border-top: 2px dotted var(--ink);
+}
+.bar-level.mean {
+  border-top: 2px dotted var(--ink);
+}
+.bar-level.mean b {
+  right: 0.25rem;
+  padding: 0 0.4rem;
+  background: var(--panel);
+  color: var(--ink);
+}
+.pile-says {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding-bottom: 0.4rem;
+  text-align: center;
+  font: 400 var(--t-xs) / 1.35 var(--figures);
+  color: var(--ink-2);
+}
+.pile-says b {
+  display: block;
+  font-size: var(--t-base);
+  color: var(--ink);
+}
+
+/* ---------- what if I plug this in? ---------- */
+.plan {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+.plan-pick {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+.plan-pick h3 {
+  margin-top: 0.5rem;
+  font-size: var(--t-md);
+}
+.devices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  gap: 0.6rem;
+}
+.devices li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  transition:
+    border-color 0.2s,
+    background-color 0.2s;
+}
+.devices li:hover {
+  border-color: var(--ink-2);
+}
+.devices [data-in] {
+  border-color: var(--ink);
+  background: var(--panel-2);
+}
+.device {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.7rem 0.9rem;
+  font-family: var(--figures);
+  line-height: 1.25;
+}
+.device b {
+  font-weight: 600;
+}
+.device span {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.device-less {
+  align-self: stretch;
+  width: 2.5rem;
+  border-left: 1px solid var(--rule);
+  text-align: center;
+  font: 400 1.25rem/1 var(--figures);
+}
+.device-less:hover {
+  background: var(--shade);
+}
+.device-many {
+  position: absolute;
+  top: -0.5rem;
+  left: -0.5rem;
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 1rem;
+  background: var(--ink);
+  color: var(--desk);
+  text-align: center;
+  font: 600 var(--t-sm) / 1.5rem var(--figures);
+}
+.device-many:empty {
+  display: none;
+}
+.plan-other {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.plan-other input {
+  width: 8rem !important;
+}
+.never {
+  display: grid;
+  gap: 0.6rem;
+}
+.never li {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: 0 1rem;
+  font-size: var(--t-sm);
+}
+.never b {
+  font: 600 var(--t-sm) / 1.6 var(--figures);
+  color: var(--outage);
+}
+.never span {
+  color: var(--ink-2);
+}
+.plan-result {
+  position: sticky;
+  top: calc(var(--bar) + 1rem);
+  align-self: start;
+  display: grid;
+  gap: 0.6rem;
+  padding: 1.5rem;
+  border-left: 1px solid var(--rule);
+}
+.plan-result .figure s {
+  margin-right: 0.08em;
+  font-size: 0.5em;
+  text-decoration: none;
+  color: var(--ink-2);
+}
+.plan-title {
+  font: 600 var(--t-lg) / 1.2 var(--figures);
+  color: var(--tone);
+}
+.plan-result[data-tone="quiet"] .plan-title {
+  color: var(--ink);
+}
+.plan-scale {
+  position: relative;
+  margin: 2.25rem 0 0.75rem;
+}
+.plan-bar {
+  display: flex;
+  gap: 2px;
+  height: 2.25rem;
+  overflow: hidden;
+  border-radius: 0.3rem;
+  background: var(--panel-2);
+}
+/* The one of now is plain, and each thing that is added is a step lighter. */
+.plan-bar i,
+.plan-list i {
+  background: color-mix(in srgb, var(--tone) calc(100% - min(var(--nth), 6) * 11%), var(--panel));
+}
+.plan-limit {
+  position: absolute;
+  top: -0.4rem;
+  bottom: -0.4rem;
+  border-left: 2px solid var(--outage);
+}
+.plan-limit b {
+  position: absolute;
+  bottom: 100%;
+  translate: -50%;
+  font: 600 var(--t-sm) / 1.6 var(--figures);
+  color: var(--outage);
+  white-space: nowrap;
+}
+.plan-list li {
+  display: grid;
+  grid-template-columns: 0.8rem minmax(0, 1fr) auto;
+  gap: 0 0.75rem;
+  align-items: center;
+  padding: 0.3rem 0;
+  font: 400 var(--t-sm) / 1.4 var(--figures);
+}
+.plan-list i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 0.2rem;
+}
+.plan-list b {
+  font-weight: 600;
+}
+.plan-lasts {
+  margin-top: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.plan-lasts dt + dd {
+  font: 300 2rem/1.25 var(--figures);
+  color: var(--ink);
+}
+.plan-result .text-link {
+  justify-self: start;
+}
+
+/* ---------- how the UPS corrects ---------- */
+.ups-curve {
+  padding: 1.25rem 1.5rem 0.75rem;
+}
+.ups-curve svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.ups-curve svg {
+  touch-action: pan-y;
+}
+.ups-curve text {
+  font: 14px var(--figures);
+  fill: var(--ink-2);
+}
+.ups-curve .rule-name {
+  font: 600 17px var(--figures);
+  fill: var(--ink);
+}
+.ups-curve .rule {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.ups-curve .tick {
+  stroke: var(--ink-2);
+}
+.ups-curve .band {
+  fill: var(--normal);
+  opacity: 0.13;
+}
+.ups-curve .band-name {
+  fill: var(--normal);
+}
+.ups-curve path {
+  fill: none;
+  stroke-linecap: round;
+}
+.ups-curve .went {
+  stroke: var(--ink-2);
+  opacity: 0.4;
+  transition: opacity 0.15s;
+}
+.ups-curve .up {
+  stroke: var(--low);
+  opacity: 0.8;
+}
+.ups-curve .down {
+  stroke: var(--high);
+  opacity: 0.8;
+}
+.ups-curve .rest {
+  opacity: 0.12;
+}
+.ups-curve .chosen {
+  opacity: 1;
+}
+.ups-curve .guess {
+  stroke: var(--high);
+  stroke-width: 2;
+  stroke-dasharray: 3 8;
+}
+.ups-curve .guess-name {
+  fill: var(--high);
+}
+.ups-curve .now {
+  stroke: var(--ink);
+  stroke-width: 4;
+  stroke-dasharray: 10 8;
+  animation: falls 0.9s linear infinite;
+}
+@keyframes falls {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+.ups-curve .now-end {
+  fill: var(--panel);
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+.ups-curve .now-plate {
+  fill: var(--ink);
+}
+.ups-curve .now-name {
+  font: 600 16px var(--figures);
+  fill: var(--desk);
+}
+.key .went-up {
+  border-color: var(--low);
+}
+.key .went-same {
+  border-color: var(--ink-2);
+}
+.key .went-now {
+  border-top: 0.2rem dashed var(--ink);
+}

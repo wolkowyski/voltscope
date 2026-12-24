@@ -1,0 +1,242 @@
+/* ---------- the history ---------- */
+.period {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+  font: 400 var(--t-md) var(--figures);
+}
+.period p {
+  min-width: 17rem;
+  text-align: center;
+}
+.period .round {
+  border: 1px solid var(--rule);
+  background: var(--panel);
+}
+.ledger {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 23rem;
+  gap: 1.5rem;
+  align-items: start;
+}
+.ledger-side {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+}
+.ledger .chart,
+.bars {
+  height: 27rem;
+}
+.bars.short {
+  height: 16rem;
+}
+.bars {
+  padding: 1.25rem 1.5rem 2.5rem 4.25rem;
+}
+.bars-field {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: clamp(1px, 0.35vw, 0.4rem);
+  height: 100%;
+}
+.bar {
+  position: relative;
+  border-radius: 0.2rem;
+}
+button.bar:hover {
+  background: var(--shade);
+}
+.bar-place {
+  position: absolute;
+  inset: 0;
+}
+.bar i {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  min-height: 3px;
+  border-radius: 0.2rem;
+  background: var(--bar);
+}
+.bar u {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  height: 2px;
+  background: var(--panel);
+}
+.bar em {
+  position: absolute;
+  left: 50%;
+  bottom: 0.35rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--outage);
+  transform: translateX(-50%);
+}
+@keyframes grows {
+  from {
+    scale: 1 0;
+  }
+}
+.grows .bar i {
+  animation: grows 0.5s var(--ease) both;
+  animation-delay: calc(var(--turn, 0) * 14ms);
+}
+.grows .pile i {
+  transform-origin: bottom;
+}
+.bar-name {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 50%;
+  transform: translateX(-50%);
+  font: 400 var(--t-xs) var(--figures);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.bar-level {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--rule);
+  pointer-events: none;
+}
+.bar-level b {
+  position: absolute;
+  right: calc(100% + 0.5rem);
+  transform: translateY(-50%);
+  font: 400 var(--t-xs) var(--figures);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+/* Each hour of each day, with the colours of a relief map. */
+.week {
+  display: grid;
+  grid-template-columns: max-content repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  margin: 1rem 1.5rem 0.75rem;
+}
+.week-name {
+  font: 400 var(--t-xs) / 1.6 var(--figures);
+  color: var(--ink-2);
+}
+.week-day {
+  padding-right: 1rem;
+  font: 400 var(--t-sm) / 1.3 var(--figures);
+  white-space: nowrap;
+}
+.week-day:hover {
+  text-decoration: underline;
+}
+.week-hour {
+  position: relative;
+  min-height: clamp(1rem, 2.6vw, 2.5rem);
+  border-radius: 0.2rem;
+  background: var(--tint);
+  cursor: pointer;
+}
+#week:has(> :nth-child(400)) .week-hour {
+  min-height: 1.15rem;
+}
+.week-hour:hover {
+  box-shadow: 0 0 0 2px var(--ink);
+  z-index: 1;
+}
+.week-hour.none {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rule) 55%, transparent);
+}
+.week-hour.cut::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 0.7rem;
+  height: 0.7rem;
+  translate: -50% -50%;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: var(--outage);
+}
+@keyframes appears {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+.grows .week-hour {
+  animation: appears 0.3s var(--ease) both;
+  animation-delay: calc(var(--turn, 0) * 9ms);
+}
+.week-key {
+  width: min(17rem, 100%);
+  font: 400 var(--t-xs) / 1.4 var(--figures);
+  color: var(--ink-2);
+}
+.week-key i {
+  display: block;
+  height: 0.6rem;
+  border-radius: 0.2rem;
+  background: linear-gradient(90deg in oklab, var(--low), var(--normal), var(--high));
+}
+.week-key div {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.2rem;
+}
+/* Torn off at the bottom, like the one of a shop. */
+.ticket {
+  --teeth: 0.75rem;
+  display: grid;
+  gap: 0.5rem;
+  padding: 1.5rem 1.5rem calc(1.5rem + var(--teeth));
+  border-radius: 0.5rem 0.5rem 0 0;
+  border-bottom: 0;
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% /
+      calc(var(--teeth) * 2) var(--teeth) repeat-x,
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--teeth) + 1px) no-repeat;
+}
+.ticket h2 {
+  font-size: var(--t-md);
+  padding-bottom: 0.75rem;
+  border-bottom: 1px dashed var(--ink-2);
+}
+.ticket-big {
+  margin-top: 0.5rem;
+  font: 300 3.5rem/1 var(--figures);
+}
+.ticket dl {
+  margin: 0.75rem 0;
+}
+.ticket dl > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--rule);
+  font-size: var(--t-sm);
+}
+.ticket dt {
+  color: var(--ink-2);
+}
+.ticket dd {
+  text-align: right;
+  font: 600 var(--t-base) / 1.4 var(--figures);
+}
+.ticket [data-tone] dd {
+  color: var(--tone);
+}
+.ticket dd + dd {
+  grid-column: 1 / -1;
+  font: 400 var(--t-sm) var(--prose);
+  color: var(--ink-2) !important;
+}
+.ticket dd:empty {
+  display: none;
+}

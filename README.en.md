@@ -46,9 +46,11 @@ The pictures use sample data, and show the page in Spanish. The **EN** button at
 You need 64-bit Windows 11 and a [compatible UPS](#where-it-works) connected over USB.
 
 1. Download `voltscope.exe` from the [latest version](https://github.com/wolkowyski/voltscope/releases/latest) and keep it wherever you want. It is a single file, with no installer and no administrator rights.
-2. Open it. The page opens, and an icon with the volts of now stays next to the clock. It is not signed, so Windows may show a SmartScreen warning the first time.
+2. Open it. Its window opens, and an icon with the volts of now stays next to the clock. Closing the window does not close it: it goes on measuring, and the icon opens it again. It is not signed, so Windows may show a SmartScreen warning the first time.
 3. The first time, a welcome takes you to what the UPS cannot know: what is in each outlet, what you pay for the kWh, whether it starts with Windows, and the phone. It is answered right there, and everything can be skipped.
 4. If your UPS is not a NEO 850, choose which one it is in *Settings*, **Your UPS**: the limits and the notifications come from there.
+
+To check that your copy came out of this code, with [GitHub CLI](https://cli.github.com/): `gh attestation verify voltscope.exe --repo wolkowyski/voltscope`.
 
 It is worth turning on **Start with Windows** in *Settings*: the history only builds while VoltScope is open.
 
@@ -83,9 +85,9 @@ You choose which ones to hear about in *Settings*.
 
 ### Part by part
 
-With the UPS open or taken apart, touch a part to see it alone and close up. It turns, it opens to show what is inside, it explains how it works with something to try, it shows the physics behind it with your figures, and it tells what it did in your UPS.
+With the UPS open or taken apart, touch a part to see it alone, close up and opened. Beside it there is something to try, and what you do also happens in the part: the plate of the relay goes down, the current runs along the turns of the transformer. Then, the physics with your figures, how it is drawn in a plan, what it did in your UPS and how it shows if it fails.
 
-![The transformer opened: the iron core with its two wires. Beside it, a control to move the voltage and see when it corrects](docs/img/part.webp)
+![The transformer opened: the iron core with its two wires and the current in one of them. Beside it, a control to move the voltage and see when it corrects](docs/img/part.webp)
 
 ### The black box
 
@@ -137,8 +139,8 @@ It is the same page, only to look. It comes turned off: turn it on in *Settings*
 
 ## Privacy
 
-- There are no accounts, telemetry or internet. The page only opens from the same PC, unless you turn the phone on.
-- Everything is kept in `%LOCALAPPDATA%\voltscope`, in text files: `config.txt`, `history.csv`, `events.csv`, `curve.csv` and the folder `detail`, with the black box. They are about 6 MB per year, plus some 12 MB of the last 7 days.
+- There are no accounts, telemetry or internet. The data can only be seen from the same PC, unless you turn the phone on.
+- Everything is kept in `%LOCALAPPDATA%\voltscope`, in text files: `config.txt`, `history.csv`, `events.csv`, `curve.csv` and the folder `detail`, with the black box. They are about 6 MB per year, plus some 12 MB of the last 7 days. In `webview`, Windows keeps what the window needs.
 - To erase everything: turn off *Start with Windows*, close it from the icon and delete that folder and the executable. If you let the phone in, delete the `voltscope` rule of the firewall too.
 
 ## Where it works
@@ -147,7 +149,7 @@ It is the same page, only to look. It comes turned off: turn it on in *Settings*
 |---|---|---|
 | UPS | TRV NEO 850 (USB `0D9F:0004`) | TRV NEO 650, with its limits in *Settings*. Other Powercom units (`0D9F`): VoltScope tries to read them and says so if it cannot. The NEO 650A and 850A have no USB |
 | Orders | Alarm and self-test, with the probe and on a NEO 850 | The same ones from VoltScope |
-| Browser | Chrome | Firefox, Edge |
+| Window | Its own, with the WebView2 that Windows 11 brings, and Chrome | Firefox, Edge |
 | Phone | The page in a narrow window and the access through the network, from the same PC | A real phone, Tailscale |
 
 ## Development
@@ -173,7 +175,7 @@ $env:VOLTSCOPE_PLAY='data\corte-monitor.csv'; $env:VOLTSCOPE_DATA="$env:TEMP\vol
 | Folder | What is in it |
 |---|---|
 | `src/` | The program: reading the UPS, deciding what happened, keeping it, serving the page and the icon |
-| `web/` | The page, with no libraries or build step. It goes inside the executable |
+| `web/` | The page, with no libraries or build step: what is shared in `base`, the 3D drawing in `ups3d`, and each page in `now` and `pages`. It goes inside the executable |
 | `assets/` | The icon and the details of the executable |
 | `data/` | [Real recordings](data/README.md) of this UPS, which the tests use |
 | `tools/` | The read-only probe used to investigate the UPS |

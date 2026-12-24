@@ -4,7 +4,7 @@
 //! was power when there was none.
 
 /// What turns the load that the UPS says into watts: it grows with the square of the current, and this many amps
-/// are its 100 % in a NEO 850 (docs/RESEARCH.md). web/sums.js has the same sum.
+/// are its 100 % in a NEO 850 (docs/RESEARCH.md). web/base/sums.js has the same sum.
 const FULL_AMPS: f64 = 2.77;
 /// Of the power supplies of today.
 const FACTOR: f64 = 0.95;
@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn nothing_absurd_comes_out_of_the_recordings() {
         for csv in [
-            include_str!("../data/ordenes-2026-12-23/orden-autotest.csv"),
+            include_str!("../data/orden-autotest.csv"),
             include_str!("../data/caida-usb-2026-12-23.csv"),
             include_str!("../data/corte-monitor.csv"),
         ] {

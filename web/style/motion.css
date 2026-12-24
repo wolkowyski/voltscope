@@ -1,0 +1,101 @@
+/* ---------- from one page to another ---------- */
+/* The new one comes from the side where it is on the menu, over the same map. The figures of now fly to the top
+   and back: they are the same ones. */
+.top {
+  view-transition-name: top;
+}
+main {
+  view-transition-name: page;
+}
+[data-hero="yes"] #volts,
+[data-hero="no"] .glance b:first-child {
+  view-transition-name: volts-in;
+}
+[data-hero="yes"] #volts-out,
+[data-hero="no"] .glance b:last-child {
+  view-transition-name: volts-out;
+}
+::view-transition-group(*) {
+  animation-duration: 0.45s;
+  animation-timing-function: var(--ease);
+}
+::view-transition-group(page) {
+  animation: none;
+}
+::view-transition-group(top) {
+  z-index: 1;
+}
+::view-transition-group(volts-in),
+::view-transition-group(volts-out) {
+  z-index: 2;
+}
+::view-transition-new(root),
+::view-transition-new(top) {
+  animation: none;
+}
+::view-transition-old(root),
+::view-transition-old(top) {
+  display: none;
+}
+::view-transition-old(page),
+::view-transition-new(page) {
+  height: auto;
+}
+::view-transition-old(page) {
+  animation: goes 0.16s ease-in both;
+}
+::view-transition-new(page) {
+  animation: comes 0.36s 0.06s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+:root {
+  --side: 3rem;
+}
+:root[data-way="back"] {
+  --side: -3rem;
+}
+@keyframes goes {
+  to {
+    opacity: 0;
+    translate: calc(var(--side) * -1);
+  }
+}
+@keyframes comes {
+  from {
+    opacity: 0;
+    translate: var(--side);
+  }
+}
+/* Another look of the same page: one melts into the other. */
+@keyframes melts {
+  to {
+    opacity: 0;
+  }
+}
+:root[data-way="looks"] {
+  --side: 0rem;
+  &::view-transition-old(root) {
+    display: block;
+    z-index: 1;
+    animation: melts 0.4s both;
+  }
+}
+
+@media (max-width: 1100px) {
+  .meters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .factor {
+    display: none;
+  }
+  .ledger {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .group,
+  .plate {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .group-name {
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+}

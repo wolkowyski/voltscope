@@ -1,0 +1,348 @@
+/* ---------- the welcome ---------- */
+/* The UPS stays in sight while the text goes by. */
+.tour {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+  gap: 2rem;
+  margin-right: calc(var(--gutter) * -0.75);
+}
+.tour-ups {
+  grid-column: 2;
+  grid-row: 1;
+  position: sticky;
+  top: var(--bar);
+  height: calc(100svh - var(--bar));
+  /* Up close it is bigger than its place: it fades into the map instead of ending in a cut. */
+  mask:
+    linear-gradient(90deg, transparent, #000 14%, #000 90%, transparent),
+    linear-gradient(transparent, #000 9%, #000 88%, transparent);
+  mask-composite: intersect;
+}
+.tour-ups canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tour-text {
+  grid-column: 1;
+  grid-row: 1;
+}
+.tour.flat {
+  grid-template-columns: minmax(0, 48rem);
+  margin-right: 0;
+}
+.tour.flat .tour-ups {
+  display: none;
+}
+.stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: center;
+  min-height: 86svh;
+}
+.stop.first {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 1.5rem;
+  min-height: calc(100svh - var(--bar));
+}
+.stop.first > p {
+  max-width: 48ch;
+  font-size: calc(1.125rem * var(--text));
+}
+.stop h1 {
+  font-size: 2.625rem;
+  font-weight: 400;
+}
+.hello-volts {
+  display: block;
+  margin-left: -0.05em;
+  font-size: clamp(9rem, 16vh, 11.5rem);
+  font-weight: 300;
+  line-height: 0.92;
+  letter-spacing: -0.035em;
+}
+/* The last hour, as the outline of a hill that ends in the figure of now. */
+.horizon {
+  position: relative;
+  max-width: 38rem;
+}
+.horizon svg {
+  display: block;
+  width: 100%;
+  height: 5.75rem;
+  overflow: visible;
+}
+#hello-hill {
+  fill: var(--tone);
+  opacity: 0.12;
+}
+#hello-edge {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.horizon i {
+  position: absolute;
+  right: -0.45rem;
+  width: 0.9rem;
+  height: 0.9rem;
+  translate: 0 -50%;
+  border: 3px solid var(--desk);
+  border-radius: 50%;
+  background: var(--tone);
+  animation: beats 2.4s ease-out infinite;
+}
+@keyframes beats {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone) 55%, transparent);
+  }
+  70%,
+  to {
+    box-shadow: 0 0 0 1rem transparent;
+  }
+}
+.hello-volts:empty,
+.hello-more:empty {
+  display: none;
+}
+.hello-more {
+  padding-left: 0.9rem;
+  border-left: 0.25rem solid var(--normal);
+  font-family: var(--figures);
+}
+/* The rest hang from one line, like the towns of a route. */
+.stop:not(.first)::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 calc(1.75rem - 1px);
+  border-left: 2px solid var(--ink-2);
+}
+.stop.first + .stop::before {
+  top: 20%;
+}
+.stop:last-child::before {
+  bottom: 50%;
+}
+.stop-node {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 2px solid var(--ink-2);
+  border-radius: 50%;
+  background: var(--desk);
+  color: var(--ink-2);
+  transition:
+    color 0.4s,
+    border-color 0.4s,
+    box-shadow 0.4s;
+}
+.now .stop-node {
+  border-color: var(--tone);
+  color: var(--tone);
+  box-shadow: 0 0 0 0.375rem color-mix(in srgb, var(--tone) 22%, transparent);
+}
+.stop-card {
+  border: 1px solid var(--rule);
+  border-top: 0.375rem solid var(--ink-2);
+  border-radius: 0.25rem 0.25rem 0.5rem 0.5rem;
+  background: var(--panel);
+  transition:
+    opacity 0.4s,
+    border-color 0.4s;
+}
+.now .stop-card {
+  border-top-color: var(--tone);
+}
+.stop:not(.now) .stop-card {
+  opacity: 0.55;
+}
+.tour.flat .stop-card {
+  opacity: 1;
+}
+.stop-card > * {
+  margin: 0 1.5rem;
+}
+.stop-card h2 {
+  padding: 1.25rem 0 0.75rem;
+  font-size: 1.75rem;
+}
+.stop-card .key {
+  display: grid;
+  margin-top: 1rem;
+}
+.stop-card .trust {
+  min-width: 7.5rem;
+}
+.stop-card .stop-live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+  margin: 1.25rem 0 0;
+  padding: 0.85rem 1.5rem;
+  border-top: 1px solid var(--rule);
+  background: var(--panel-2);
+}
+.stop-live b {
+  font: 300 2rem/1.2 var(--figures);
+  white-space: nowrap;
+}
+.wide {
+  display: grid;
+  gap: 1rem;
+  margin-top: 5rem;
+}
+.wide .head {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+.wide h2 {
+  font-size: 2.125rem;
+}
+/* Not a list to go through: each question with its own answer, and the ones that take more room get it. */
+.yours {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1rem;
+}
+.yours > * {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 1.35rem 1.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+.yours > * > :is(b, h3) {
+  font: 600 var(--t-md) / 1.3 var(--figures);
+}
+.yours > * > :is(p, span:not(.with-unit)) {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+.yours .icon {
+  color: var(--ink-2);
+}
+.yours-outlets {
+  grid-column: span 7;
+  grid-row: span 2;
+}
+.yours-outlets .back-plate {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+.yours-start,
+.yours-far {
+  grid-column: span 5;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  column-gap: 1rem;
+  align-content: center;
+}
+:is(.yours-start, .yours-far) > .icon {
+  grid-row: span 2;
+  align-self: center;
+}
+:is(.yours-start, .yours-far) > span {
+  grid-column: 2;
+}
+:is(.yours-start, .yours-far) > :last-child {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.yours-start {
+  cursor: pointer;
+}
+.yours-price {
+  grid-column: span 5;
+}
+.yours-price .with-unit {
+  margin-top: 0.75rem;
+}
+.yours-price i {
+  font: 300 2rem/1 var(--figures);
+  color: var(--ink-2);
+}
+.yours-price input {
+  font: 300 1.75rem/1.2 var(--figures) !important;
+}
+.yours-range {
+  grid-column: span 7;
+}
+.yours-range .limits {
+  justify-content: space-between;
+}
+/* What is normal, over all that the UPS can work with. */
+.range-bar {
+  height: 0.75rem;
+  margin-top: 0.75rem;
+  border-radius: 0.3rem;
+  background: linear-gradient(
+    90deg,
+    var(--low) var(--low-at, 30%),
+    var(--normal) 0 var(--high-at, 70%),
+    var(--high) 0
+  );
+}
+.yours [data-done="yes"]::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 1.5rem;
+  width: 2.5rem;
+  height: 0.25rem;
+  background: var(--normal);
+}
+/* A switch, for what is on or off by itself. */
+.toggle {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 3rem;
+  height: 1.7rem;
+  margin: 0;
+  border: 1.5px solid var(--ink-2);
+  border-radius: 1rem;
+  background: var(--desk);
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+.toggle::before {
+  content: "";
+  position: absolute;
+  top: 0.2rem;
+  left: 0.22rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: var(--ink-2);
+  transition: translate 0.2s var(--ease);
+}
+.toggle:checked {
+  border-color: var(--normal);
+  background: var(--normal);
+}
+.toggle:checked::before {
+  translate: 1.28rem;
+  background: var(--panel);
+}
+.toggle:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.hello-end {
+  justify-items: start;
+  padding-top: 2rem;
+  border-top: 2px solid var(--ink);
+}

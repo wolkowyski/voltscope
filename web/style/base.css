@@ -1,0 +1,552 @@
+/*
+ * Identity: a survey map where altitude is voltage. The ground behind everything has a contour line
+ * every 2 V, and the colours are the ones of a relief map: water for what is below the normal, land
+ * for the normal, bare rock for what is above. Red is only for an outage, yellow only for the battery,
+ * and what the UPS does by itself is drawn in plain ink.
+ */
+:root {
+  color-scheme: light;
+  --desk: #e3eae7;
+  --panel: #f2f6f3;
+  --panel-2: #e6edea;
+  --ink: #12262c;
+  --ink-2: #4b5f66;
+  --rule: #b4c2c2;
+  --low: #1c67b0;
+  --normal: #1f7a4d;
+  --high: #bf4d12;
+  --outage: #b01637;
+  --battery: #8a6400;
+  --quiet: #5d6e73;
+  --shade: rgba(18, 38, 44, 0.12);
+  --figures: "Bahnschrift", "DIN Alternate", "Arial Narrow", system-ui, sans-serif;
+  --prose: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --tone: var(--quiet);
+  /* What is a thing and not a page has its own colour, whatever the theme: the plastic of the UPS and its plate. */
+  --case: #20282b;
+  --case-deep: #14191b;
+  --case-edge: #3a474c;
+  --case-ink: #dfe7e5;
+  --socket: #dfe2dd;
+  --socket-ink: #1c2426;
+  --metal: #2b3a40;
+  --metal-deep: #1b282d;
+  --metal-edge: #4a5d64;
+  /* The small sizes grow with what each one chose; the big ones are big already. */
+  --text: 1;
+  --t-xs: calc(0.78rem * var(--text));
+  --t-sm: calc(0.875rem * var(--text));
+  --t-base: calc(1rem * var(--text));
+  --t-md: calc(1.1875rem * (0.5 + 0.5 * var(--text)));
+  --t-lg: 1.5rem;
+  --gutter: max(1rem, calc(50vw - 37.4rem));
+  --bar: 3.75rem;
+  --ease: cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+:root[data-size="2"] {
+  --text: 1.14;
+}
+:root[data-size="3"] {
+  --text: 1.28;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --desk: #0c171b;
+  --panel: #122127;
+  --panel-2: #182b32;
+  --ink: #e2ecea;
+  --ink-2: #9db0b3;
+  --rule: #2c4048;
+  --low: #62adf0;
+  --normal: #5cc48d;
+  --high: #f2884a;
+  --outage: #ff5d78;
+  --battery: #eec04a;
+  --quiet: #8b9da1;
+  --shade: rgba(0, 0, 0, 0.45);
+}
+[data-tone="normal"] {
+  --tone: var(--normal);
+}
+[data-tone="low"] {
+  --tone: var(--low);
+}
+[data-tone="high"],
+[data-tone="load"] {
+  --tone: var(--high);
+}
+[data-tone="outage"],
+[data-tone="off"],
+[data-tone="died"] {
+  --tone: var(--outage);
+}
+[data-tone="battery"] {
+  --tone: var(--battery);
+}
+[data-tone="ink"],
+[data-tone="boost"],
+[data-tone="trim"] {
+  --tone: var(--ink);
+}
+[data-tone="quiet"],
+[data-tone="silent"],
+[data-tone="wait"],
+[data-tone="glitch"] {
+  --tone: var(--quiet);
+}
+
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+/* Everything is measured in rem, and the rem grows with the window: the page fills it the same on a
+   laptop and on a big monitor. */
+html {
+  font-size: clamp(16px, 1.2vw, 24px);
+  scrollbar-gutter: stable;
+  overflow-x: clip;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--desk);
+  color: var(--ink);
+  font: 400 var(--t-base) / 1.5 var(--prose);
+}
+#ground {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+h1,
+h2,
+h3,
+p,
+ol,
+ul,
+dl,
+dd,
+dt {
+  margin: 0;
+  padding: 0;
+}
+ol,
+ul {
+  list-style: none;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--figures);
+  font-weight: 600;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+a {
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--tone);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+.icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.unseen {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.note {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  max-width: 70ch;
+}
+.lead {
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: calc(1.0625rem * var(--text));
+}
+.text-link {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  text-decoration-color: var(--rule);
+}
+.text-link:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+.main,
+.plain {
+  display: inline-block;
+  padding: 0.6rem 1.35rem;
+  border: 1px solid var(--ink);
+  border-radius: 0.4rem;
+  font: 600 var(--t-base) / 1.3 var(--figures);
+  text-decoration: none;
+}
+.main {
+  background: var(--ink);
+  color: var(--desk);
+}
+.main:hover {
+  background: color-mix(in srgb, var(--ink) 84%, var(--desk));
+}
+.plain {
+  padding: 0.4rem 0.9rem;
+  border-color: var(--rule);
+  font-size: var(--t-sm);
+}
+.plain:hover {
+  border-color: var(--ink);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+.round {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+}
+.round .icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.round:not(:disabled):hover {
+  background: var(--shade);
+}
+.choice {
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: 0.2rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: var(--panel);
+  font: 400 var(--t-sm) / 1.3 var(--figures);
+}
+.choice button {
+  position: relative;
+  padding: 0.35rem 0.85rem;
+  color: var(--ink-2);
+  border-radius: 0.35rem;
+}
+.choice button:hover {
+  color: var(--ink);
+}
+.choice button[aria-pressed="true"] {
+  color: var(--desk);
+}
+/* Behind what is chosen there is one mark, which slides from one to another: motion.js says where. */
+.choice,
+#menu {
+  position: relative;
+}
+.choice::before,
+#menu::after,
+.side::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--mark-wide, 0);
+  height: var(--mark-tall, 0);
+  translate: var(--mark-x, 0) var(--mark-y, 0);
+  background: var(--ink);
+}
+.choice::before {
+  border-radius: 0.35rem;
+}
+[data-slides]:is(.choice, .side)::before,
+#menu[data-slides]::after {
+  transition:
+    translate 0.32s var(--ease),
+    width 0.32s var(--ease),
+    height 0.32s var(--ease),
+    background-color 0.4s;
+}
+/* The digits of a figure turn like the ones of a meter. */
+.reel {
+  position: relative;
+  display: inline-block;
+  visibility: hidden;
+  clip-path: inset(-0.06em 0);
+}
+.reel .strip {
+  --row: 1.2em; /* far enough from one another for the next one not to show */
+  position: absolute;
+  left: 0;
+  top: calc(50% - var(--row) / 2);
+  line-height: var(--row);
+  visibility: visible;
+  white-space: pre;
+  translate: 0 calc(var(--digit, 0) * var(--row) * -1);
+  transition: translate 0.6s cubic-bezier(0.25, 0.8, 0.3, 1);
+}
+
+/* ---------- the top ---------- */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: stretch;
+  gap: clamp(0.75rem, 2.5vw, 2.25rem);
+  height: var(--bar);
+  padding: 0 var(--gutter);
+  background: var(--desk);
+  border-bottom: 2px solid var(--ink);
+  font-family: var(--figures);
+}
+.top > * {
+  align-self: center;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.3125rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+#menu {
+  align-self: stretch;
+  display: flex;
+  gap: clamp(0.25rem, 1vw, 0.75rem);
+}
+#menu a {
+  display: flex;
+  align-items: center;
+  padding: 0 0.75rem;
+  text-decoration: none;
+  color: var(--ink-2);
+}
+#menu a:hover {
+  color: var(--ink);
+}
+#menu a[aria-current] {
+  color: var(--ink);
+}
+#menu::after {
+  top: auto;
+  bottom: 0;
+  height: 0.25rem;
+  translate: var(--mark-x, 0);
+  background: var(--tone);
+}
+.glance {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 1.1875rem;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.3s;
+}
+/* While the big figures are in sight, the ones of the top would only repeat them. */
+[data-hero="yes"] .glance {
+  opacity: 0;
+}
+.glance b {
+  font-weight: 600;
+}
+.glance .icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--ink-2);
+}
+.link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--quiet);
+}
+[data-answers="yes"] .dot {
+  background: var(--normal);
+}
+[data-answers="no"] .dot {
+  background: var(--outage);
+}
+.lang {
+  min-width: 2.25rem;
+  height: 1.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.35rem;
+  text-align: center;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.lang:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.top > .lang,
+.top > #shade {
+  margin-left: -0.75rem;
+}
+:root[data-theme="dark"] #shade .icon:first-child,
+:root[data-theme="light"] #shade .icon:last-child {
+  display: none;
+}
+
+/* ---------- paper that lies on the map ---------- */
+.page {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0 var(--gutter) 6rem;
+}
+.sheet {
+  min-width: 0;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  min-height: 3.75rem;
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--rule);
+}
+.head h2 {
+  font-size: var(--t-lg);
+  margin-right: auto;
+}
+.body {
+  display: grid;
+  gap: 1.25rem;
+  justify-items: start;
+  padding: 1.5rem;
+}
+.body > * {
+  max-width: 100%;
+}
+.body p {
+  max-width: 68ch;
+}
+.foot {
+  padding: 0 1.5rem 1.25rem;
+  max-width: none;
+}
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+  padding: 3rem 0 0.5rem;
+}
+.page-head h1 {
+  font-size: 2.75rem;
+}
+.page-head:has(.lead) {
+  display: grid;
+  justify-content: start;
+}
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  font: 400 var(--t-sm) / 1.4 var(--figures);
+  color: var(--ink-2);
+}
+.key li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.key i {
+  width: 1.5rem;
+  border-top: 0.2rem solid var(--normal);
+}
+.key .line-out {
+  border-top: 0.1rem solid var(--ink);
+}
+.key .line-help {
+  height: 0.35rem;
+  border: 0;
+  background: var(--ink);
+}
+.key .swatch {
+  width: 1rem;
+  height: 1rem;
+  border: 0;
+  border-radius: 0.2rem;
+  background: var(--tone);
+}
+/* A row of figures, each one with its name. */
+.tally {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.25rem, 1fr));
+  width: 100%;
+}
+.tally > div {
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
+  padding: 1.15rem 1.35rem 1.25rem;
+  border-left: 1px solid var(--rule);
+}
+.tally > div:first-child {
+  border-left: 0;
+}
+.tally dt {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+.tally dd {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.tally dt + dd {
+  font: 400 1.875rem/1.2 var(--figures);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.tally [data-tone] dt + dd {
+  color: var(--tone);
+}

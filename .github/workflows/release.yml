@@ -16,6 +16,8 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -28,6 +30,10 @@ jobs:
           $version = Invoke-RestMethod http://127.0.0.1:8887/version
           if ($version.Trim() -ne "voltscope $($env:GITHUB_REF_NAME.TrimStart('v'))") { throw "Unexpected version: $version" }
           Stop-Process -Name voltscope
+      # Anybody can check that the file came out of this code: gh attestation verify voltscope.exe --repo <this one>
+      - uses: actions/attest@v4
+        with:
+          subject-path: target/release/voltscope.exe
       - name: Publish
         run: |
           $hash = (Get-FileHash target/release/voltscope.exe).Hash.ToLower()

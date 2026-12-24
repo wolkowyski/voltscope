@@ -6,6 +6,7 @@ use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::{
     HKEY_CURRENT_USER, REG_SZ, RegDeleteKeyValueW, RegSetKeyValueW,
@@ -16,21 +17,24 @@ use windows_sys::Win32::UI::Shell::{
     NIM_SETVERSION, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu,
-    DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW, HICON, LoadIconW, MB_ICONERROR,
-    MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PostQuitMessage,
-    RegisterClassW, RegisterWindowMessageW, SM_CXSMICON, SetForegroundWindow, SetMenuDefaultItem,
-    SetTimer, TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY,
-    WM_ENDSESSION, WM_TIMER, WM_USER, WNDCLASSW,
+    AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
+    DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos,
+    GetMessageW, GetWindowThreadProcessId, HICON, LoadIconW, MB_ICONERROR, MF_CHECKED, MF_GRAYED,
+    MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW,
+    RegisterWindowMessageW, SM_CXSMICON, SetForegroundWindow, SetMenuDefaultItem, SetTimer,
+    TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WM_APP, WM_COMMAND, WM_CONTEXTMENU,
+    WM_DESTROY, WM_ENDSESSION, WM_TIMER, WM_USER, WNDCLASSW,
 };
 
 use crate::collector::{Hub, Summary, now};
 use crate::events::Kind;
 use crate::notices::duration;
-use crate::win::{registry_number, registry_string, wide};
-use crate::{badge, browser, say};
+use crate::win::{registry_number, registry_string, show, wide};
+use crate::{badge, say, window};
 
 const WM_TRAY: u32 = WM_APP + 1;
+/// Somebody started the program again: they want to see it.
+const WM_WAKE: u32 = WM_APP + 2;
 const NIN_SELECT: u32 = WM_USER;
 const NIN_KEYSELECT: u32 = WM_USER + 1;
 /// Someone clicked on a notice.
@@ -42,11 +46,12 @@ const AUTOSTART: usize = 2;
 const EXIT: usize = 3;
 const FIGURE: usize = 4;
 const NOTICES: usize = 5;
+const BROWSER: usize = 6;
 /// Milliseconds: an outage has to be told soon.
 const PACE: u32 = 1000;
 /// Explorer remembers how the taskbar was chosen here.
-const COLOURS: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-/// Class of the hidden window, and the name of the icon.
+pub const COLOURS: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+/// Class of the hidden window, whose title is the address of the page, and the name of the icon.
 const NAME: &str = "VoltScope";
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -64,9 +69,26 @@ thread_local! {
     static DRAWN: RefCell<Option<(String, bool, HICON)>> = const { RefCell::new(None) };
 }
 
-/// Blocks until the user chooses to exit. `welcome` says where the icon is, on the first run.
-pub fn run(hub: &'static Hub, url: String, welcome: bool) {
+/// Asks the one that is already measuring there to show its window. False if it cannot: it is an older one.
+pub fn wake(url: &str) -> bool {
     unsafe {
+        let window = FindWindowW(wide(NAME).as_ptr(), wide(url).as_ptr());
+        if window.is_null() {
+            return false;
+        }
+        // Only the program that the user has just started can let another one come to the front.
+        let mut process = 0;
+        GetWindowThreadProcessId(window, &mut process);
+        AllowSetForegroundWindow(process);
+        PostMessageW(window, WM_WAKE, 0, 0) != 0
+    }
+}
+
+/// Blocks until the user chooses to exit. `opens`: with its window. `welcome` says where the icon is, on the first run.
+pub fn run(hub: &'static Hub, url: String, opens: bool, welcome: bool) {
+    unsafe {
+        CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32); // what the window is made with needs it
+        let title = wide(&url);
         let taskbar_created = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
         let _ = TRAY.set(Tray {
             hub,
@@ -85,7 +107,7 @@ pub fn run(hub: &'static Hub, url: String, welcome: bool) {
         let window = CreateWindowExW(
             0,
             class.as_ptr(),
-            class.as_ptr(),
+            title.as_ptr(),
             0,
             0,
             0,
@@ -106,8 +128,12 @@ pub fn run(hub: &'static Hub, url: String, welcome: bool) {
             tell(window, &title, &text);
         }
         SetTimer(window, 1, PACE, None);
+        if opens {
+            PostMessageW(window, WM_WAKE, 0, 0);
+        }
         let mut message: MSG = std::mem::zeroed();
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
+            TranslateMessage(&message);
             DispatchMessageW(&message);
         }
     }
@@ -142,7 +168,7 @@ fn tell(window: HWND, title: &str, text: &str) {
 }
 
 /// The icon of the program.
-fn plain_icon() -> HICON {
+pub fn plain_icon() -> HICON {
     unsafe { LoadIconW(GetModuleHandleW(null()), ICON as *const u16) }
 }
 
@@ -228,7 +254,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
     let Some(tray) = TRAY.get() else {
         return unsafe { DefWindowProcW(window, message, w, l) };
     };
-    let open = || browser::open(&tray.url, browser::prefers_own_window());
+    let open = || window::open(&tray.url, tray.hub.folder());
     let flip = |name: &str, on: bool| {
         let _ = tray
             .hub
@@ -240,8 +266,10 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             WM_CONTEXTMENU => show_menu(window, tray.hub),
             _ => {}
         },
+        WM_WAKE => open(),
         WM_COMMAND => match w & 0xFFFF {
             OPEN => open(),
+            BROWSER => show(&tray.url),
             AUTOSTART => set_autostart(!autostart()),
             FIGURE => flip("plain_icon", tray.hub.config().plain_icon),
             NOTICES => flip("notices", tray.hub.config().notices),
@@ -267,6 +295,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
         }
         WM_ENDSESSION if w != 0 => tray.hub.close(),
         WM_DESTROY => {
+            window::close();
             tray.hub.close();
             unsafe {
                 Shell_NotifyIconW(NIM_DELETE, &icon_data(window, 0));
@@ -291,6 +320,11 @@ fn show_menu(window: HWND, hub: &Hub) {
         item(0, &line(&now), MF_GRAYED);
         separate();
         item(OPEN, &say!("Abrir VoltScope", "Open VoltScope"), 0);
+        item(
+            BROWSER,
+            &say!("Abrir en el navegador", "Open in the browser"),
+            0,
+        );
         separate();
         item(
             FIGURE,

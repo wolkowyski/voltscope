@@ -1,15 +1,14 @@
 //! voltscope: the voltage that your UPS sees, live, and what happened to it.
 //!
 //! Usage:
-//!   voltscope                 measures from the tray and opens the page
-//!   voltscope --background    the same without opening the page (used to start with Windows)
+//!   voltscope                 measures from the tray and opens its window
+//!   voltscope --background    the same without opening it (used to start with Windows)
 //!   voltscope diagnose        prints what the UPS answers for a few seconds
 
 #![windows_subsystem = "windows"]
 
 mod answer;
 mod badge;
-mod browser;
 mod collector;
 mod config;
 mod curve;
@@ -24,6 +23,7 @@ mod recorder;
 mod tray;
 mod ups;
 mod win;
+mod window;
 
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -93,17 +93,14 @@ fn main() {
             let hub = collector::start(data_dir);
             std::thread::spawn(move || http::serve(listener, hub, port));
             std::thread::spawn(move || http::serve_phones(hub, port + PHONES));
-            if !background {
-                browser::open(&url, browser::prefers_own_window());
-            }
-            return tray::run(hub, url, first_run);
+            return tray::run(hub, url, !background, first_run);
         }
         // Already running: launching it again means the user wants to see it. With other data it is
         // another one, and it goes beside it.
         let running = || http::ask(port, "/version").is_some_and(|v| v.starts_with(http::NAME));
         if std::env::var_os(DATA).is_none() && running() {
-            if !background {
-                browser::open(&url, browser::prefers_own_window());
+            if !background && !tray::wake(&url) {
+                win::show(&url);
             }
             return;
         }

@@ -1,0 +1,781 @@
+/* ---------- now ---------- */
+.stage {
+  position: relative;
+  height: clamp(34rem, calc(100svh - var(--bar) - 1rem), 54rem);
+  margin: 0 calc(var(--gutter) * -1);
+}
+#view,
+#leaders {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#view {
+  cursor: grab;
+  touch-action: pan-y;
+  mask-image: linear-gradient(#000 88%, transparent);
+}
+#view:active {
+  cursor: grabbing;
+}
+#view:focus-visible {
+  outline-offset: -4px;
+}
+#view[data-hot] {
+  cursor: pointer;
+}
+#leaders {
+  pointer-events: none;
+  overflow: visible;
+}
+#leaders path {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1;
+}
+#leaders circle {
+  fill: var(--desk);
+  stroke: var(--ink-2);
+  stroke-width: 1.5;
+}
+#leaders .hot path,
+#leaders .hot circle {
+  stroke: var(--tone);
+  stroke-width: 2;
+}
+.callouts .unfit,
+#leaders .unfit {
+  visibility: hidden;
+}
+#leaders .behind path {
+  stroke-dasharray: 3 4;
+  opacity: 0.6;
+}
+.reading {
+  position: absolute;
+  left: var(--gutter);
+  top: 2.25rem;
+  pointer-events: none;
+}
+.levels {
+  display: flex;
+  align-items: end;
+  pointer-events: auto;
+}
+.level {
+  display: grid;
+  gap: 0.35rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 0.3rem solid var(--zone);
+}
+.level {
+  --zone: var(--rule);
+}
+.level[data-zone="low"] {
+  --zone: var(--low);
+}
+.level[data-zone="normal"] {
+  --zone: var(--normal);
+}
+.level[data-zone="high"] {
+  --zone: var(--high);
+}
+.level[data-zone="outage"] {
+  --zone: var(--outage);
+}
+/* What is used, over all that the UPS can give: its line fills up. */
+@property --part {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+.level.use {
+  position: relative;
+  margin-left: 3.25rem;
+  border-image: linear-gradient(90deg, var(--zone) var(--part), var(--rule) 0) 1;
+  transition: --part 0.7s var(--ease);
+}
+.use .figure s {
+  margin-right: 0.08em;
+  font-size: 0.5em;
+  text-decoration: none;
+  color: var(--ink-2);
+}
+.use-room {
+  position: absolute;
+  top: calc(100% + 0.65rem);
+  font: 400 var(--t-sm) / 1.2 var(--figures);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.level-name {
+  font: 400 var(--t-md) / 1.2 var(--figures);
+  color: var(--ink-2);
+}
+.level-name em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--zone);
+}
+.figure {
+  display: flex;
+  align-items: baseline;
+  font: 300 5.75rem/0.82 var(--figures);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.figure b {
+  font-weight: 300;
+}
+.figure i {
+  margin-left: 0.14em;
+  font-size: 0.34em;
+  font-style: normal;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+/* The step between what comes in and what comes out, like the slope of a road. */
+.rise {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  width: 9.5rem;
+  height: 6.9rem;
+  margin: 0 0.35rem;
+  font-family: var(--figures);
+  line-height: 1.2;
+}
+.rise svg {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.rise path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.2rem;
+  stroke-linejoin: round;
+  stroke-dasharray: 0.5rem 0.4rem;
+  transition: d 0.6s var(--ease);
+  animation: forward 1.1s linear infinite;
+}
+.rise[data-does="nothing"] path {
+  stroke: var(--rule);
+  animation: none;
+}
+.rise[data-does="battery"] path {
+  stroke: var(--battery);
+}
+.rise[data-does="flat"] path {
+  stroke: var(--ink-2);
+}
+@keyframes forward {
+  to {
+    stroke-dashoffset: -0.9rem;
+  }
+}
+.rise b,
+.rise span {
+  position: relative;
+}
+.rise b {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+.rise b:empty {
+  display: none;
+}
+.rise span {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.rise[data-does="up"] {
+  align-content: end;
+  justify-items: end;
+}
+.rise[data-does="up"] b,
+.rise[data-does="up"] span {
+  margin-right: 0.25rem;
+}
+.rise[data-does="down"] {
+  align-content: end;
+  justify-items: start;
+}
+.rise[data-does="flat"] span,
+.rise[data-does="battery"] span {
+  margin-bottom: 1.1rem;
+}
+.verdict {
+  margin-top: 1.25rem;
+  font: 600 var(--t-lg) / 1.2 var(--figures);
+  color: var(--tone);
+}
+.more {
+  color: var(--ink-2);
+  max-width: 44ch;
+}
+.callouts li {
+  position: absolute;
+  transform: translateY(-50%);
+}
+.callouts :is(button, a) {
+  display: grid;
+  color: inherit;
+  text-decoration: none;
+  padding: 0.3rem 0;
+  font-family: var(--figures);
+  line-height: 1.25;
+}
+.callouts .right :is(button, a) {
+  text-align: right;
+  justify-items: end;
+}
+.callouts span {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.callouts b {
+  font-size: var(--t-md);
+  font-weight: 600;
+}
+.callouts :is(button, a):hover span,
+.callouts .hot span {
+  color: var(--ink);
+}
+.callouts :is(button, a):hover b,
+.callouts .hot b {
+  color: var(--tone);
+}
+.stage-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.75rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 0 var(--gutter);
+  text-align: center;
+  pointer-events: none;
+}
+.stage-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+}
+.stage-row > * {
+  pointer-events: auto;
+}
+/* The buttons stay in their place however long the text is. */
+.stage-foot > .note {
+  min-height: 3em;
+}
+
+/* Where you stand: a hill with the hours at each voltage, over what the UPS does there. How wide each zone is, is how many
+   volts it takes. */
+#ruler {
+  padding: 0 1.5rem 1.5rem;
+}
+.hill {
+  position: relative;
+  container-type: inline-size;
+  height: 11.5rem;
+}
+.hill svg {
+  position: absolute;
+  inset: 3rem 0 0;
+  width: 100%;
+  height: calc(100% - 3rem);
+}
+#hill-path {
+  opacity: 0.85;
+}
+.here {
+  position: absolute;
+  top: 1.35rem;
+  bottom: 0;
+  z-index: 1;
+  border-left: 2px solid var(--ink);
+  translate: calc(var(--at, 0) * 1cqw);
+  transition: translate 0.5s var(--ease);
+  pointer-events: none;
+}
+.here.out {
+  top: 2.95rem;
+  border-left-style: dotted;
+}
+.here b {
+  position: absolute;
+  top: 0;
+  left: -2px;
+  padding: 0.15rem 0.65rem;
+  border-radius: 0 0.3rem 0.3rem 0;
+  background: var(--ink);
+  color: var(--desk);
+  font: 600 var(--t-base) / 1.35 var(--figures);
+  white-space: nowrap;
+}
+.here[data-side="right"] b {
+  left: auto;
+  right: 0;
+  border-radius: 0.3rem 0 0 0.3rem;
+}
+.here.out b {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.zones {
+  display: flex;
+  gap: 2px;
+}
+.zones button {
+  flex: var(--share) 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 3.5rem;
+  padding: 0 0.4rem;
+  overflow: hidden;
+  white-space: nowrap;
+  font: 600 var(--t-base) / 1.1 var(--figures);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--zone) 16%, var(--panel));
+}
+.zones button:first-child {
+  border-radius: 0.35rem 0 0 0.35rem;
+}
+.zones button:last-child {
+  border-radius: 0 0.35rem 0.35rem 0;
+}
+.zones .icon {
+  color: var(--zone);
+}
+/* There is only room for its drawing. */
+.zones button:is(:first-child, :last-child) span {
+  display: none;
+}
+.zones button:hover {
+  background: color-mix(in srgb, var(--zone) 30%, var(--panel));
+}
+.zones button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--zone);
+}
+.zones button[data-now] {
+  background: var(--zone);
+  color: var(--desk);
+}
+.zones button[data-now] .icon {
+  color: inherit;
+}
+.edges {
+  position: relative;
+  height: 1.9rem;
+  font: 400 var(--t-sm) var(--figures);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.edges span {
+  position: absolute;
+  top: 0.4rem;
+  translate: -50%;
+}
+.zone-told {
+  min-height: 3em;
+  max-width: 82ch;
+  margin-top: 0.5rem;
+}
+.zone-told strong {
+  font: 600 var(--t-md) / 1.4 var(--figures);
+}
+
+.chart {
+  position: relative;
+  height: clamp(16rem, 36vh, 23rem);
+  margin: 1.25rem 1.5rem 0.75rem;
+}
+.chart canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.tip {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+  padding: 0.35rem 0.65rem;
+  background: var(--ink);
+  color: var(--desk);
+  font: 400 var(--t-sm) / 1.3 var(--figures);
+  border-radius: 0.25rem;
+  white-space: nowrap;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+  gap: 1.5rem;
+}
+
+.events li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto 9.5rem;
+  gap: 0 1.25rem;
+  align-items: center;
+  padding: 0.6rem 1.5rem;
+}
+.events li + li {
+  border-top: 1px solid var(--rule);
+}
+.badge {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+.badge .icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.events strong {
+  font: 400 var(--t-base) / 1.35 var(--figures);
+}
+.events p,
+.events time {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+.event-figure {
+  font: 400 var(--t-md) / 1.2 var(--figures);
+  color: var(--ink-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* What matters more is bigger: a voltage out of range has its colour, and an outage fills its row. */
+.events [data-weight="2"] .badge {
+  width: 2.5rem;
+  height: 2.5rem;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+}
+.events :is([data-weight="2"], [data-weight="3"]) strong {
+  font-weight: 600;
+  font-size: var(--t-md);
+}
+.events [data-weight="2"] .event-figure {
+  color: var(--tone);
+  font-size: 1.5rem;
+}
+.events [data-weight="3"] {
+  padding-top: 1.1rem;
+  padding-bottom: 1.1rem;
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+}
+.events [data-weight="3"] .badge {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.6rem;
+  color: var(--panel);
+  background: var(--tone);
+}
+.events [data-weight="3"] .badge .icon {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+.events [data-weight="3"] :is(strong, .event-figure) {
+  color: var(--tone);
+}
+.events [data-weight="3"] .event-figure {
+  font: 300 1.875rem/1.1 var(--figures);
+}
+.event-side {
+  display: grid;
+  justify-items: end;
+  gap: 0.15rem;
+  font-variant-numeric: tabular-nums;
+}
+/* The whole row can be touched. */
+.event-side button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.events li:has(button):hover {
+  background: var(--shade);
+}
+.events .empty {
+  display: block;
+  padding: 1.25rem 1.5rem;
+  color: var(--ink-2);
+}
+.curve {
+  display: block;
+  width: 100%;
+  max-width: 34rem;
+  overflow: visible;
+}
+.curve .axis {
+  stroke: var(--rule);
+}
+.curve .dead {
+  stroke: var(--outage);
+  stroke-dasharray: 4 4;
+}
+.curve .line {
+  fill: none;
+  stroke: var(--battery);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.curve .old {
+  opacity: 0.35;
+  stroke-width: 1.5;
+}
+.curve text {
+  font: 12px var(--figures);
+  fill: var(--ink-2);
+}
+.battery-said {
+  font: 600 var(--t-lg) / 1.25 var(--figures);
+  color: var(--tone);
+}
+.battery-said[data-tone="quiet"] {
+  color: var(--ink);
+}
+.cell {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+}
+.cell-view {
+  position: relative;
+  min-height: 25rem;
+  border-right: 1px solid var(--rule);
+  background: radial-gradient(
+    circle at 50% 42%,
+    color-mix(in srgb, var(--battery) 11%, transparent),
+    transparent 62%
+  );
+}
+.cell-view.flat {
+  display: none;
+}
+.cell-view canvas,
+.plate-view canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
+:is(.cell-view, .plate-view) canvas:active {
+  cursor: grabbing;
+}
+.cell-volts {
+  position: absolute;
+  left: 1.5rem;
+  bottom: 1.1rem;
+  max-width: 55%;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.3;
+  pointer-events: none;
+}
+.cell-volts b {
+  display: block;
+  font: 300 2.75rem/1 var(--figures);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.cell-open {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  background: var(--panel);
+}
+.cell-side {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  padding: 1.5rem;
+}
+.cell-side > p {
+  max-width: 62ch;
+}
+.cell-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: 0 2rem;
+  margin-top: 0.75rem;
+}
+.cell-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 1rem;
+  align-items: baseline;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--rule);
+}
+.cell-facts dt {
+  font-size: var(--t-sm);
+}
+.cell-facts dt + dd {
+  font: 600 var(--t-md) / 1.3 var(--figures);
+  text-align: right;
+}
+.cell-facts dd + dd {
+  grid-column: 1 / -1;
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+.cell-facts .false dt + dd {
+  font-weight: 400;
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+.cell-facts dd .trust {
+  margin-left: 0.6rem;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Its log: how old it is, and each outage that it faced. */
+.log {
+  padding: 1.25rem 1.5rem 1.5rem;
+  border-top: 1px solid var(--rule);
+}
+.log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.log h3 {
+  font-size: var(--t-md);
+}
+.log h4 {
+  margin: 0 0 0.75rem;
+  font: 400 var(--t-sm) / 1.4 var(--prose);
+  color: var(--ink-2);
+}
+.log-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  gap: 1.5rem 3rem;
+  margin: 1rem 0;
+}
+.log-pair > div {
+  min-width: 0;
+}
+.log-age b {
+  font: 300 2.25rem/1.1 var(--figures);
+}
+.life {
+  margin: 1.25rem 0;
+}
+.life-bar {
+  position: relative;
+  height: 1.5rem;
+  border-radius: 0.3rem;
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.life-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--gone);
+  border-radius: inherit;
+  background: var(--tone);
+}
+.life-bar u {
+  position: absolute;
+  top: -0.3rem;
+  bottom: -0.3rem;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--outage);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+.life-ends {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+.life-ends b {
+  display: block;
+  font: 600 var(--t-sm) / 1.4 var(--figures);
+  color: var(--ink);
+}
+/* The day when it is three years old, in its place on the bar. */
+.life-ends span + span {
+  position: absolute;
+  left: var(--end);
+  translate: -100%;
+  padding-right: 0.5rem;
+  border-right: 2px solid var(--ink);
+  text-align: right;
+  white-space: nowrap;
+}
+.log-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--rule);
+  font-size: var(--t-sm);
+}
+.log-list span {
+  flex: 1;
+  color: var(--ink-2);
+}
+.log-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: var(--panel-2);
+}
+.log-form label {
+  display: grid;
+  gap: 0.35rem;
+  flex: 1 1 12rem;
+  font-size: var(--t-sm);
+}
+.log-form .note:empty {
+  display: none;
+}
+
+@keyframes arrives {
+  from {
+    background: color-mix(in srgb, var(--tone) 26%, transparent);
+  }
+}
+.events .fresh {
+  animation: arrives 2.4s ease-out;
+}
+.events + .foot {
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}

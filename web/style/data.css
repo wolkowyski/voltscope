@@ -1,0 +1,206 @@
+/* ---------- the data ---------- */
+/* A plate of metal, like the one that the UPS carries under it. */
+.plate {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 1rem 2.5rem;
+  padding: 1.75rem 2rem;
+  border-radius: 0.5rem;
+  background: linear-gradient(160deg, var(--metal), var(--metal-deep));
+  color: var(--case-ink);
+  box-shadow: inset 0 0 0 1px var(--metal-edge);
+  --ink-2: #a9bcbf;
+  --rule: #41545b;
+}
+.plate-view {
+  position: relative;
+  min-height: 24rem;
+}
+/* It fades into the plate instead of ending in a cut. */
+.plate-view canvas {
+  mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+.plate-view.flat {
+  display: none;
+}
+#plate-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+#plate-lines path {
+  fill: none;
+  stroke: var(--ink-2);
+}
+#plate-lines text {
+  fill: var(--case-ink);
+  font: 600 0.9375rem var(--figures);
+}
+.plate-name {
+  margin-bottom: 1rem;
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 0.15rem;
+}
+.plate-name > p:first-child {
+  font: 800 1.25rem var(--figures);
+  letter-spacing: 0.02em;
+}
+.plate .text-link {
+  color: inherit;
+}
+.plate-name h2 {
+  font-size: 2.5rem;
+  font-weight: 300;
+}
+.plate dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0 2.5rem;
+}
+.plate dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.plate dt {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+.plate dd {
+  text-align: right;
+  font: 600 var(--t-base) var(--figures);
+}
+#facts {
+  display: grid;
+  gap: 1.5rem;
+}
+.group {
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr);
+}
+.group-name {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  border-right: 1px solid var(--rule);
+}
+.group-name .icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  stroke-width: 1.4;
+  color: var(--ink-2);
+}
+.group-name h2 {
+  font-size: var(--t-lg);
+}
+.fact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 11rem 7.5rem;
+  gap: 0.1rem 1.5rem;
+  align-items: center;
+  width: 100%;
+  padding: 1rem 1.5rem;
+}
+.fact + .fact {
+  border-top: 1px solid var(--rule);
+}
+.fact:hover {
+  background: var(--panel-2);
+}
+.fact:focus-visible {
+  outline-offset: -3px;
+}
+.fact strong {
+  font: 600 var(--t-md) / 1.3 var(--figures);
+}
+.fact .value {
+  grid-column: 2;
+  font: 400 1.625rem/1.2 var(--figures);
+  font-variant-numeric: tabular-nums;
+}
+.fact.false .value,
+#sheet-body .big.false {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  color: var(--ink-2);
+}
+.fact .brief {
+  grid-column: 1;
+}
+.fact .brief,
+.fact .extremes {
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.fact .extremes {
+  grid-column: 2;
+}
+.fact .trust {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  justify-self: end;
+}
+/* How much to believe, by the kind of line, as on a map: surveyed, estimated, printed, or not there. */
+.trust {
+  padding-bottom: 0.2rem;
+  border-bottom: 0.15rem solid var(--normal);
+  font: 400 var(--t-sm) / 1.3 var(--figures);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.trust.rough {
+  border-bottom-style: dashed;
+  border-color: var(--battery);
+}
+.trust.false {
+  border-bottom-style: dotted;
+  border-color: var(--outage);
+}
+.trust.spec {
+  border-bottom-style: double;
+  border-bottom-width: 0.25rem;
+  border-color: var(--ink-2);
+}
+.signals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+}
+.signals li {
+  display: grid;
+  grid-template-columns: 0.9rem 1fr auto;
+  gap: 0.15rem 0.75rem;
+  align-items: center;
+  align-content: start;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--figures);
+}
+.signals i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 1.5px solid var(--ink-2);
+  border-radius: 50%;
+}
+.signals [data-on="yes"] i {
+  border-color: var(--tone);
+  background: var(--tone);
+  box-shadow: 0 0 0.75rem var(--tone);
+}
+.signals p {
+  grid-column: 2 / -1;
+  font: 400 var(--t-sm) / 1.4 var(--prose);
+  color: var(--ink-2);
+}
+.signals [data-on="no"] strong,
+.signals [data-on="no"] b {
+  font-weight: 400;
+  color: var(--ink-2);
+}

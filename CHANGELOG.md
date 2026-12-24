@@ -2,6 +2,35 @@
 
 Lo más nuevo, arriba.
 
+## 0.7.0
+
+**Una ventana propia**
+- VoltScope se abre en su ventana, sin pestañas ni dirección. Recuerda dónde la dejaste y su barra sigue el tema claro u oscuro.
+- Cerrarla no corta la medición: el ícono sigue al lado del reloj. Si abrís el programa de nuevo, vuelve la misma ventana.
+- El menú del ícono suma «Abrir en el navegador».
+
+**Las piezas, rehechas**
+- Se volvieron a modelar de cerca: el transformador con sus chapas, su carrete y sus vueltas de cobre; la batería con sus celdas, sus barras y una placa sacada afuera; los relés con el resorte y sus dos contactos; el chip con el marco que lleva cada pata hasta el silicio; el capacitor con la lámina a medio desenrollar.
+- Lo que probás al costado pasa también en la pieza: la chapa del relé baja, el disco de la alarma vibra, y la electricidad corre por las vueltas del transformador, por los transistores de cada grupo o de celda en celda.
+- Cada pieza suma cómo se dibuja en un plano eléctrico, y cómo te das cuenta si falla.
+- Al llegar a una pieza se abre sola.
+
+**Más nitidez**
+- El dibujo se hace al doble de lo que muestra la pantalla. Si la placa de video no llega, baja solo.
+- La luz, las sombras y los rincones se calculan a la medida de lo que se mira: un chip tiene tanto detalle como el UPS entero. Los metales parecen metal.
+
+**Seguridad**
+- El permiso del firewall llama al programa de Windows por su ruta completa. Antes, un archivo falso llamado `netsh.exe` en la misma carpeta que VoltScope podía correr como administrador si aceptabas ese permiso.
+- Otros sitios abiertos en el navegador ya no pueden cargar ni siquiera sus archivos.
+- Cada versión sale con un certificado de GitHub que prueba con qué código se compiló.
+
+**Arreglos**
+- Con las animaciones apagadas, abrir una pieza fallaba.
+- En la página de una pieza, la fórmula se veía cortada por la mitad.
+- En pantallas angostas, los nombres de una pieza quedaban detrás del dibujo.
+- Los rótulos de los gráficos ya no quedan tachados por la línea de un corte.
+- Las barras del consumo y las marcas de tensión se mueven sin rehacer la página.
+
 ## 0.6.0
 
 **Un corte, paso a paso**

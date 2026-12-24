@@ -30,7 +30,7 @@ Es un programa aparte de [WattScope](https://github.com/wolkowyski/wattscope), a
 UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events ─► history │ ──► disco
                  │                      │                          │
                  │                      ├─► notices ─► tray, badge │ ──► ícono y avisos
-                 │                      └─► http                   │ ──► página, en la PC o el celular
+                 │                      └─► http ─► window         │ ──► página, en la PC o el celular
                  └─────────────────────────────────────────────────┘
 ```
 
@@ -50,7 +50,8 @@ UPS ──USB/HID──► │ ups ─► answer ─► collector ─► events 
 | `http` | La página y sus datos: la puerta de esta PC y la del celular |
 | `firewall` | Si Windows deja entrar al celular, y pedir el permiso |
 | `tray`, `badge` | El ícono, su menú, y los volts dibujados en él |
-| `browser`, `win`, `json` | Abrir la página y ayudas chicas |
+| `window` | La ventana propia, donde se ve la página |
+| `win`, `json` | Ayudas chicas |
 
 ## Lectura
 
@@ -102,6 +103,15 @@ Al historial y a los eventos solo se les agregan líneas; los otros dos se reemp
 - Un día entero son 1,5 MB. A los 7 días se deja solo lo que rodea a los cortes, los picos, las tomas apagadas y los apagones: 2 minutos para cada lado.
 - Al arrancar, si la última línea no es `closed`, con esas lecturas se completan los cinco minutos que faltaban en el historial. Si además la PC se prendió después, se anota que se apagó de golpe.
 
+## La ventana
+
+La página se ve en una ventana del propio programa, con WebView2: el motor de Edge que Windows 11 trae para las aplicaciones. No hay pestañas ni dirección, y la barra de arriba toma el color de la página. Al cerrarla se liberan sus procesos, unos 500 MB contando lo que comparten, y la medición sigue.
+
+- **Sin dependencias nuevas.** WebView2 se usa por sus interfaces COM, y `window.rs` tiene escritas solo las que hacen falta. No cambian nunca: un programa compilado hace años tiene que seguir andando.
+- **Sin el cargador de Microsoft.** Es una biblioteca aparte que busca WebView2 y llama a una función suya. Acá se hace lo mismo, igual que en [webview](https://github.com/webview/webview) y [OpenWebView2Loader](https://github.com/jchv/OpenWebView2Loader). Esa función no está documentada: si algún día faltara, la página se abre en el navegador, como antes.
+- **Solo muestra lo suyo.** Un enlace hacia afuera se abre en el navegador. No tiene las herramientas de desarrollador ni acceso a nada del programa: habla con él por la misma puerta que un navegador.
+- **Una sola.** Si se abre el programa otra vez, le avisa al que ya está midiendo y termina.
+
 ## La página
 
 **Un mapa donde la altura es la tensión.** El fondo tiene una curva de nivel cada 2 V, el paso con el que mide el UPS. Los colores son los de un mapa: agua para lo bajo, tierra para lo normal, roca para lo alto. El rojo es solo para los cortes, el amarillo solo para la batería, y lo que hace el UPS por su cuenta va en tinta.
@@ -122,27 +132,35 @@ No usa librerías ni se compila. Los scripts viajan juntos en un solo archivo, d
 
 | Archivo | Qué hace |
 |---|---|
-| `index.html`, `style.css`, `boot.js` | Estructura, aspecto y tema |
+| `index.html`, `boot.js` | Estructura, idioma y tema |
+| `style/` | El aspecto, un archivo por parte. También viajan juntos, en el orden que dice `http.rs` |
+| **`base/`** | **Lo que usan todas las páginas** |
 | `base.js` | Lo que usan los demás, y en qué estado está todo |
 | `live.js` | Las páginas y la conexión con el programa |
 | `motion.js` | Cómo se pasa de un estado a otro: páginas, números, botones y gráficos |
 | `sums.js` | De la carga a los watts, y cuánto suma un rato: extremos, promedio, energía, tiempo dentro de lo normal y eventos |
-| `now.js`, `power.js`, `history.js`, `facts.js`, `settings.js`, `phone.js` | Cada parte de la página |
-| `chart.js`, `curve.js`, `week.js` | Los perfiles, qué hace el UPS con cada tensión, y el mapa hora por hora |
-| `closeup.js`, `replay.js` | Un momento de cerca, lectura por lectura, y un corte repetido en 3D |
-| `battery.js`, `plan.js` | La batería con su libreta, y qué más se puede enchufar |
-| `orders.js` | Lo que se le puede pedir al UPS |
-| `hello.js` | La bienvenida, con su propio dibujo del UPS mientras se la ve |
-| `ground.js` | El relieve del fondo |
-| `parts.js` | Cada pieza por su cuenta: qué es, qué hizo, y algo para probar |
-| `solid.js`, `ups.js`, `engine.js`, `scene.js`, `still.js` | El dibujo en 3D: las formas, el UPS, WebGL, cómo se maneja y los dibujos más chicos |
+| `ground.js`, `chart.js` | El relieve del fondo, y los perfiles de tensión |
+| **`ups3d/`** | **El dibujo en 3D** |
+| `solid.js` | Las formas: cajas, tornos, cables, alambre enrollado |
+| `ups.js`, `inside.js` | La caja con sus cables, y lo que tiene adentro |
+| `engine.js` | WebGL: la luz, las sombras y qué se toca |
+| `scene.js`, `still.js` | Cómo se maneja el dibujo grande, y los más chicos |
+| **`now/`** | **La página de Ahora** |
+| `now.js`, `battery.js`, `orders.js` | Qué está pasando, la batería con su libreta, y lo que se le puede pedir al UPS |
+| `parts.js`, `trials.js`, `part.js` | Cada pieza: qué se dice de ella, qué se puede probar, y cómo se muestra |
+| `replay.js`, `hello.js` | Un corte repetido en 3D, y la bienvenida |
+| **`pages/`** | **Las demás:** consumo (`power.js`, `plan.js`), historial (`history.js`, `week.js`, `closeup.js`), datos (`facts.js`, `curve.js`) y ajustes (`settings.js`, `phone.js`) |
 | `pair.html`, `pair.js` | Lo que ve un celular hasta que muestra su clave |
 
-El UPS está hecho a partir de las fotos y medidas del fabricante. Se ilumina como en un estudio: refleja lámparas que no se ven, y la sombra de los rincones sale de dividir el modelo en celdas de 5 mm, que solo se calculan cuando cambia. Por dentro, el tipo y el tamaño de las partes son reales, pero no su lugar exacto, y la página lo dice.
+El UPS está hecho a partir de las fotos y medidas del fabricante. Se ilumina como en un estudio: refleja lámparas que no se ven, y la sombra de los rincones sale de dividir lo que se ve en celdas, 72 de punta a punta, que solo se calculan cuando cambia. Para el UPS entero son de 5 mm; para un chip, de menos de medio. Las sombras y las lámparas se achican igual, así una pieza de 2 cm se ilumina como el UPS. Por dentro, el tipo y el tamaño de las partes son reales, pero no su lugar exacto, y la página lo dice.
 
 Para desarmarlo, cada pieza dice con qué parte va, y cada parte, cuánto se aleja y en qué momento. Los cables se estiran: una punta sigue a una parte y la otra a otra. Mientras se mueve, las sombras se calculan en cada cuadro y la de los rincones solo de a ratos, porque tarda más.
 
 **Una pieza sola.** La dirección dice cuál es: `#/ahora/relays`. La cámara se acerca, y lo demás se deshace grano a grano: así no hay que ordenar lo transparente de atrás para adelante. Lo que una pieza tiene adentro está siempre en el modelo, y se dibuja solo cuando su tapa se vuelve transparente. Cómo se hace cada una es real en su tipo, no una foto de la de este UPS, y la página lo dice.
+
+**Lo que se prueba al costado pasa en la pieza.** Cada prueba le dice al dibujo cuánto se movió algo (`act.slides`) y por dónde corre la electricidad (`act.bits`). La chapa del relé, el disco de la alarma y las placas de la batería son sólidos aparte que se deslizan.
+
+**Tan nítido como dé la placa de video.** Se dibuja hasta al doble de lo que muestra la pantalla. Se le toma el tiempo a cada cuadro, y si tarda más de 7 ms los siguientes tienen menos puntos.
 
 **Los dibujos chicos**, el de la batería y el de la ficha, empiezan cuando se los ve y se sueltan al cambiar de página: cada uno ocupa un lugar en la placa de video.
 
@@ -164,7 +182,7 @@ La clave tiene 80 bits y va en el código QR después del `#`, la parte de la di
 
 **Las órdenes.** `POST /order` acepta `alarm-on`, `alarm-off` y `test`; nada más. La alarma se lee antes de mandarla, porque cualquier valor la alterna. La versión de desarrollo hace como que las manda y no toca el UPS. La página no ofrece el autotest si en el último corte la batería no aguantó.
 
-El permiso del firewall lo pide Windows, una sola vez: vale para este programa, ese puerto y las redes privadas. VoltScope nunca corre como administrador.
+El permiso del firewall lo pide Windows, una sola vez: vale para este programa, ese puerto y las redes privadas. Solo ese paso corre como administrador, y llama a `netsh` por su ruta completa: por el nombre solo, probaría primero con uno que esté al lado del `.exe`, por ejemplo en Descargas.
 
 ## Lo que sigue
 

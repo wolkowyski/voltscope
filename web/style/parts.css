@@ -1,0 +1,552 @@
+/* ---------- each part on its own ---------- */
+/* The stage takes the whole window: the part on one side, and what there is to know of it on the other. */
+#ahora[data-part] > :not(.stage),
+#ahora[data-part] :is(.reading, .callouts, #leaders, .stage-foot) {
+  display: none;
+}
+#ahora[data-part] {
+  padding-bottom: 0;
+}
+#ahora[data-part] .stage {
+  height: max(34rem, calc(100svh - var(--bar)));
+  margin-bottom: 0;
+}
+#ahora[data-part] #view {
+  mask-image: none;
+}
+.part {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(40%, 40rem);
+  display: grid;
+  grid-auto-rows: max-content; /* what is too wide scrolls on its own: it must not be squashed */
+  align-content: start;
+  gap: 0.75rem;
+  padding: 1.5rem 2rem 2.5rem;
+  overflow-y: auto;
+  background: var(--panel);
+  border-left: 1px solid var(--rule);
+  animation: part-comes 0.5s 0.15s var(--ease) backwards;
+}
+@keyframes part-comes {
+  from {
+    opacity: 0;
+    translate: 3rem;
+  }
+}
+.part-top {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.part-top .plain {
+  margin-right: auto;
+}
+.part h2 {
+  margin-top: 0.75rem;
+  font-size: 2.25rem;
+  line-height: 1.1;
+}
+.part h2:focus {
+  outline: none;
+}
+.part h3 {
+  margin-top: 1.5rem;
+  font-size: var(--t-md);
+}
+.part-now {
+  font: 600 var(--t-md) / 1.3 var(--figures);
+  color: var(--tone);
+}
+.part-told {
+  min-height: 4.6em;
+  color: var(--ink-2);
+}
+.part .tally {
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+}
+.part .tally > div {
+  padding: 0.85rem 1.1rem 0.95rem;
+}
+.part .tally > div:nth-child(odd) {
+  border-left: 0;
+}
+.part .tally > div:nth-child(n + 3) {
+  border-top: 1px solid var(--rule);
+}
+.part .tally > div:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.part .tally dt + dd {
+  font-size: 1.375rem;
+}
+.formula {
+  overflow-x: auto;
+  padding: 0.75rem 1rem;
+  border-left: 0.2rem solid var(--ink);
+  background: var(--panel-2);
+  font: 400 1.125rem/1.4 var(--figures);
+}
+.part-foot {
+  position: absolute;
+  left: 0;
+  right: min(40%, 40rem);
+  bottom: 1.25rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.65rem;
+  padding: 0 1.5rem;
+  text-align: center;
+}
+.part-foot .plain {
+  background: var(--panel);
+}
+.part-list {
+  display: flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: var(--panel);
+  font: 400 0.8125rem/1.3 var(--figures);
+}
+.part-list a {
+  padding: 0.6rem 0.5rem;
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.part-list a:hover {
+  color: var(--ink);
+}
+.part-list a[aria-current] {
+  background: var(--ink);
+  color: var(--desk);
+}
+/* The names of what is within, each one beside its place. */
+.tags {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.tags[data-on] {
+  opacity: 1;
+}
+.tags li {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+}
+.tags li::before {
+  content: "";
+  position: absolute;
+  left: -0.25rem;
+  top: -0.25rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 2px solid var(--desk);
+  border-radius: 50%;
+  background: var(--ink);
+}
+.tags :is(span, a) {
+  position: absolute;
+  top: 0;
+  left: 0.75rem;
+  width: max-content;
+  max-width: min(14rem, var(--room, 14rem));
+  padding: 0.2rem 0.6rem;
+  transform: translateY(calc(-50% + var(--down, 0px)));
+  border-radius: 0.3rem;
+  background: var(--panel);
+  color: var(--ink);
+  font: 600 var(--t-sm) / 1.35 var(--figures);
+  text-decoration: none;
+}
+.tags [data-behind] {
+  opacity: 0.4;
+}
+.tags .left :is(span, a) {
+  left: auto;
+  right: 0.75rem;
+}
+.tags[data-on] a {
+  pointer-events: auto;
+}
+.tags a:hover {
+  background: var(--ink);
+  color: var(--desk);
+}
+
+/* How it is drawn in a plan, and how it shows that it does not work. */
+.symbol {
+  display: grid;
+  grid-template-columns: 8.75rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin: 0.5rem 0 0;
+}
+.symbol path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.symbol figcaption {
+  display: grid;
+  gap: 0.2rem;
+  color: var(--ink-2);
+}
+.symbol b {
+  color: var(--ink);
+}
+.fails > div {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--rule);
+}
+.fails > div:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.fails dt {
+  font-weight: 600;
+}
+.fails dd {
+  color: var(--ink-2);
+}
+
+/* What there is to try with each one. */
+.part-figure {
+  padding: 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: var(--desk);
+}
+.part-figure svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.part-figure text {
+  fill: var(--ink);
+  font: 600 15px var(--figures);
+}
+.part-figure .small {
+  fill: var(--ink-2);
+  font: 400 12.5px var(--figures);
+}
+.part-figure .figure-in {
+  font-size: 19px;
+}
+.part-figure :is(path, circle) {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.part-figure .usual {
+  fill: color-mix(in srgb, var(--normal) 12%, transparent);
+}
+.part-figure .level-line {
+  stroke: var(--rule);
+}
+.part-figure .limit {
+  stroke: var(--outage);
+  stroke-dasharray: 5 5;
+}
+.part-figure .iron {
+  fill: var(--quiet);
+}
+.part-figure .copper {
+  stroke: var(--battery);
+  stroke-width: 3;
+}
+.part-figure .tap {
+  fill: var(--desk);
+  stroke: var(--quiet);
+  stroke-width: 2;
+}
+.part-figure .tap.on {
+  fill: var(--ink);
+  stroke: var(--ink);
+}
+.part-figure .wire {
+  stroke: var(--tone, var(--ink));
+  stroke-width: 3.5;
+  stroke-dasharray: 9 7;
+  animation: runs 0.7s linear infinite;
+}
+.part-figure .wire.off {
+  stroke: var(--rule);
+  animation: none;
+}
+@keyframes runs {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+.part-figure .trace {
+  stroke-width: 2;
+  stroke: var(--ink-2);
+  stroke-dasharray: 5 5;
+}
+.part-figure .own {
+  stroke: var(--battery);
+  stroke-width: 3.5;
+  stroke-dasharray: none;
+}
+.part-figure .draws {
+  animation: draws 0.9s var(--ease);
+}
+@keyframes draws {
+  from {
+    clip-path: inset(-10% 100% -10% 0);
+  }
+  to {
+    clip-path: inset(-10% 0 -10% 0);
+  }
+}
+.part-figure .needle {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.part-figure .bank rect {
+  fill: var(--panel);
+  stroke: var(--rule);
+  stroke-width: 1.5;
+}
+.part-figure .bank.on rect {
+  fill: var(--battery);
+  stroke: var(--battery);
+}
+.part-figure .bank.on text {
+  fill: var(--desk);
+}
+/* The plate goes down and touches: as fast as the real one looks. */
+.part-figure .arm {
+  transform-origin: 213px 48px;
+  transition: rotate 0.09s ease-in;
+}
+.part-figure [data-on="on"] .arm {
+  rotate: 9.5deg;
+}
+.part-figure [data-on="on"] .coil {
+  stroke: var(--battery);
+}
+.part-figure [data-on="off"] :is(.coil, .load) {
+  stroke: var(--quiet);
+  stroke-dasharray: none;
+  animation: none;
+}
+.part-figure [data-on="on"] .load {
+  stroke: var(--normal);
+}
+.part-figure .beeps rect {
+  fill: var(--battery);
+}
+.part-figure .window {
+  fill: var(--normal);
+}
+.part-figure .window.lost {
+  fill: none;
+  stroke: var(--outage);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+.part-figure .looks path {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.part-figure .block rect {
+  fill: var(--panel);
+  stroke: var(--ink-2);
+  stroke-width: 1.5;
+}
+.part-figure .block:is(:hover, :focus-visible) rect {
+  fill: var(--ink);
+}
+.part-figure .block:is(:hover, :focus-visible) text {
+  fill: var(--desk);
+}
+.part-controls {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+}
+.slide {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+  width: 100%;
+  color: var(--ink-2);
+}
+.slide output {
+  color: var(--ink);
+  font: 600 var(--t-md) / 1.3 var(--figures);
+  font-variant-numeric: tabular-nums;
+}
+.slide input {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+/* What the UPS answers, as it travels. */
+.answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  font: 400 1.125rem/1.4 var(--figures);
+  color: var(--ink-2);
+}
+.answer button {
+  padding: 0.2rem 0.45rem;
+  border-radius: 0.25rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.answer button:hover {
+  background: var(--shade);
+}
+.answer button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--desk);
+}
+
+/* ---------- an outage again ---------- */
+#ahora[data-replay] > :not(.stage),
+#ahora[data-replay] .stage-foot {
+  display: none;
+}
+#ahora[data-replay] {
+  padding-bottom: 0;
+}
+#ahora[data-replay] .stage {
+  height: max(40rem, calc(100svh - var(--bar)));
+  overflow: clip;
+}
+/* Smaller than now: here the drawing is what tells it. */
+#ahora[data-replay] .figure {
+  font-size: 3.5rem;
+}
+#ahora[data-replay] .rise {
+  width: 7rem;
+  height: 5rem;
+}
+#ahora[data-replay] .level.use {
+  margin-left: 2rem;
+}
+#ahora[data-replay] #view {
+  mask-image: none;
+}
+#ahora[data-replay] :is(.verdict, .more) {
+  max-width: 24rem;
+}
+.again {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1rem;
+  background: var(--panel);
+}
+.again .icon {
+  width: 1rem;
+  height: 1rem;
+}
+.replay {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 1rem var(--gutter) 1.25rem;
+  border-top: 1px solid var(--rule);
+  background: var(--panel);
+}
+.replay-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+.replay-top > .plain {
+  margin-left: auto;
+}
+.replay-scenes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+}
+.replay-scenes button {
+  display: grid;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.2rem 0 0.35rem;
+  font: 400 var(--t-sm) / 1.3 var(--figures);
+  color: var(--ink-2);
+}
+.replay-scenes i {
+  height: 0.3rem;
+  border-radius: 0.2rem;
+  background: linear-gradient(90deg, var(--ink) calc(var(--done, 0) * 100%), var(--rule) 0);
+}
+.replay-scenes button:hover,
+.replay-scenes [aria-current] {
+  color: var(--ink);
+}
+.replay-scenes [aria-current] {
+  font-weight: 600;
+}
+.replay-foot {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: center;
+}
+#replay-play,
+#closeup-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 8.5rem;
+}
+:is(#replay-play, #closeup-play) .icon {
+  width: 1rem;
+  height: 1rem;
+}
+.replay-chart {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0 1rem;
+  align-items: center;
+  font: 400 var(--t-sm) / 1.2 var(--figures);
+  color: var(--ink-2);
+}
+#replay-lines {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 100%;
+  height: 5.5rem;
+}
+#replay-lines path {
+  fill: none;
+  stroke: var(--normal);
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+#replay-lines .given {
+  stroke: var(--ink);
+  stroke-width: 1.25;
+}
+#replay-lines .cell-line {
+  stroke: var(--battery);
+}
+#replay-lines #replay-head path {
+  stroke: var(--ink);
+  stroke-width: 2;
+}

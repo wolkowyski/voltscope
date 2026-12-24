@@ -2,7 +2,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use windows_sys::Win32::Security::Cryptography::{
     BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
@@ -11,8 +11,10 @@ use windows_sys::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey,
     RegEnumValueW, RegGetValueW, RegOpenKeyExW,
 };
-use windows_sys::Win32::System::SystemInformation::GetTickCount64;
+use windows_sys::Win32::System::SystemInformation::{GetSystemDirectoryW, GetTickCount64};
 use windows_sys::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -108,6 +110,28 @@ pub fn awake() -> u64 {
 /// Milliseconds since the PC started, asleep or not.
 pub fn uptime() -> u64 {
     unsafe { GetTickCount64() }
+}
+
+/// Opens an address or a folder with what Windows uses for it.
+pub fn show(what: &str) {
+    let (verb, what) = (wide("open"), wide(what));
+    unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            what.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+}
+
+/// A program of Windows by its whole path: by its name alone, one beside this .exe would be the one that starts.
+pub fn system_program(name: &str) -> PathBuf {
+    let mut folder = [0u16; 260];
+    unsafe { GetSystemDirectoryW(folder.as_mut_ptr(), folder.len() as u32) };
+    Path::new(&from_wide(&folder)).join(name)
 }
 
 /// Bytes that nobody can guess.

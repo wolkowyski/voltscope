@@ -681,7 +681,7 @@ mod tests {
 
     #[test]
     fn the_recorded_self_test_raises_no_alarm() {
-        let csv = include_str!("../data/ordenes-2026-12-23/orden-autotest.csv");
+        let csv = include_str!("../data/orden-autotest.csv");
         assert_eq!(play(csv), (vec![], vec![]));
     }
 
@@ -727,7 +727,7 @@ mod tests {
 
     #[test]
     fn the_recorded_order_to_turn_off_is_not_an_outage() {
-        let csv = include_str!("../data/ordenes-2026-12-23/orden-apagado-1min.csv");
+        let csv = include_str!("../data/orden-apagado.csv");
         let (ended, open) = play(csv);
         assert_eq!(ended, []);
         assert_eq!(open.iter().map(|e| e.kind).collect::<Vec<_>>(), [Kind::Off]);

@@ -4,6 +4,7 @@ function applyLooks() {
   const chosen = localStorage.getItem("voltscope.theme") ?? "auto";
   const dark = chosen === "dark" || (chosen === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  window.chrome?.webview?.postMessage(dark ? "dark" : "light"); // the bar of its own window follows
   document.documentElement.dataset.size = localStorage.getItem("voltscope.size") ?? "1";
   document.documentElement.toggleAttribute("data-still", localStorage.getItem("voltscope.flow") === "0");
 }

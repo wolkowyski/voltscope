@@ -172,7 +172,7 @@ Un enlace fallado puede cortar entonces a los demás dispositivos del mismo cont
 
 ## Órdenes al UPS
 
-Probadas el 23-12 con la PC en la pared y un monitor en el UPS (`data/ordenes-2026-12-23/`). Se mandan con `HidD_SetFeature` y no piden administrador. Antes de cada una se confirmó que la PC no colgaba del UPS: con el procesador cargado, el UPS siguió informando 0 %.
+Probadas el 23-12 con la PC en la pared y un monitor en el UPS (las grabaciones están en la [versión 0.6.0](https://github.com/wolkowyski/voltscope/tree/v0.6.0/data/ordenes-2026-12-23)). Se mandan con `HidD_SetFeature` y no piden administrador. Antes de cada una se confirmó que la PC no colgaba del UPS: con el procesador cargado, el UPS siguió informando 0 %.
 
 | Orden | Cómo | Resultado |
 |---|---|---|

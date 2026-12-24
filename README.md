@@ -46,9 +46,11 @@ Las imágenes son con datos de ejemplo.
 Hace falta Windows 11 de 64 bits y un [UPS compatible](#en-qué-equipos-anda) conectado por USB.
 
 1. Descargá `voltscope.exe` de la [última versión](https://github.com/wolkowyski/voltscope/releases/latest) y guardalo donde lo quieras dejar. Es un solo archivo, sin instalador ni permisos de administrador.
-2. Abrilo. Se abre la página y queda un ícono al lado del reloj con los volts de ahora. Como no está firmado, Windows puede mostrar un aviso de SmartScreen la primera vez.
+2. Abrilo. Se abre su ventana y queda un ícono al lado del reloj con los volts de ahora. Cerrar la ventana no lo cierra: sigue midiendo, y desde el ícono la volvés a abrir. Como no está firmado, Windows puede mostrar un aviso de SmartScreen la primera vez.
 3. La primera vez, una bienvenida te lleva a lo que el UPS no puede saber: qué hay en cada toma, cuánto pagás el kWh, si arranca con Windows y el celular. Se contesta ahí mismo, y todo se puede saltar.
 4. Si tu UPS no es un NEO 850, elegí cuál es en *Ajustes*, **Tu UPS**: de ahí salen los límites y los avisos.
+
+Para comprobar que tu copia salió de este código, con [GitHub CLI](https://cli.github.com/): `gh attestation verify voltscope.exe --repo wolkowyski/voltscope`.
 
 Conviene activar **Iniciar con Windows** en *Ajustes*: el historial solo se arma mientras VoltScope está abierto.
 
@@ -83,9 +85,9 @@ En *Ajustes* se elige de cuáles enterarse.
 
 ### Pieza por pieza
 
-Con el UPS por dentro o desarmado, tocá una pieza para verla sola y de cerca. Se gira, se abre para ver qué tiene adentro, explica cómo funciona con algo para probar, muestra la física que hay detrás con tus números y cuenta qué hizo en tu UPS.
+Con el UPS por dentro o desarmado, tocá una pieza para verla sola, de cerca y abierta. Al costado hay algo para probar, y lo que hacés pasa también en la pieza: la chapa del relé baja, la corriente recorre las vueltas del transformador. Después, la física con tus números, cómo se dibuja en un plano, qué hizo en tu UPS y cómo se nota si falla.
 
-![El transformador abierto: el núcleo de hierro con sus dos alambres. Al lado, un control para mover la tensión y ver cuándo corrige](docs/img/part.webp)
+![El transformador abierto: el núcleo de hierro con sus dos alambres y la corriente en uno de ellos. Al lado, un control para mover la tensión y ver cuándo corrige](docs/img/part.webp)
 
 ### La caja negra
 
@@ -137,8 +139,8 @@ Es la misma página, solo para mirar. Viene apagado: se activa en *Ajustes*, **C
 
 ## Privacidad
 
-- No hay cuentas, telemetría ni internet. La página se abre solo desde la misma PC, salvo que actives el celular.
-- Todo se guarda en `%LOCALAPPDATA%\voltscope`, en archivos de texto: `config.txt`, `history.csv`, `events.csv`, `curve.csv` y la carpeta `detail`, con la caja negra. Son unos 6 MB por año, más unos 12 MB de los últimos 7 días.
+- No hay cuentas, telemetría ni internet. Los datos se ven solo desde la misma PC, salvo que actives el celular.
+- Todo se guarda en `%LOCALAPPDATA%\voltscope`, en archivos de texto: `config.txt`, `history.csv`, `events.csv`, `curve.csv` y la carpeta `detail`, con la caja negra. Son unos 6 MB por año, más unos 12 MB de los últimos 7 días. En `webview`, Windows guarda lo que necesita la ventana.
 - Para borrar todo: desactivá *Iniciar con Windows*, cerralo desde el ícono y eliminá esa carpeta y el ejecutable. Si dejaste entrar al celular, borrá también la regla `voltscope` del firewall.
 
 ## En qué equipos anda
@@ -147,7 +149,7 @@ Es la misma página, solo para mirar. Viene apagado: se activa en *Ajustes*, **C
 |---|---|---|
 | UPS | TRV NEO 850 (USB `0D9F:0004`) | TRV NEO 650, con sus límites en *Ajustes*. Otros Powercom (`0D9F`): VoltScope prueba leerlos y, si no puede, lo dice. Los NEO 650A y 850A no tienen USB |
 | Órdenes | Alarma y autotest, con la sonda y en un NEO 850 | Las mismas desde VoltScope |
-| Navegador | Chrome | Firefox, Edge |
+| Ventana | La propia, con el WebView2 que trae Windows 11, y Chrome | Firefox, Edge |
 | Celular | La página en una ventana angosta y el acceso por la red, desde la misma PC | Un celular real, Tailscale |
 
 ## Desarrollo
@@ -173,7 +175,7 @@ $env:VOLTSCOPE_PLAY='data\corte-monitor.csv'; $env:VOLTSCOPE_DATA="$env:TEMP\vol
 | Carpeta | Qué hay |
 |---|---|
 | `src/` | El programa: leer el UPS, decidir qué pasó, guardarlo, servir la página y el ícono |
-| `web/` | La página, sin librerías ni compilación. Va adentro del ejecutable |
+| `web/` | La página, sin librerías ni compilación: lo común en `base`, el dibujo en 3D en `ups3d`, y cada página en `now` y `pages`. Va adentro del ejecutable |
 | `assets/` | El ícono y los datos del ejecutable |
 | `data/` | [Grabaciones reales](data/README.md) de este UPS, que usan las pruebas |
 | `tools/` | La sonda de solo lectura con la que se investigó el UPS |

@@ -19,7 +19,7 @@ use windows_sys::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, 
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 use windows_sys::core::{GUID, HRESULT};
 
-use crate::win::{registry_strings, wide};
+use crate::win::{registry_strings, system_program, wide};
 
 /// Starts the program only to add the rule. It carries the port of the phones.
 pub const ALLOW: &str = "--allow-phones";
@@ -196,7 +196,7 @@ pub fn allow(port: u16) {
     };
     let program = format!("program={}", exe.display());
     let netsh = |arguments: &[&str]| {
-        let _ = Command::new("netsh")
+        let _ = Command::new(system_program("netsh.exe"))
             .args(["advfirewall", "firewall"])
             .args(arguments)
             .creation_flags(CREATE_NO_WINDOW)
@@ -222,6 +222,12 @@ pub fn allow(port: u16) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_runs_as_administrator_is_the_one_of_windows() {
+        let netsh = system_program("netsh.exe");
+        assert!(netsh.is_absolute() && netsh.exists(), "{netsh:?}");
+    }
 
     const EXE: &str = r"C:\Tools\my apps\voltscope.exe";
     const PRIVATE: i32 = 2;

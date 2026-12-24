@@ -1,0 +1,430 @@
+@media (max-width: 860px) {
+  :root {
+    --bar: 5.75rem;
+  }
+  .top {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0 0.6rem;
+  }
+  #menu {
+    order: 5;
+    width: 100%;
+    justify-content: space-between;
+    gap: 0;
+  }
+  #menu a {
+    padding: 0.35rem 0.35rem 0.5rem;
+  }
+  .link span:last-child {
+    display: none;
+  }
+  .page {
+    gap: 1rem;
+    padding-bottom: 3rem;
+  }
+  .head,
+  .body,
+  .events li,
+  .fact,
+  .group-name {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  .stage {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+  #view {
+    order: 1;
+    position: relative;
+    height: 20rem;
+  }
+  #leaders {
+    display: none;
+  }
+  #ahora[data-part] .stage {
+    height: auto;
+  }
+  #ahora[data-part] #view {
+    height: 21rem;
+  }
+  .tags {
+    height: 21rem;
+    z-index: 1; /* the drawing comes after it, by its order */
+  }
+  .part-foot {
+    order: 2;
+    position: static;
+    padding: 0 1rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .part {
+    order: 3;
+    position: static;
+    width: auto;
+    margin-top: 1.25rem;
+    padding: 1.25rem 1rem 3rem;
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+  .part-figure {
+    padding: 0.75rem 0.5rem;
+  }
+  .part-figure text {
+    font-size: 17px;
+  }
+  .part-figure .small {
+    font-size: 16px;
+  }
+  .part-figure .figure-in {
+    font-size: 24px;
+  }
+  .reading {
+    position: static;
+    margin: 1.25rem 1rem 0;
+  }
+  .figure {
+    font-size: 4.25rem;
+  }
+  .levels {
+    flex-wrap: wrap;
+    row-gap: 1.25rem;
+  }
+  .level.use {
+    width: 100%;
+    margin-left: 0;
+  }
+  .use .figure {
+    font-size: 3rem;
+  }
+  .use-room {
+    top: auto;
+    right: 0;
+    bottom: 0.65rem;
+  }
+  .meters {
+    padding: 0 1rem;
+  }
+  .meter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .meter :is(.figure, .meter-bar, .meter-scale) {
+    grid-row: auto;
+    grid-column: 1;
+  }
+  .meter-bar {
+    margin-bottom: 0;
+  }
+  .ups-curve {
+    padding: 1rem 0.5rem 0.5rem;
+  }
+  .stage-foot > .note {
+    min-height: 0;
+  }
+  .rise {
+    width: 6rem;
+    height: 5.4rem;
+    flex: 1;
+  }
+  .rise b {
+    font-size: 1.125rem;
+  }
+  .rise span {
+    font-size: var(--t-xs);
+  }
+  .rise[data-does="battery"] span {
+    margin-bottom: 0;
+    text-align: center;
+  }
+  .top > :not(#menu) {
+    flex: none;
+  }
+  .top > .lang {
+    min-width: 2rem;
+    margin-left: 0;
+  }
+  .top > #shade {
+    margin-left: -0.35rem;
+  }
+  .brand {
+    gap: 0.4rem;
+    font-size: 1.125rem;
+  }
+  .brand img {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .glance {
+    font-size: 1rem;
+  }
+  .callouts {
+    order: 3;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem 1.5rem;
+    margin: 1rem;
+  }
+  .callouts li {
+    position: static;
+    transform: none;
+  }
+  .callouts li.right button {
+    text-align: left;
+    justify-items: start;
+  }
+  .stage-foot {
+    order: 2;
+    position: static;
+    padding: 0 1rem;
+    margin-top: 0.5rem;
+  }
+  .tally {
+    grid-template-columns: 1fr 1fr;
+  }
+  .tally > div {
+    padding: 0.85rem 1rem;
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+  .tally > div:first-child {
+    grid-column: 1 / -1;
+    border-top: 0;
+  }
+  .tally dt + dd {
+    font-size: 1.625rem;
+  }
+  .part .tally > div:nth-child(-n + 2) {
+    grid-column: auto;
+    border-top: 0;
+  }
+  .chart {
+    margin: 1rem 0.5rem 0.5rem;
+  }
+  #ruler {
+    padding: 0 1rem 1rem;
+  }
+  .zones button {
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.75rem;
+    padding: 0 0.1rem;
+    white-space: normal;
+    text-align: center;
+  }
+  .zones button:is(:first-child, :last-child) .icon {
+    width: 1rem;
+  }
+  .events [data-weight="3"] .event-figure {
+    font: 600 1.25rem/1.2 var(--figures);
+  }
+  .events li {
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+    gap: 0.15rem 0.75rem;
+  }
+  .event-side {
+    grid-column: 2 / -1;
+    display: flex;
+    justify-content: space-between;
+  }
+  .cell,
+  .plan,
+  .never li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cell-view {
+    min-height: 19rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .plan-result {
+    position: static;
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+  .says,
+  .key-row {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  .week {
+    gap: 1px;
+    margin: 0.75rem 0.75rem 0.5rem;
+  }
+  .week-day {
+    padding-right: 0.4rem;
+    font-size: var(--t-xs);
+  }
+  .plate-view {
+    min-height: 17rem;
+  }
+  #ahora[data-replay] .stage {
+    height: auto;
+  }
+  #ahora[data-replay] .callouts {
+    display: none;
+  }
+  #ahora[data-replay] .level.use {
+    margin-left: 0;
+  }
+  .replay {
+    order: 4;
+    position: static;
+    padding: 1rem;
+  }
+  .replay-top,
+  .replay-scenes {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .replay-top .note {
+    flex: 1 1 100%;
+    order: 3;
+  }
+  .replay-scenes li {
+    flex: 1 1 40%;
+  }
+  .replay-foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .foot {
+    padding: 0 1rem 1rem;
+  }
+  .page-head {
+    padding-top: 1.5rem;
+  }
+  .page-head h1 {
+    font-size: 2.125rem;
+  }
+  .period {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .period p {
+    min-width: 0;
+  }
+  .bars {
+    height: 18rem;
+    padding: 1rem 0.75rem 2.25rem 3.5rem;
+  }
+  .fact {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .fact .value {
+    text-align: right;
+  }
+  .fact .brief,
+  .fact .extremes {
+    grid-column: 1 / -1;
+  }
+  .fact .trust {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin-top: 0.4rem;
+  }
+  .plate {
+    padding: 1.25rem 1rem;
+  }
+  .desk,
+  .back-plate,
+  #phone-box.with-code {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side {
+    position: static;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .side a,
+  .side a + a {
+    border: solid var(--rule);
+    border-width: 0 1px 1px 0;
+  }
+  .qr {
+    max-width: 16rem;
+  }
+  .row input[type="range"] {
+    width: 100%;
+  }
+  .tour {
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+  }
+  .tour-ups {
+    grid-column: 1;
+    grid-row: auto;
+    z-index: 1;
+    height: 40svh;
+    background: linear-gradient(var(--desk) 88%, transparent);
+  }
+  .tour-text {
+    grid-row: auto;
+  }
+  .stop,
+  .stop.first {
+    min-height: 60svh;
+  }
+  .hello-volts {
+    font-size: 6rem;
+  }
+  .yours > * {
+    grid-column: 1 / -1;
+    padding: 1.1rem 1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* The same, for whoever chose it here. */
+:root[data-still] :is(*, ::before, ::after, ::backdrop) {
+  animation: none !important;
+  transition: none !important;
+}
+@media (forced-colors: active) {
+  .choice button[aria-pressed="true"],
+  .zones button[aria-current],
+  .side a[aria-current] {
+    outline: 2px solid Highlight;
+  }
+}
+/* On paper, only the period that is seen: always light, and without what is for touching. */
+@media print {
+  :root {
+    --desk: #fff;
+    --panel: #fff;
+    --panel-2: #fff;
+    --ink: #000;
+    --ink-2: #444;
+    --rule: #bbb;
+    --gutter: 0rem;
+  }
+  html {
+    font-size: 11px;
+  }
+  .top,
+  #ground,
+  .choice,
+  .period button,
+  .ticket .actions {
+    display: none !important;
+  }
+  .ledger {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+  .sheet,
+  .events li {
+    break-inside: avoid;
+  }
+  .bar :is(i, u, em) {
+    print-color-adjust: exact;
+  }
+}

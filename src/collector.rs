@@ -1,7 +1,7 @@
 //! Asks the UPS all the time, and keeps what the page, the icon and the files need.
 
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
@@ -227,8 +227,9 @@ impl Hub {
         self.asked.store(true, Ordering::Relaxed);
     }
 
-    pub fn show_folder(&self) {
-        crate::browser::show(&self.dir.to_string_lossy());
+    /// Where everything is kept.
+    pub fn folder(&self) -> &Path {
+        &self.dir
     }
 
     pub fn next_notice(&self) -> Option<Notice> {
